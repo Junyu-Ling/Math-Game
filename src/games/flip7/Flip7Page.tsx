@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   aiDecide,
   aiTarget,
@@ -81,7 +81,7 @@ function FlipSeat({
   turn: boolean;
   lead?: boolean;
   burst: FlipState["burst"];
-  fx: { id: string; boom: boolean; spin: boolean; hold?: boolean } | null;
+  fx: { id: string; boom: boolean; spin: boolean; hold?: boolean; fade?: boolean } | null;
   mine?: boolean;
 }) {
   const onBurst = Boolean(burst && burst.playerId === player.id && fx?.id === burst.id);
@@ -96,8 +96,14 @@ function FlipSeat({
   // Boom is only for bust (and the save intro flash) — freeze / flip7 never use it.
   const showBoom = Boolean(onBurst && fx?.boom && (burst?.kind === "bust" || burst?.kind === "save"));
   const bustCardId = bustShow ? burst?.saveCard?.id : null;
+  const bustShake = Boolean(bustShow && fx?.boom);
+  const bustFade = Boolean(bustShow && fx?.fade);
   return (
-    <div className={`seat ${className}${vertical ? " seat-side" : ""}${turn ? " is-turn" : ""}${lead ? " is-lead" : ""}`}>
+    <div
+      className={`seat ${className}${vertical ? " seat-side" : ""}${turn ? " is-turn" : ""}${lead ? " is-lead" : ""}${
+        bustShake ? " is-bust-boom" : bustShow && fx?.hold ? " is-bust-hold" : ""
+      }`}
+    >
       {showBoom ? <FlipBoom key={`${burst!.id}-boom`} /> : null}
       {burst?.playerId === player.id && burst.kind === "save" && burst.saveCard && fx?.id === burst.id && fx.spin ? (
         <div className="flip-chance-hero" key={`${burst.id}-chance`}>
@@ -121,10 +127,15 @@ function FlipSeat({
           </span>
         </SeatTalk>
       </div>
-      <FitCards vertical={vertical} lockSize={lockSize}>
+      <FitCards vertical={vertical} lockSize={lockSize} holdZoom={bustShow} className={bustFade ? "is-bust-fade" : ""}>
         {shownArea.map((c) => {
           const face = <FlipFace key={c.id} card={c} />;
-          const node = bustCardId === c.id ? <span className={`flip-bust-card${fx?.hold ? " is-hold" : ""}`}>{face}</span> : face;
+          const node =
+            bustCardId === c.id ? (
+              <span className={`flip-bust-card${fx?.hold ? " is-hold" : ""}${fx?.boom ? " is-boom" : ""}`}>{face}</span>
+            ) : (
+              face
+            );
           return vertical ? <SideCard key={c.id}>{node}</SideCard> : <span key={c.id}>{node}</span>;
         })}
       </FitCards>
@@ -155,8 +166,13 @@ export function Flip7Page() {
   useRulePractice("flip7", Boolean(room), () => setLocal(startFlip7Practice()));
 
   const burst = state?.burst ?? null;
-  const [fx, setFx] = useState<{ id: string; boom: boolean; spin: boolean; hold?: boolean } | null>(null);
-  const savePlaying = Boolean(burst?.kind === "save" && fx && fx.id === burst.id && (fx.boom || fx.spin));
+  const [fx, setFx] = useState<{ id: string; boom: boolean; spin: boolean; hold?: boolean; fade?: boolean } | null>(null);
+  const [fxBurst, setFxBurst] = useState<FlipState["burst"]>(null);
+  const [freezeOn, setFreezeOn] = useState(false);
+  const freezeTid = useRef(0);
+  const fxTimers = useRef<number[]>([]);
+  const viewBurst = burst ?? (fx ? fxBurst : null);
+  const savePlaying = Boolean(viewBurst?.kind === "save" && fx && fx.id === viewBurst.id && (fx.boom || fx.spin));
 
   useEffect(() => {
     if (room) setLocal(null);
@@ -165,46 +181,72 @@ export function Flip7Page() {
   const gameOver = state?.phase === "over";
 
   useEffect(() => {
+    const ice = new Image();
+    ice.src = "/flip7-ice.jpg";
+  }, []);
+
+  useEffect(() => {
+    if (burst) setFxBurst(burst);
+  }, [burst]);
+
+  useEffect(() => {
+    const clearFxTimers = () => {
+      fxTimers.current.forEach((t) => window.clearTimeout(t));
+      fxTimers.current = [];
+    };
     if (gameOver) {
+      clearFxTimers();
       setFx(null);
+      setFreezeOn(false);
+      window.clearTimeout(freezeTid.current);
       return;
     }
+    // Keep the current animation running if the server already cleared `burst`.
     if (!burst) return;
+    clearFxTimers();
     const id = burst.id;
-    const timers: number[] = [];
-    let audio: HTMLAudioElement | null = null;
+    const later = (ms: number, fn: () => void) => {
+      fxTimers.current.push(window.setTimeout(fn, ms));
+    };
     if (burst.kind === "bust") {
       setFx({ id, boom: false, spin: false, hold: true });
-      timers.push(window.setTimeout(() => setFx({ id, boom: true, spin: false, hold: false }), 560));
-      timers.push(window.setTimeout(() => setFx(null), 1600));
+      later(560, () => setFx({ id, boom: true, spin: false, hold: true }));
+      later(1180, () => setFx({ id, boom: true, spin: false, hold: true, fade: true }));
+      later(1750, () => setFx(null));
     } else if (burst.kind === "save") {
       setFx({ id, boom: true, spin: false });
-      timers.push(window.setTimeout(() => setFx({ id, boom: true, spin: true }), 360));
-      timers.push(window.setTimeout(() => setFx({ id, boom: false, spin: true }), 720));
-      timers.push(window.setTimeout(() => setFx(null), 1480));
+      later(360, () => setFx({ id, boom: true, spin: true }));
+      later(720, () => setFx({ id, boom: false, spin: true }));
+      later(1480, () => setFx(null));
     } else if (burst.kind === "freeze") {
       setFx({ id, boom: false, spin: false });
-      audio = new Audio("/flip7-freeze.mp3?v=bing");
+      setFreezeOn(true);
+      window.clearTimeout(freezeTid.current);
+      freezeTid.current = window.setTimeout(() => setFreezeOn(false), 1750);
+      const audio = new Audio("/flip7-freeze.mp3?v=bing");
       audio.volume = 0.85;
       void audio.play().catch(() => {});
-      timers.push(window.setTimeout(() => setFx(null), 1600));
+      later(1750, () => setFx(null));
     } else if (burst.kind === "flip7") {
       setFx({ id, boom: false, spin: false });
-      timers.push(window.setTimeout(() => setFx(null), 1600));
+      later(1600, () => setFx(null));
     } else {
       setFx(null);
     }
-    return () => {
-      timers.forEach((t) => window.clearTimeout(t));
-      if (audio) {
-        audio.pause();
-        audio.src = "";
-      }
-    };
   }, [burst?.id, burst?.kind, gameOver]);
 
-  const freezeFx = Boolean(!gameOver && burst?.kind === "freeze" && fx?.id === burst.id);
-  const flip7Fx = Boolean(!gameOver && burst?.kind === "flip7" && fx?.id === burst.id);
+  useEffect(() => () => window.clearTimeout(freezeTid.current), []);
+
+  const freezeFx = Boolean(!gameOver && freezeOn);
+  const liveFx =
+    viewBurst && (!fx || fx.id !== viewBurst.id)
+      ? viewBurst.kind === "bust"
+        ? { id: viewBurst.id, boom: false, spin: false, hold: true }
+        : viewBurst.kind === "save"
+          ? { id: viewBurst.id, boom: true, spin: false }
+          : { id: viewBurst.id, boom: false, spin: false }
+      : fx;
+  const flip7Fx = Boolean(!gameOver && viewBurst?.kind === "flip7" && liveFx?.id === viewBurst.id);
   const leadId = state && !waiting
     ? [...state.players].sort((a, b) => liveTotal(b) - liveTotal(a) || a.name.localeCompare(b.name))[0]?.id ?? null
     : null;
@@ -327,8 +369,8 @@ export function Flip7Page() {
         className="seat-you-inner"
         turn={myTurn}
         lead={leadId === me.id}
-        burst={burst}
-        fx={fx}
+        burst={viewBurst}
+        fx={liveFx}
         mine
       />
       <div className="row-actions">
@@ -422,12 +464,7 @@ export function Flip7Page() {
             </>
           ) : useRing && ring ? (
             <>
-              {freezeFx ? (
-                <div className="flip-freeze-overlay" aria-live="polite">
-                  <img src="/flip7-ice.jpg" alt="Freeze" />
-                  <b>FREEZE</b>
-                </div>
-              ) : null}
+              {freezeFx ? <FreezeSplash /> : null}
               {flip7Fx ? (
                 <div className="flip7-overlay" aria-live="polite">
                   <b>FLIP 7</b>
@@ -447,8 +484,8 @@ export function Flip7Page() {
                       className="seat-ring"
                       turn={cur?.id === player.id}
                       lead={leadId === player.id}
-                      burst={burst}
-                      fx={fx}
+                      burst={viewBurst}
+                      fx={liveFx}
                       lockSize
                     />
                   </div>
@@ -458,12 +495,7 @@ export function Flip7Page() {
             </>
           ) : seated ? (
             <>
-              {freezeFx ? (
-                <div className="flip-freeze-overlay" aria-live="polite">
-                  <img src="/flip7-ice.jpg" alt="Freeze" />
-                  <b>FREEZE</b>
-                </div>
-              ) : null}
+              {freezeFx ? <FreezeSplash /> : null}
               {flip7Fx ? (
                 <div className="flip7-overlay" aria-live="polite">
                   <b>FLIP 7</b>
@@ -487,8 +519,8 @@ export function Flip7Page() {
                   className="seat-partner"
                   turn={cur?.id === seated.partner.id}
                   lead={leadId === seated.partner.id}
-                  burst={burst}
-                  fx={fx}
+                  burst={viewBurst}
+                  fx={liveFx}
                 />
               ) : null}
               {seated.rival ? (
@@ -497,8 +529,8 @@ export function Flip7Page() {
                   className="seat-rival"
                   turn={cur?.id === seated.rival.id}
                   lead={leadId === seated.rival.id}
-                  burst={burst}
-                  fx={fx}
+                  burst={viewBurst}
+                  fx={liveFx}
                 />
               ) : null}
               {seated.left ? (
@@ -508,8 +540,8 @@ export function Flip7Page() {
                   vertical
                   turn={cur?.id === seated.left.id}
                   lead={leadId === seated.left.id}
-                  burst={burst}
-                  fx={fx}
+                  burst={viewBurst}
+                  fx={liveFx}
                 />
               ) : null}
               {centerWell}
@@ -520,8 +552,8 @@ export function Flip7Page() {
                   vertical
                   turn={cur?.id === seated.right.id}
                   lead={leadId === seated.right.id}
-                  burst={burst}
-                  fx={fx}
+                  burst={viewBurst}
+                  fx={liveFx}
                 />
               ) : null}
               {youSeat}
@@ -596,6 +628,15 @@ function SoloRecord({ record }: { record: FlipSoloRecord }) {
         })}
       </div>
     </aside>
+  );
+}
+
+function FreezeSplash() {
+  return (
+    <div className="flip-freeze-overlay" aria-live="polite">
+      <span className="flip-freeze-ice" role="img" aria-label="Freeze" />
+      <b>FREEZE</b>
+    </div>
   );
 }
 

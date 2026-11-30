@@ -40,11 +40,13 @@ export function measureFit(wrap: HTMLElement, row: HTMLElement, vertical: boolea
 export function FitCards({
   vertical = false,
   lockSize = false,
+  holdZoom = false,
   className = "",
   children,
 }: {
   vertical?: boolean;
   lockSize?: boolean;
+  holdZoom?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -60,6 +62,7 @@ export function FitCards({
       setZoom((z) => (z === 1 ? z : 1));
       return;
     }
+    if (holdZoom) return;
     const fit = () => {
       const next = measureFit(wrap, row, vertical);
       if (next == null) return;
@@ -70,7 +73,7 @@ export function FitCards({
     ro.observe(wrap);
     ro.observe(row);
     return () => ro.disconnect();
-  }, [children, vertical, lockSize]);
+  }, [children, vertical, lockSize, holdZoom]);
 
   return (
     <div className={`cards-fit ${vertical ? "is-vertical" : ""} ${className}`.trim()} ref={wrapRef}>
