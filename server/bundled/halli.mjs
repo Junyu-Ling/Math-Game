@@ -127,7 +127,9 @@ function leaveHalli(state, leaverId) {
   if (!leaver || leaver.out) return state;
   let next = {
     ...state,
-    players: state.players.map((p) => p.id === leaverId ? { ...p, out: true, deck: [], open: [] } : p),
+    players: state.players.map(
+      (p) => p.id === leaverId ? { ...p, out: true, open: [...p.open, ...p.deck], deck: [] } : p
+    ),
     log: [...state.log, { id: uid("l"), text: `${leaver.name} left and loses.` }]
   };
   next = finishIfNeeded(next);

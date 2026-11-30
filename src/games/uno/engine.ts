@@ -231,7 +231,7 @@ export function leaveUno(state: UnoState, leaverId: string): UnoState {
   if (!leaver || leaver.out) return state;
   let next: UnoState = {
     ...state,
-    players: state.players.map((p) => (p.id === leaverId ? { ...p, out: true, hand: [] } : p)),
+    players: state.players.map((p) => (p.id === leaverId ? { ...p, out: true } : p)),
     log: [...state.log, { id: uid("l"), text: `${leaver.name} left and loses.` }],
   };
   const alive = next.players.filter((p) => !p.out);
@@ -463,7 +463,9 @@ export function viewUno(state: UnoState, viewerId: string): UnoState {
     ...state,
     deck: state.deck.map((_, i) => mask(`d${i}`)),
     players: state.players.map((p) =>
-      String(p.id) === String(viewerId) ? p : { ...p, hand: p.hand.map((_, i) => mask(`${p.id}-${i}`)) },
+      String(p.id) === String(viewerId) || p.out
+        ? p
+        : { ...p, hand: p.hand.map((_, i) => mask(`${p.id}-${i}`)) },
     ),
   };
 }

@@ -438,12 +438,26 @@ function leaveCoda(state, leaverId) {
   if (state.phase === "lobby" || state.phase === "over") return state;
   const leaver = state.players.find((p) => p.id === leaverId);
   if (!leaver || leaver.out) return state;
+  const leavingNow = String(currentPlayer(state).id) === String(leaverId);
+  const shownTiles = [
+    ...leaver.tiles.map((t) => t.revealed ? t : { ...t, revealed: true }),
+    ...leavingNow && state.drawn ? [{ ...state.drawn, revealed: true }] : [],
+    ...leavingNow && state.pending && state.pending.id !== state.drawn?.id ? [{ ...state.pending, revealed: true }] : []
+  ];
   let next = {
     ...state,
-    players: state.players.map((p) => p.id === leaverId ? { ...p, out: true } : p),
-    drawn: null,
-    pending: null,
-    selected: null,
+    players: state.players.map(
+      (p) => p.id === leaverId ? {
+        ...p,
+        out: true,
+        tiles: shownTiles,
+        stash: p.stash ? { ...p.stash, revealed: true } : p.stash,
+        queue: []
+      } : p
+    ),
+    drawn: leavingNow ? null : state.drawn,
+    pending: leavingNow ? null : state.pending,
+    selected: leavingNow ? null : state.selected,
     log: [...state.log, { id: uid("l"), text: `${leaver.name} left and loses.` }]
   };
   const remain = next.players.filter((p) => !p.out);
@@ -1051,8 +1065,8 @@ function viewFor(state, viewerId) {
       ...p,
       id: String(p.id),
       // On showdown / over, every seat sees every code.
-      tiles: mine(p.id) || state.phase === "over" ? p.tiles : p.tiles.map(maskTile),
-      stash: mine(p.id) || state.phase === "over" ? p.stash : null,
+      tiles: mine(p.id) || p.out || state.phase === "over" ? p.tiles : p.tiles.map(maskTile),
+      stash: mine(p.id) || p.out || state.phase === "over" ? p.stash : null,
       queue: mine(p.id) ? p.queue ?? [] : []
     })),
     drawn: !state.drawn ? null : showDrawn ? state.drawn : openingArrange ? null : maskTile(state.drawn),

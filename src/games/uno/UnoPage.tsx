@@ -317,7 +317,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.partner}
                   className="seat-partner"
-                  hidden
+                  hidden={!seated.partner.out}
                   turn={cur?.id === seated.partner.id}
                   mine={false}
                 />
@@ -326,7 +326,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.rival}
                   className="seat-rival"
-                  hidden={practice}
+                  hidden={!seated.rival.out}
                   turn={cur?.id === seated.rival.id}
                   mine={false}
                 />
@@ -335,7 +335,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.left}
                   className="seat-left"
-                  hidden
+                  hidden={!seated.left.out}
                   vertical
                   turn={cur?.id === seated.left.id}
                   mine={false}
@@ -396,7 +396,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.right}
                   className="seat-right"
-                  hidden
+                  hidden={!seated.right.out}
                   vertical
                   turn={cur?.id === seated.right.id}
                   mine={false}

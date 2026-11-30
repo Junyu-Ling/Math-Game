@@ -123,6 +123,48 @@ function playUntil(start, step, cap, name) {
 }
 
 {
+  const table = uno.startUnoPractice(3);
+  const leaver = table.players.find((p) => p.id !== "you");
+  const left = uno.leaveUno(table, leaver.id);
+  const shown = uno.viewUno(left, "you").players.find((p) => p.id === leaver.id);
+  ok(
+    "uno leaver keeps a face-up hand while others play",
+    Boolean(shown?.out) &&
+      shown.hand.length === leaver.hand.length &&
+      shown.hand.every((c) => !c.hidden) &&
+      left.phase !== "over",
+  );
+}
+
+{
+  const s = coda.startCoda(true, 2, 2, 3);
+  const leaver = s.players.find((p) => p.id !== s.players[s.turn].id);
+  const left = coda.leaveCoda(s, leaver.id);
+  const seen = coda.viewFor(left, s.players[s.turn].id).players.find((p) => p.id === leaver.id);
+  ok(
+    "coda leaver tiles are face-up for the table",
+    Boolean(seen?.out) && seen.tiles.length > 0 && seen.tiles.every((t) => t.revealed && !t.masked),
+  );
+  ok("coda others keep playing after a leave", left.phase !== "over" && left.players.filter((p) => !p.out).length === 2);
+}
+
+{
+  const s = flip.startFlip7(3);
+  const loaded = {
+    ...s,
+    players: s.players.map((p, i) =>
+      i === 1 ? { ...p, area: [{ id: "kept", kind: "number", value: 4 }] } : p,
+    ),
+  };
+  const left = flip.leaveFlip7(loaded, loaded.players[1].id);
+  ok(
+    "flip7 leaver area stays on the table",
+    left.players[1].status === "left" && left.players[1].area.some((c) => c.id === "kept"),
+  );
+  ok("flip7 others keep playing after a leave", left.phase !== "over");
+}
+
+{
   const s = bj.startBjPractice();
   const you = s.players.find((p) => p.id === "you");
   const cpu = s.players.find((p) => p.id === "cpu");

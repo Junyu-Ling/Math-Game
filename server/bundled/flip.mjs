@@ -411,12 +411,10 @@ function leaveFlip7(state, leaverId) {
   let next = withPlayer(state, leaverId, (p) => ({
     ...p,
     status: "left",
-    area: [],
     pendingFlip3: 0,
     pendingFreeze: false,
     skipTurn: false
   }));
-  next.discard = [...next.discard, ...leaver.area];
   next.resume = (next.resume ?? []).filter((i) => next.players[i]?.status !== "left");
   if (next.phase === "target") {
     next.phase = "action";
