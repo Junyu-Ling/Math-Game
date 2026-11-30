@@ -45,6 +45,10 @@
   box-shadow: inset 0 0 0 3px #e6c27a;
 }
 
+.ttt-cell.fade {
+  opacity: 0.38;
+}
+
 .ttt-preview {
   font-weight: 800;
   font-size: 22px;

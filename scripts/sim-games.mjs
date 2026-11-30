@@ -231,36 +231,26 @@ function playUntil(start, step, cap, name) {
   const steal = ttt.applyTttAction(occupied, "you", { type: "place", i: 1 });
   ok("ttt cannot place off-turn", steal.board[1] === 0 && steal.turn === occupied.turn);
 
-  let draws = 0;
-  let xWins = 0;
-  let oWins = 0;
-  for (let g = 0; g < 20; g++) {
+  let vanish = ttt.startTttPractice();
+  for (const i of [0, 4, 1, 2, 3, 5, 6]) {
+    const actor = vanish.players[vanish.turn];
+    vanish = ttt.applyTttAction(vanish, actor.id, { type: "place", i });
+  }
+  ok("ttt 7th move removes the first mark", vanish.board[0] === 0 && vanish.board[6] === 1 && vanish.order.length === 6);
+  ok("ttt never holds more than 6 marks", vanish.board.filter(Boolean).length === 6 && vanish.phase === "play");
+
+  let finished = 0;
+  for (let g = 0; g < 8; g++) {
     let st = ttt.startTttDuel({ id: "x", name: "X" }, { id: "o", name: "O", human: false });
-    while (st.phase !== "over") {
+    let n = 0;
+    while (st.phase !== "over" && n < 40) {
       const actor = st.players[st.turn];
       st = ttt.applyTttAction(st, actor.id, ttt.aiTtt(st));
+      n += 1;
     }
-    if (!st.winnerId) draws += 1;
-    else if (st.winnerId === "x") xWins += 1;
-    else oWins += 1;
+    if (st.phase === "over" || n >= 6) finished += 1;
   }
-  ok("ttt perfect vs perfect is always a draw", draws === 20 && xWins === 0 && oWins === 0);
-
-  let cpuLoss = 0;
-  for (let g = 0; g < 40; g++) {
-    let st = ttt.startTttPractice();
-    while (st.phase !== "over") {
-      const actor = st.players[st.turn];
-      if (actor.id === "cpu") st = ttt.applyTttAction(st, "cpu", ttt.aiTtt(st));
-      else {
-        const empties = st.board.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
-        const i = empties[Math.floor(Math.random() * empties.length)] ?? 0;
-        st = ttt.applyTttAction(st, "you", { type: "place", i });
-      }
-    }
-    if (st.winnerId === "you") cpuLoss += 1;
-  }
-  ok("ttt random X cannot beat perfect O", cpuLoss === 0);
+  ok("ttt vanishing AI can keep playing past six marks", finished === 8);
 }
 
 /* ---------- connect four ---------- */

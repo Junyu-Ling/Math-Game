@@ -96,8 +96,8 @@ export function TttPage() {
               <h2>{waiting ? `Table ${state?.players.length ?? 0}/2` : "Three in a row"}</h2>
               <p>
                 {waiting
-                  ? "Add a CPU or invite one friend, then everyone Ready. First player places X."
-                  : "3×3. Practice vs CPU, or open a table. Three in a row wins."}
+                  ? "Add a CPU or invite one friend, then everyone Ready. First player places X. After six marks the oldest leaves."
+                  : "3×3. After both have three marks, the next stone makes the first one vanish. Three in a row wins."}
               </p>
               {waiting && state ? (
                 <ul className="lobby-roster">
@@ -133,20 +133,21 @@ export function TttPage() {
                   ? forfeitText(state) ||
                     (state.winnerId
                       ? `${state.players.find((p) => p.id === state.winnerId)?.name} gets three in a row.`
-                      : "Draw — the board filled.")
+                      : "Draw.")
                   : myTurn
-                    ? `Your turn (${me.mark === 1 ? "X" : "O"}). Place on an empty cell.`
+                    ? `Your turn (${me.mark === 1 ? "X" : "O"}).${(state.order?.length ?? 0) >= 6 ? " The faded mark will leave." : " Place on an empty cell."}`
                     : `Wait — ${state.players[state.turn]?.name} places a mark.`}
               </p>
               <div className="ttt-board" role="grid" aria-label="3 by 3 tic-tac-toe">
                 {Array.from({ length: SIZE * SIZE }, (_, i) => {
                   const v = state.board[i] ?? 0;
                   const onWin = Boolean(state.winLine?.includes(i));
+                  const fading = Boolean(v) && (state.order?.length ?? 0) >= 6 && state.order?.[0] === i;
                   return (
                     <button
                       key={i}
                       type="button"
-                      className={mark(teaching, lesson?.aim, `cell-${i}`, `ttt-cell${v ? " filled" : ""}${onWin ? " win" : ""}${state.last === i ? " last" : ""}`)}
+                      className={mark(teaching, lesson?.aim, `cell-${i}`, `ttt-cell${v ? " filled" : ""}${onWin ? " win" : ""}${state.last === i ? " last" : ""}${fading ? " fade" : ""}`)}
                       disabled={Boolean(v) || state.phase !== "play"}
                       onClick={() => {
                         if (!myTurn) return;

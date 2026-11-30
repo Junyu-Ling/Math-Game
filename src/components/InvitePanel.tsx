@@ -49,7 +49,7 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
         <p>Gomoku is heads-up. Open a table, add a CPU or invite one friend, then start. RPS winner plays black.</p>
       ) : null}
       {game === "ttt" ? (
-        <p>Tic-tac-toe is heads-up. Open a table, add a CPU or invite one friend, then start. First player places X.</p>
+        <p>Tic-tac-toe is heads-up. After six marks the oldest leaves. Open a table, add a CPU or invite one friend, then start.</p>
       ) : null}
       {game === "c4" ? (
         <p>Connect Four is heads-up. Open a table, add a CPU or invite one friend, then start. Drop into a column; four in a row wins.</p>

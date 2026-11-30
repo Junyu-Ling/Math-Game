@@ -48,7 +48,7 @@ function tttWin(board: Mark[], mark: Mark): number | null {
 
 export function lessonTtt(state: TttState | null): Lesson {
   if (!state || state.phase !== "play" && state.phase !== "over") {
-    return wait("Three in a row", "X goes first. Three of the same mark in a row, column, or diagonal wins. This hand is being dealt.", "The center touches four lines. A corner touches three. An edge touches two.");
+    return wait("Three in a row", "X goes first. After six marks the oldest leaves, so the board stays at six. Three of the same mark in a row wins.", "The center touches four lines. A corner touches three. An edge touches two.");
   }
   if (state.phase === "over") {
     const name = state.players.find((p) => p.id === state.winnerId)?.name;
@@ -56,7 +56,7 @@ export function lessonTtt(state: TttState | null): Lesson {
       name ? `${name} made three` : "The board filled",
       name
         ? "A finished line ends the hand at once. New hand deals an empty board, and X still goes first."
-        : "Every cell is full and nobody has three. That is a draw. Neither mark scores.",
+        : "Play continues until someone makes three after the oldest mark has left.",
       "If you can make two threats at once, the other side can block only one. That is a fork.",
     );
   }

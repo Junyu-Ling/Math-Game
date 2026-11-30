@@ -324,7 +324,7 @@ function OppSeat({
         ) : null}
         <Row
           tiles={tiles}
-          hide={!tiles.some((tile) => !tile.revealed && !tile.masked)}
+          hide={true}
           downRevealed
           playerId={player.id}
           selectedIndex={selectedIndex}

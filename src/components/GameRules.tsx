@@ -58,7 +58,8 @@ const RULES: Record<string, string[]> = {
   ],
   ttt: [
     "Heads-up 3×3. Open a table, add a CPU or invite, then start. First player places X, second places O.",
-    "Tap an empty cell. Three in a row — across, down, or diagonal — wins. A full board with no three is a draw.",
+    "After six marks are on the board, each new stone removes the oldest one (the 7th move makes the 1st vanish). At most six marks stay.",
+    "Three in a row — across, down, or diagonal — wins. A line that needed the vanished mark does not count.",
   ],
   c4: [
     "Heads-up 7×6 grid. Open a table, add a CPU or invite, then start. Tap a column; the disc drops to the lowest empty slot.",
@@ -729,7 +730,7 @@ export function GameRules({ game }: { game: string }) {
   if (game === "ttt") {
     return (
       <RuleSheet
-        lead="3×3. First player places X. Three in a row wins."
+        lead="3×3. First player places X. After six marks the oldest leaves. Three in a row wins."
         rows={[
           {
             name: "Place",
@@ -743,8 +744,13 @@ export function GameRules({ game }: { game: string }) {
             ),
           },
           {
+            name: "Vanish",
+            tip: "On the 7th stone, the 1st mark leaves. The board never holds more than six.",
+            demo: <span className="rule-call">6</span>,
+          },
+          {
             name: "Three",
-            tip: "Row, column, or diagonal. Full board with no three is a draw.",
+            tip: "Row, column, or diagonal after the vanish. The faded mark is next to leave.",
             demo: <span className="rule-call">WIN</span>,
           },
         ]}

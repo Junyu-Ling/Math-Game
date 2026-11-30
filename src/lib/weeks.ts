@@ -91,7 +91,7 @@ export const CATALOG: CatalogGame[] = [
     idx: "06",
     code: "TTT",
     name: "Tic-tac-toe",
-    blurb: "3×3. Place X and O. Three in a row wins.",
+    blurb: "3×3. After six marks the oldest vanishes. Three in a row wins.",
     preview: "ttt",
     week: "steam",
   },

@@ -11,8 +11,13 @@ export type TttPlayer = {
   mark: 1 | 2 | null;
 };
 
+/** After 6 marks are down, each new stone removes the oldest. Board never holds more than 6. */
+export const MAX_MARKS = 6;
+
 export type TttState = {
   board: Mark[];
+  /** Cell indexes in the order they were placed. Oldest is first. */
+  order: number[];
   players: TttPlayer[];
   turn: number;
   phase: "lobby" | "play" | "over";
@@ -55,13 +60,14 @@ function beginMatch(people: Array<{ id: string; name: string; human?: boolean }>
   const players = people.slice(0, 2).map(seat);
   return {
     board: emptyBoard(),
+    order: [],
     players,
     turn: 0,
     phase: "play",
     winnerId: null,
     winLine: null,
     last: null,
-    log: [{ id: uid("l"), text: `${players[0]?.name} places X. Three in a row wins.` }],
+    log: [{ id: uid("l"), text: `${players[0]?.name} places X. After six marks, the oldest leaves so the board stays at six. Three in a row wins.` }],
   };
 }
 
@@ -69,6 +75,7 @@ export function startTttLobby(people: Array<{ id: string; name: string; human?: 
   const players = people.slice(0, 2).map(seat);
   return {
     board: emptyBoard(),
+    order: [],
     players,
     turn: 0,
     phase: "lobby",
@@ -95,27 +102,19 @@ export function startTttPractice(): TttState {
   return startTttDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false });
 }
 
-function winnerOf(board: Mark[]): Mark {
-  const line = lineAt(board);
-  return line ? board[line[0]!]! : 0;
+function dropOldest(board: Mark[], order: number[]): { board: Mark[]; order: number[]; gone: number | null } {
+  if (order.length <= MAX_MARKS) return { board, order, gone: null };
+  const nextOrder = order.slice();
+  const gone = nextOrder.shift()!;
+  const next = board.slice() as Mark[];
+  next[gone] = 0;
+  return { board: next, order: nextOrder, gone };
 }
 
-function minimax(board: Mark[], mark: Mark, depth: number): { score: number; i: number } {
-  const win = winnerOf(board);
-  if (win === 1) return { score: 10 - depth, i: -1 };
-  if (win === 2) return { score: depth - 10, i: -1 };
-  const empties = board.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
-  if (!empties.length) return { score: 0, i: -1 };
-  let best = { score: mark === 1 ? -99 : 99, i: empties[0]! };
-  for (const i of empties) {
-    const next = board.slice() as Mark[];
-    next[i] = mark;
-    const child = minimax(next, mark === 1 ? 2 : 1, depth + 1);
-    if (mark === 1 ? child.score > best.score : child.score < best.score) {
-      best = { score: child.score, i };
-    }
-  }
-  return best;
+function placeMark(board: Mark[], order: number[], i: number, mark: Mark) {
+  const next = board.slice() as Mark[];
+  next[i] = mark;
+  return dropOldest(next, [...order, i]);
 }
 
 export function applyTttAction(state: TttState, actorId: string, action: TttAction): TttState {
@@ -131,37 +130,28 @@ export function applyTttAction(state: TttState, actorId: string, action: TttActi
   if (!me || me.id !== actorId || !me.mark) return state;
   const i = action.i;
   if (i < 0 || i >= SIZE * SIZE || state.board[i]) return state;
-  const board = state.board.slice() as Mark[];
-  board[i] = me.mark;
-  const line = lineAt(board);
+  const placed = placeMark(state.board, state.order ?? [], i, me.mark);
+  const line = lineAt(placed.board);
+  const vanishNote = placed.gone != null ? " The oldest mark leaves." : "";
   if (line) {
     return {
       ...state,
-      board,
+      board: placed.board,
+      order: placed.order,
       phase: "over",
       winnerId: me.id,
       winLine: line,
       last: i,
-      log: [...state.log, { id: uid("l"), text: `${me.name} wins with three in a row.` }],
-    };
-  }
-  if (board.every((c) => c !== 0)) {
-    return {
-      ...state,
-      board,
-      phase: "over",
-      winnerId: null,
-      winLine: null,
-      last: i,
-      log: [...state.log, { id: uid("l"), text: "Draw — the board is full." }],
+      log: [...state.log, { id: uid("l"), text: `${me.name} wins with three in a row.${vanishNote}` }],
     };
   }
   return {
     ...state,
-    board,
+    board: placed.board,
+    order: placed.order,
     turn: (state.turn + 1) % 2,
     last: i,
-    log: [...state.log, { id: uid("l"), text: `${me.name} places ${me.mark === 1 ? "X" : "O"}.` }],
+    log: [...state.log, { id: uid("l"), text: `${me.name} places ${me.mark === 1 ? "X" : "O"}.${vanishNote}` }],
   };
 }
 
@@ -171,8 +161,15 @@ export function viewTtt(state: TttState, _viewerId: string): TttState {
 
 export function aiTtt(state: TttState): TttAction {
   const me = state.players[state.turn];
-  const mark = me?.mark ?? 1;
-  const move = minimax(state.board, mark, 0);
-  const i = move.i >= 0 ? move.i : state.board.findIndex((c) => c === 0);
-  return { type: "place", i: Math.max(0, i) };
+  const mark = (me?.mark ?? 1) as Mark;
+  const foe = (mark === 1 ? 2 : 1) as Mark;
+  const order = state.order ?? [];
+  const empties = state.board.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  const wins = empties.filter((i) => lineAt(placeMark(state.board, order, i, mark).board));
+  if (wins[0] != null) return { type: "place", i: wins[0] };
+  const blocks = empties.filter((i) => lineAt(placeMark(state.board, order, i, foe).board));
+  if (blocks[0] != null) return { type: "place", i: blocks[0] };
+  const pref = [4, 0, 2, 6, 8, 1, 3, 5, 7];
+  const i = pref.find((n) => empties.includes(n)) ?? empties[0] ?? 0;
+  return { type: "place", i };
 }
