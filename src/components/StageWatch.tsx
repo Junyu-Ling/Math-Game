@@ -38,12 +38,15 @@ function neededSize(stage: HTMLElement) {
   return { needW: Math.ceil(right), needH: Math.ceil(bottom) };
 }
 
-/** Visible CSS pixels. Old Windows often reports a taller or wider window than the area that is actually on screen. */
-function visibleSize() {
+/**
+ * Layout CSS pixels only. Pinch-zoom / Ctrl+wheel changes visualViewport, and mixing that
+ * into the fit math scaled the table a second time so the whole screen jumped.
+ * clientWidth already shrinks when the browser layout zoom changes.
+ */
+function layoutSize() {
   const root = document.documentElement;
-  const view = window.visualViewport;
-  const width = Math.min(root.clientWidth || Infinity, view?.width ?? Infinity, window.innerWidth || Infinity);
-  const height = Math.min(root.clientHeight || Infinity, view?.height ?? Infinity, window.innerHeight || Infinity);
+  const width = Math.min(root.clientWidth || Infinity, window.innerWidth || Infinity);
+  const height = Math.min(root.clientHeight || Infinity, window.innerHeight || Infinity);
   return {
     w: Math.max(1, Math.floor(Number.isFinite(width) ? width : window.innerWidth || 1)),
     h: Math.max(1, Math.floor(Number.isFinite(height) ? height : window.innerHeight || 1)),
@@ -79,7 +82,7 @@ export function StageWatch({ children }: { children: ReactNode }) {
     };
 
     const apply = () => {
-      const { w, h } = visibleSize();
+      const { w, h } = layoutSize();
       const root = document.documentElement;
       const nextW = `${w}px`;
       const nextH = `${h}px`;
@@ -87,7 +90,7 @@ export function StageWatch({ children }: { children: ReactNode }) {
       if (root.style.getPropertyValue("--app-h") !== nextH) root.style.setProperty("--app-h", nextH);
 
       const page = stage.querySelector<HTMLElement>(".page-wide");
-      const sig = `${w}x${h}|${page ? "game" : "home"}|${pathname}`;
+      const sig = `${w}x${h}|${window.devicePixelRatio || 1}|${page ? "game" : "home"}|${pathname}`;
       if (sig === lastSig) return;
       lastSig = sig;
 
@@ -138,7 +141,9 @@ export function StageWatch({ children }: { children: ReactNode }) {
 
     apply();
     window.addEventListener("resize", schedule);
-    window.visualViewport?.addEventListener("resize", schedule);
+    window.addEventListener("orientationchange", schedule);
+    const ro = new ResizeObserver(schedule);
+    ro.observe(document.documentElement);
     const late = window.setTimeout(() => {
       lastSig = "";
       apply();
@@ -147,7 +152,8 @@ export function StageWatch({ children }: { children: ReactNode }) {
       if (pending) window.clearTimeout(pending);
       window.clearTimeout(late);
       window.removeEventListener("resize", schedule);
-      window.visualViewport?.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", schedule);
+      ro.disconnect();
     };
   }, [pathname]);
 
