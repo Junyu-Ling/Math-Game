@@ -1070,6 +1070,9 @@ export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", tim
         const until = rec.endsAt - Date.now();
         if (until > 0) soonest = soonest > 0 ? Math.min(soonest, until) : until;
       }
+      // Shared snake must keep stepping. A long idle wait left the world frozen until
+      // the next wake, so everyone rubber-banded when the snapshot finally landed.
+      if (rec?.game === "snake") soonest = Math.max(35, Math.min(soonest > 0 ? soonest : 33, 50));
     }
     const snap = await snapshot(id, true);
     const roomSeq = snap.room?.seq || 0;

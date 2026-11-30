@@ -81,14 +81,21 @@ function FlipSeat({
   turn: boolean;
   lead?: boolean;
   burst: FlipState["burst"];
-  fx: { id: string; boom: boolean; spin: boolean } | null;
+  fx: { id: string; boom: boolean; spin: boolean; hold?: boolean } | null;
   mine?: boolean;
 }) {
-  const scored = areaScore(player.area);
   const onBurst = Boolean(burst && burst.playerId === player.id && fx?.id === burst.id);
+  const bustShow = Boolean(onBurst && burst?.kind === "bust" && (fx?.hold || fx?.boom) && (burst.saveCard || burst.held?.length));
+  const shownArea = player.area.length
+    ? player.area
+    : bustShow
+      ? [...(burst?.held ?? []), ...(burst?.saveCard ? [burst.saveCard] : [])]
+      : [];
+  const scored = areaScore(shownArea);
   const showFlip7 = scored.flip7 || (onBurst && burst?.kind === "flip7");
   // Boom is only for bust (and the save intro flash) — freeze / flip7 never use it.
   const showBoom = Boolean(onBurst && fx?.boom && (burst?.kind === "bust" || burst?.kind === "save"));
+  const bustCardId = bustShow ? burst?.saveCard?.id : null;
   return (
     <div className={`seat ${className}${vertical ? " seat-side" : ""}${turn ? " is-turn" : ""}${lead ? " is-lead" : ""}`}>
       {showBoom ? <FlipBoom key={`${burst!.id}-boom`} /> : null}
@@ -115,9 +122,10 @@ function FlipSeat({
         </SeatTalk>
       </div>
       <FitCards vertical={vertical} lockSize={lockSize}>
-        {player.area.map((c) => {
+        {shownArea.map((c) => {
           const face = <FlipFace key={c.id} card={c} />;
-          return vertical ? <SideCard key={c.id}>{face}</SideCard> : face;
+          const node = bustCardId === c.id ? <span className={`flip-bust-card${fx?.hold ? " is-hold" : ""}`}>{face}</span> : face;
+          return vertical ? <SideCard key={c.id}>{node}</SideCard> : <span key={c.id}>{node}</span>;
         })}
       </FitCards>
     </div>
@@ -147,7 +155,7 @@ export function Flip7Page() {
   useRulePractice("flip7", Boolean(room), () => setLocal(startFlip7Practice()));
 
   const burst = state?.burst ?? null;
-  const [fx, setFx] = useState<{ id: string; boom: boolean; spin: boolean } | null>(null);
+  const [fx, setFx] = useState<{ id: string; boom: boolean; spin: boolean; hold?: boolean } | null>(null);
   const savePlaying = Boolean(burst?.kind === "save" && fx && fx.id === burst.id && (fx.boom || fx.spin));
 
   useEffect(() => {
@@ -166,8 +174,9 @@ export function Flip7Page() {
     const timers: number[] = [];
     let audio: HTMLAudioElement | null = null;
     if (burst.kind === "bust") {
-      setFx({ id, boom: true, spin: false });
-      timers.push(window.setTimeout(() => setFx(null), 1000));
+      setFx({ id, boom: false, spin: false, hold: true });
+      timers.push(window.setTimeout(() => setFx({ id, boom: true, spin: false, hold: false }), 560));
+      timers.push(window.setTimeout(() => setFx(null), 1600));
     } else if (burst.kind === "save") {
       setFx({ id, boom: true, spin: false });
       timers.push(window.setTimeout(() => setFx({ id, boom: true, spin: true }), 360));
@@ -213,7 +222,7 @@ export function Flip7Page() {
           : local.burst?.kind === "freeze" || local.burst?.kind === "flip7"
             ? 1650
             : local.burst?.kind === "bust"
-              ? 1100
+              ? 1700
               : CPU_THINK_MS,
       );
       if (stop) return;

@@ -314,7 +314,10 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         if (stop) return;
         if (!next.light) lastFull = Date.now();
         applySnap(next);
-        if (!stop) timer = window.setTimeout(tick, document.hidden && inRoom ? 4000 : 0);
+        if (!stop) {
+          const snakeWorld = snapRef.current.room?.game === "snake";
+          timer = window.setTimeout(tick, document.hidden && inRoom && !snakeWorld ? 4000 : snakeWorld && document.hidden ? 80 : 0);
+        }
       } catch (ex) {
         if (stop) return;
         if (ex instanceof Error && (ex.name === "AbortError" || ex.name === "TimeoutError")) {

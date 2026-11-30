@@ -28,7 +28,7 @@ var FOOD_R = 0.85;
 var PATH_STEP = 0.55;
 var FOOD_PICK = HEAD_R + FOOD_R;
 var FOOD_PICK_HUMAN = FOOD_PICK * 1.8;
-var FOOD_PICK_SURE = FOOD_PICK * 0.6;
+var FOOD_PICK_SURE = FOOD_PICK * 1.15;
 var RESPAWN_MS = 700;
 var SHIELD_MS = 5e3;
 var SNAKE_WORLD_ID = "snake-world";
@@ -523,9 +523,9 @@ function reconcileSnake(server, local, youId, memo) {
       cdx -= px * pull;
       cdy -= py * pull;
     }
-    if (along < -1.2) {
+    if (along < -0.8) {
       const spd = self.boosting ? SPEED * BOOST_MULT : SPEED;
-      const step = Math.min(-along * 0.45, spd * 3);
+      const step = Math.min(-along * 0.55, spd * 4);
       cdx += Math.cos(self.angle) * step;
       cdy += Math.sin(self.angle) * step;
     }
@@ -547,7 +547,7 @@ function reconcileSnake(server, local, youId, memo) {
   });
   return { ...server, foods, tick: Math.max(server.tick, local.tick), players };
 }
-function smoothPeers(state, memo, youId, k = 0.3) {
+function smoothPeers(state, memo, youId, k = 0.42) {
   if (!memo.peers.size) return state;
   let changed = false;
   const players = state.players.map((p) => {
@@ -557,7 +557,7 @@ function smoothPeers(state, memo, youId, k = 0.3) {
     const off = Math.hypot(t.x - p.x, t.y - p.y);
     if (off < 0.02 && p.path.length === t.path.length) return p;
     changed = true;
-    if (off > 25) return { ...p, x: t.x, y: t.y, angle: t.angle, path: t.path };
+    if (off > 14) return { ...p, x: t.x, y: t.y, angle: t.angle, path: t.path };
     const path = t.path.map((tp, i) => {
       const dp = p.path[i];
       return dp ? { x: dp.x + (tp.x - dp.x) * k, y: dp.y + (tp.y - dp.y) * k } : tp;

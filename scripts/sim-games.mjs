@@ -191,6 +191,19 @@ function playUntil(start, step, cap, name) {
     const sneak = flip.applyFlipAction(s, other.id, { type: "hit" });
     ok("flip7 cannot hit off-turn", sneak.deck.length === s.deck.length);
   }
+  const actor = flip.currentFlip(s);
+  const loaded = {
+    ...s,
+    deck: [{ id: "dup", kind: "number", value: 7 }, ...s.deck],
+    players: s.players.map((p) =>
+      p.id === actor.id ? { ...p, area: [{ id: "held7", kind: "number", value: 7 }] } : p,
+    ),
+  };
+  const busted = flip.applyFlipAction(loaded, actor.id, { type: "hit" });
+  ok(
+    "flip7 bust keeps the duplicate card for the boom",
+    busted.burst?.kind === "bust" && busted.burst.saveCard?.value === 7 && Boolean(busted.burst.held?.some((c) => c.value === 7)),
+  );
 }
 
 {

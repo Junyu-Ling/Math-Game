@@ -2125,6 +2125,31 @@
   }
 }
 
+.flip-bust-card {
+  display: inline-flex;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px #ff7a18;
+  transition: transform 0.2s ease;
+}
+
+.flip-bust-card.is-hold {
+  animation: flip-bust-hold 0.56s ease-out;
+  z-index: 8;
+}
+
+@keyframes flip-bust-hold {
+  0% {
+    transform: translateY(10px) scale(0.86);
+    filter: brightness(1.2);
+  }
+  40% {
+    transform: translateY(-8px) scale(1.12);
+  }
+  100% {
+    transform: translateY(0) scale(1.06);
+  }
+}
+
 .flip-boom {
   position: absolute;
   left: 50%;

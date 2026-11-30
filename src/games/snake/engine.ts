@@ -36,7 +36,7 @@ export const FOOD_PICK = HEAD_R + FOOD_R;
  */
 export const FOOD_PICK_HUMAN = FOOD_PICK * 1.8;
 /** Predicted pickup: only hide a food locally when the server is certain to agree. */
-export const FOOD_PICK_SURE = FOOD_PICK * 0.6;
+export const FOOD_PICK_SURE = FOOD_PICK * 1.15;
 export const RESPAWN_MS = 700;
 export const SHIELD_MS = 5000;
 export const SNAKE_WORLD_ID = "snake-world";
@@ -692,9 +692,9 @@ export function reconcileSnake(
       cdx -= px * pull;
       cdy -= py * pull;
     }
-    if (along < -1.2) {
+    if (along < -0.8) {
       const spd = self.boosting ? SPEED * BOOST_MULT : SPEED;
-      const step = Math.min(-along * 0.45, spd * 3);
+      const step = Math.min(-along * 0.55, spd * 4);
       cdx += Math.cos(self.angle) * step;
       cdy += Math.sin(self.angle) * step;
     }
@@ -721,7 +721,7 @@ export function reconcileSnake(
 }
 
 /** Ease every rival's displayed pose toward its latest server pose (call once per logic step). */
-export function smoothPeers(state: SnakeState, memo: NetMemo, youId: string, k = 0.3): SnakeState {
+export function smoothPeers(state: SnakeState, memo: NetMemo, youId: string, k = 0.42): SnakeState {
   if (!memo.peers.size) return state;
   let changed = false;
   const players = state.players.map((p) => {
@@ -731,7 +731,7 @@ export function smoothPeers(state: SnakeState, memo: NetMemo, youId: string, k =
     const off = Math.hypot(t.x - p.x, t.y - p.y);
     if (off < 0.02 && p.path.length === t.path.length) return p;
     changed = true;
-    if (off > 25) return { ...p, x: t.x, y: t.y, angle: t.angle, path: t.path };
+    if (off > 14) return { ...p, x: t.x, y: t.y, angle: t.angle, path: t.path };
     const path = t.path.map((tp, i) => {
       const dp = p.path[i];
       return dp ? { x: dp.x + (tp.x - dp.x) * k, y: dp.y + (tp.y - dp.y) * k } : tp;

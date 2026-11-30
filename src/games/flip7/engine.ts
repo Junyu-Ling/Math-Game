@@ -66,7 +66,14 @@ export type FlipState = {
   resume: number[];
   /** Present only in solo practice. */
   record?: FlipSoloRecord;
-  burst: { playerId: string; id: string; kind: "bust" | "save" | "freeze" | "flip7"; saveCard?: FlipCard } | null;
+  burst: {
+    playerId: string;
+    id: string;
+    kind: "bust" | "save" | "freeze" | "flip7";
+    saveCard?: FlipCard;
+    /** Cards that were in the area when this bust happened (shown, then the boom). */
+    held?: FlipCard[];
+  } | null;
 };
 
 export const FLIP_MAX = 16;
@@ -317,7 +324,7 @@ export function hit(state: FlipState): FlipState {
     next = withPlayer(next, me.id, (p) => ({ ...p, area: [], status: "bust", pendingFlip3: 0 }));
     next = sealRecord(pushDraw(next, card, "bust", at), "bust", 0);
     next.discard = [...next.discard, ...me.area, card];
-    next.burst = { playerId: me.id, id: uid("boom"), kind: "bust" };
+    next.burst = { playerId: me.id, id: uid("boom"), kind: "bust", saveCard: card, held: me.area.slice() };
     next.log = [...next.log, { id: uid("l"), text: `${me.name} busts (duplicate ${card.value}). Round scores 0.`, tone: "bad" }];
     return handoff(next);
   }

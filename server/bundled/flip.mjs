@@ -231,7 +231,7 @@ function hit(state) {
     next = withPlayer(next, me.id, (p) => ({ ...p, area: [], status: "bust", pendingFlip3: 0 }));
     next = sealRecord(pushDraw(next, card, "bust", at), "bust", 0);
     next.discard = [...next.discard, ...me.area, card];
-    next.burst = { playerId: me.id, id: uid("boom"), kind: "bust" };
+    next.burst = { playerId: me.id, id: uid("boom"), kind: "bust", saveCard: card, held: me.area.slice() };
     next.log = [...next.log, { id: uid("l"), text: `${me.name} busts (duplicate ${card.value}). Round scores 0.`, tone: "bad" }];
     return handoff(next);
   }

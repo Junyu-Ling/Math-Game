@@ -469,9 +469,11 @@ export function SnakePage() {
   const camRef = useRef({ x: WORLD / 2, y: WORLD / 2 });
   const liveRef = useRef<SnakeState | null>(null);
   const lastNetRef = useRef(0);
+  const lastBoostNetRef = useRef(0);
   const lastAimSent = useRef<number | null>(null);
   const lastBoostSent = useRef(false);
   const lastServerTickRef = useRef(-1);
+  const lastRoomSeqRef = useRef(-1);
   /** Foods eaten in prediction + latest rival poses (see NetMemo). */
   const memoRef = useRef(newNetMemo());
   const netSeqRef = useRef(0);
@@ -506,11 +508,15 @@ export function SnakePage() {
     // Left the world ? drop predicted state so entry/rejoin starts clean.
     liveRef.current = null;
     lastServerTickRef.current = -1;
+    lastRoomSeqRef.current = -1;
     setHud(null);
   }, [room]);
 
   useEffect(() => {
     lastServerTickRef.current = -1;
+    lastRoomSeqRef.current = -1;
+    lastBoostSent.current = false;
+    lastAimSent.current = null;
     memoRef.current = newNetMemo();
     foodBornRef.current = new Map();
   }, [room?.id]);
@@ -527,13 +533,14 @@ export function SnakePage() {
         lastAimSent.current != null && Math.abs(normDiff(lastAimSent.current, action.angle)) < 0.05;
       // Same heading is already stored on the server. Resend occasionally so a dropped
       // packet recovers, but not on every 33ms step — that queue blocked Enter world.
-      if (same && now - lastNetRef.current < 150) return;
+      if (same && now - lastNetRef.current < 45) return;
       lastAimSent.current = action.angle;
       lastNetRef.current = now;
     }
     if (action.type === "boost") {
-      if (action.on === lastBoostSent.current) return;
+      if (action.on === lastBoostSent.current && now - lastBoostNetRef.current < 160) return;
       lastBoostSent.current = action.on;
+      lastBoostNetRef.current = now;
     }
     // Strictly increasing sequence: HTTP can deliver aim/boost out of order, and an old aim landing
     // last left the server steering a different way than the screen (drift, food "eaten" twice).
@@ -572,16 +579,20 @@ export function SnakePage() {
     if (!serverView || practice) return;
     if (room?.spectate) {
       lastServerTickRef.current = serverView.tick;
+      lastRoomSeqRef.current = room.seq ?? lastRoomSeqRef.current;
       liveRef.current = serverView;
       pushHud(serverView, true);
       return;
     }
+    const seq = room?.seq ?? 0;
     // Same tick / duplicate watch payloads must not re-merge — that flickers foods & peers.
-    if (serverView.tick <= lastServerTickRef.current && liveRef.current) return;
+    // A newer room seq still applies even if the physics tick did not move.
+    if (serverView.tick <= lastServerTickRef.current && seq <= lastRoomSeqRef.current && liveRef.current) return;
     lastServerTickRef.current = serverView.tick;
+    lastRoomSeqRef.current = seq;
     liveRef.current = reconcileSnake(serverView, liveRef.current, youId, memoRef.current);
     pushHud(liveRef.current, true);
-  }, [serverView, practice, youId, serverView?.tick, room?.spectate]);
+  }, [serverView, practice, youId, serverView?.tick, room?.spectate, room?.seq]);
 
   // Practice: full local sim. Online: predict only yourself; peers/food come from server.
   useEffect(() => {
