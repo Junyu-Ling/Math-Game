@@ -216,7 +216,7 @@ var SIZE = 15;
 var NIGIRI_REVEAL_MS = 2400;
 var RPS_REVEAL_MS = NIGIRI_REVEAL_MS;
 var GRAB_MIN = 1;
-var GRAB_MAX = 180;
+var GRAB_MAX = 36;
 var DIRS2 = [
   [0, 1],
   [1, 0],
@@ -394,7 +394,7 @@ function playGrab(state, actorId, count) {
   return {
     ...state,
     grabCount: n,
-    log: [...state.log, { id: uid("l"), text: `${me.name} grabbed a handful. Guess odd or even.` }]
+    log: [...state.log, { id: uid("l"), text: `${me.name} held ${n} white stone${n === 1 ? "" : "s"}. Guess odd or even.` }]
   };
 }
 function playGuess(state, actorId, parity) {
@@ -660,7 +660,7 @@ function aiGomoku(state) {
   const s = normalizeGomoku(state);
   if (s.phase === "nigiri") {
     if (s.grabCount == null) {
-      const n = GRAB_MIN + Math.floor(Math.random() * 24);
+      const n = GRAB_MIN + Math.floor(Math.random() * (GRAB_MAX - GRAB_MIN + 1));
       return { type: "grab", count: n };
     }
     return { type: "guess", parity: Math.random() < 0.5 ? "odd" : "even" };

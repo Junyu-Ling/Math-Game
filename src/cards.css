@@ -1239,7 +1239,7 @@
 .nigiri-stage {
   position: relative;
   width: min(320px, 100%);
-  height: 220px;
+  height: 168px;
   margin: 2px auto 14px;
   overflow: visible;
 }
@@ -1258,9 +1258,9 @@
 .nigiri-bowl {
   position: absolute;
   left: 50%;
-  bottom: 22px;
-  width: 188px;
-  height: 92px;
+  bottom: 18px;
+  width: 200px;
+  height: 108px;
   transform: translateX(-50%);
   border-radius: 50% 50% 46% 46% / 38% 38% 62% 62%;
   background:
@@ -1292,209 +1292,31 @@
   overflow: visible;
 }
 
-.nigiri-hand {
+.nigiri-lid {
   position: absolute;
-  left: 50%;
-  top: 0;
-  width: 168px;
-  height: 168px;
-  transform: translateX(-50%);
-  transform-origin: 50% 18%;
+  left: 14px;
+  right: 14px;
+  top: 2px;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 40% 30%, #f3c49a, #a15d32 62%, #6a3518 100%);
+  box-shadow:
+    0 8px 12px rgba(40, 16, 4, 0.28),
+    inset 0 2px 0 rgba(255, 240, 220, 0.35);
   z-index: 3;
-  pointer-events: none;
-}
-
-.nigiri-hand-svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.nigiri-hand-shadow {
-  fill: rgba(20, 12, 6, 0.28);
-}
-
-.nigiri-hand-fist {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.nigiri-stage.is-idle .nigiri-hand {
-  animation: nigiri-hover 2.2s ease-in-out infinite;
-}
-
-.nigiri-stage.is-scoop .nigiri-hand {
-  animation: nigiri-scoop 0.9s cubic-bezier(0.22, 0.7, 0.2, 1) forwards;
-}
-
-.nigiri-stage.is-scoop .nigiri-hand-open {
-  animation: nigiri-close-open 0.9s ease forwards;
-}
-
-.nigiri-stage.is-scoop .nigiri-hand-fist {
-  animation: nigiri-close-fist 0.9s ease forwards;
-}
-
-.nigiri-stage.is-scoop .nigiri-dot.is-take {
-  animation: nigiri-gather 0.72s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-  animation-delay: calc(var(--i, 0) * 28ms);
-}
-
-.nigiri-stage.is-fist .nigiri-dot.is-take {
-  opacity: 0;
-}
-
-.nigiri-stage.is-fist .nigiri-hand {
-  top: 28px;
-}
-
-.nigiri-stage.is-fist .nigiri-hand-open {
-  opacity: 0;
-}
-
-.nigiri-stage.is-fist .nigiri-hand-fist {
-  opacity: 1;
-}
-
-.nigiri-stage.is-fist .nigiri-hand-shadow {
-  transform: translateY(-18px) scale(0.72);
-}
-
-.nigiri-stage.is-open .nigiri-hand {
-  top: -8px;
-  animation: nigiri-open 0.55s cubic-bezier(0.16, 0.84, 0.32, 1);
-}
-
-.nigiri-stage.is-open .nigiri-hand-live {
-  animation: nigiri-palm-tilt 0.55s ease-out both;
-}
-
-.nigiri-stage.is-open .nigiri-dot.is-take {
-  opacity: 0;
-}
-
-.nigiri-spill {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  width: 0;
-  height: 0;
-  z-index: 4;
-  pointer-events: none;
-}
-
-.nigiri-spill-dot {
-  opacity: 0;
-}
-
-.nigiri-stage.is-open .nigiri-spill-dot {
-  animation: nigiri-spill 0.58s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  animation-delay: calc(80ms + var(--i, 0) * 22ms);
 }
 
 .nigiri-dot {
   position: absolute !important;
   left: 50%;
   top: 42%;
-  width: 18px !important;
-  height: 18px !important;
+  width: var(--s, 18px) !important;
+  height: var(--s, 18px) !important;
   inset: auto !important;
-  margin: -9px 0 0 -9px;
-  transform: translate(var(--x, 0), var(--y, 0)) rotate(var(--rot, 0deg));
+  margin: 0;
+  transform: translate(calc(-50% + var(--x, 0px)), calc(-50% + var(--y, 0px))) rotate(var(--rot, 0deg));
   z-index: 1;
-}
-
-@keyframes nigiri-hover {
-  0%,
-  100% {
-    transform: translateX(-50%) translateY(0) rotate(-4deg);
-  }
-  50% {
-    transform: translateX(-50%) translateY(10px) rotate(3deg);
-  }
-}
-
-@keyframes nigiri-scoop {
-  0% {
-    transform: translateX(-50%) translateY(-6px) rotate(-10deg);
-  }
-  38% {
-    transform: translateX(-50%) translateY(46px) rotate(2deg);
-  }
-  62% {
-    transform: translateX(-50%) translateY(40px) rotate(6deg) scale(0.96);
-  }
-  100% {
-    transform: translateX(-50%) translateY(30px) rotate(4deg);
-  }
-}
-
-@keyframes nigiri-close-open {
-  0%,
-  34% {
-    opacity: 1;
-  }
-  42%,
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes nigiri-close-fist {
-  0%,
-  34% {
-    opacity: 0;
-  }
-  42%,
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes nigiri-gather {
-  0% {
-    opacity: 1;
-    transform: translate(var(--x), var(--y)) rotate(var(--rot)) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(var(--x) * 0.15), calc(var(--y) - 36px)) scale(0.35);
-  }
-}
-
-@keyframes nigiri-open {
-  from {
-    transform: translateX(-50%) translateY(28px) rotate(8deg);
-  }
-  to {
-    transform: translateX(-50%) translateY(0) rotate(-6deg);
-  }
-}
-
-@keyframes nigiri-palm-tilt {
-  from {
-    transform: rotate(8deg);
-  }
-  to {
-    transform: rotate(-12deg);
-  }
-}
-
-@keyframes nigiri-spill {
-  from {
-    opacity: 0;
-    transform: translate(0, -28px) scale(0.35) rotate(var(--rot));
-  }
-  to {
-    opacity: 1;
-    transform: translate(var(--x), var(--y)) rotate(var(--rot));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nigiri-stage.is-idle .nigiri-hand {
-    animation: none;
-  }
+  transition: transform 0.18s ease, width 0.18s ease, height 0.18s ease;
 }
 
 .nigiri-count {

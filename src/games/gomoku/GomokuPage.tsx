@@ -23,131 +23,43 @@ import { useLobby } from "../../context/LobbyContext";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
-type NigiriPose = "idle" | "scoop" | "fist" | "open";
-
-const BOWL_STONES = 16;
-
-function bowlPos(i: number) {
-  const t = i * 2.399963;
-  const ring = 0.22 + (i % 5) * 0.16;
-  return {
-    x: Math.cos(t) * 46 * ring,
-    y: Math.sin(t) * 24 * ring + 4,
-    rot: (i * 41) % 56 - 28,
-  };
+function pilePos(i: number, n: number) {
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const span = Math.min(64, 14 + Math.sqrt(Math.max(n, 1)) * 11);
+  const r = Math.sqrt((i + 0.35) / Math.max(n, 1)) * span;
+  const a = i * golden;
+  return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.62 + 4, rot: (i * 47) % 60 - 30 };
 }
 
-function spillPos(i: number) {
-  const t = (i * 2.513) % (Math.PI * 1.15) - Math.PI * 0.55;
-  const r = 22 + (i % 6) * 9;
-  return {
-    x: Math.sin(t) * r * 1.55,
-    y: 28 + Math.abs(Math.cos(t)) * 22 + (i % 4) * 7,
-    rot: (i * 29) % 70 - 35,
-  };
-}
-
-function GrabHand() {
+function NigiriStage({ count, hidden }: { count: number; hidden: boolean }) {
+  const n = hidden ? 0 : Math.max(0, Math.min(GRAB_MAX, Math.floor(count)));
+  const size = n > 22 ? 13 : n > 12 ? 15 : 18;
   return (
-    <svg className="nigiri-hand-svg" viewBox="0 0 200 200" aria-hidden>
-      <defs>
-        <linearGradient id="nigiri-skin" x1="0.2" y1="0" x2="0.85" y2="1">
-          <stop offset="0%" stopColor="#fbe0c8" />
-          <stop offset="55%" stopColor="#e8b394" />
-          <stop offset="100%" stopColor="#c47d5c" />
-        </linearGradient>
-        <linearGradient id="nigiri-sleeve" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3f3b37" />
-          <stop offset="100%" stopColor="#161412" />
-        </linearGradient>
-        <linearGradient id="nigiri-nail" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fff3ea" />
-          <stop offset="100%" stopColor="#e6c2ae" />
-        </linearGradient>
-      </defs>
-      <ellipse className="nigiri-hand-shadow" cx="100" cy="186" rx="46" ry="9" />
-      <g className="nigiri-hand-live" fill="url(#nigiri-skin)" stroke="#b87555" strokeWidth="2.2" strokeLinejoin="round">
-        <g className="nigiri-sleeve" stroke="none">
-          <path d="M76 2h50l-7 40H84z" fill="url(#nigiri-sleeve)" />
-          <rect x="82" y="30" width="38" height="8" rx="2.5" fill="#d4af37" />
-        </g>
-        <g className="nigiri-hand-open">
-          <path d="M72 62c2-14 16-20 30-20 15 0 28 7 30 20 4 12 2 28-8 36H80c-10-8-12-24-8-36z" />
-          <rect x="74" y="92" width="13" height="42" rx="6.5" transform="rotate(-8 80.5 113)" />
-          <rect x="90" y="94" width="14" height="46" rx="7" transform="rotate(-2 97 117)" />
-          <rect x="107" y="94" width="14" height="44" rx="7" transform="rotate(3 114 116)" />
-          <rect x="123" y="92" width="12" height="38" rx="6" transform="rotate(10 129 111)" />
-          <rect x="76" y="126" width="9" height="8" rx="3" fill="url(#nigiri-nail)" stroke="none" transform="rotate(-8 80.5 130)" />
-          <rect x="92.5" y="132" width="9" height="8" rx="3" fill="url(#nigiri-nail)" stroke="none" />
-          <rect x="109.5" y="130" width="9" height="8" rx="3" fill="url(#nigiri-nail)" stroke="none" />
-          <rect x="125" y="122" width="8" height="7" rx="3" fill="url(#nigiri-nail)" stroke="none" transform="rotate(10 129 125)" />
-          <ellipse cx="66" cy="90" rx="11" ry="17" transform="rotate(-42 66 90)" />
-          <ellipse cx="58" cy="100" rx="6" ry="5" fill="url(#nigiri-nail)" stroke="none" transform="rotate(-42 58 100)" />
-        </g>
-        <g className="nigiri-hand-fist">
-          <ellipse cx="100" cy="96" rx="30" ry="24" />
-          <ellipse cx="84" cy="82" rx="8" ry="9" />
-          <ellipse cx="98" cy="78" rx="8.5" ry="10" />
-          <ellipse cx="112" cy="80" rx="8" ry="9" />
-          <ellipse cx="124" cy="88" rx="7" ry="8" />
-          <ellipse cx="72" cy="98" rx="12" ry="11" transform="rotate(-16 72 98)" />
-          <path d="M80 106c10 8 24 12 38 8" fill="none" stroke="#b87555" strokeWidth="1.8" />
-        </g>
-      </g>
-    </svg>
-  );
-}
-
-function NigiriStage({ pose, count }: { pose: NigiriPose; count: number }) {
-  const take = Math.min(BOWL_STONES, Math.max(1, count));
-  const spillN = pose === "open" ? take : 0;
-  return (
-    <div className={`nigiri-stage is-${pose}`} aria-hidden>
+    <div className={`nigiri-stage${hidden ? " is-hidden" : ""}`} aria-hidden>
       <div className="nigiri-felt" />
       <div className="nigiri-bowl">
         <div className="nigiri-bowl-lip" />
         <div className="nigiri-bowl-well">
-          {Array.from({ length: BOWL_STONES }, (_, i) => {
-            const p = bowlPos(i);
-            const taken = i < take;
+          {Array.from({ length: n }, (_, i) => {
+            const p = pilePos(i, n);
             return (
               <span
                 key={i}
-                className={`gomoku-stone white nigiri-dot${taken ? " is-take" : ""}`}
+                className="gomoku-stone white nigiri-dot"
                 style={
                   {
                     "--i": String(i),
                     "--x": `${p.x}px`,
                     "--y": `${p.y}px`,
                     "--rot": `${p.rot}deg`,
+                    "--s": `${size}px`,
                   } as CSSProperties
                 }
               />
             );
           })}
         </div>
-      </div>
-      <div className="nigiri-spill">
-        {Array.from({ length: spillN }, (_, i) => {
-          const p = spillPos(i);
-          return (
-            <span
-              key={i}
-              className="gomoku-stone white nigiri-dot nigiri-spill-dot"
-              style={
-                {
-                  "--i": String(i),
-                  "--x": `${p.x}px`,
-                  "--y": `${p.y}px`,
-                  "--rot": `${p.rot}deg`,
-                } as CSSProperties
-              }
-            />
-          );
-        })}
-      </div>
-      <div className="nigiri-hand">
-        <GrabHand />
+        {hidden ? <div className="nigiri-lid" /> : null}
       </div>
     </div>
   );
@@ -193,10 +105,7 @@ export function GomokuPage() {
   const room = lobby.room?.game === "gomoku" ? lobby.room : null;
   const [local, setLocal] = useState<GState | null>(null);
   const [grabN, setGrabN] = useState(7);
-  const [scooping, setScooping] = useState(false);
   const [pendingGrab, setPendingGrab] = useState(false);
-  const scoopedOnce = useRef(false);
-  const scoopTimer = useRef(0);
   const prevGrabCount = useRef<number | null>(null);
   const held = (!room && lobby.settlement?.game === "gomoku" ? lobby.settlement.view : null) as GState | null;
   const state = (room?.view as GState | undefined) ?? held ?? local;
@@ -282,31 +191,15 @@ export function GomokuPage() {
     state?.nigiriReveal?.count ??
     (state && state.grabCount != null && state.grabCount >= 0 ? state.grabCount : grabbed && iGrab ? grabN : null);
   const reveal = state?.nigiriReveal ?? null;
-  const nigiriPose: NigiriPose = reveal ? "open" : scooping ? "scoop" : grabbed ? "fist" : "idle";
+  const hidePile = Boolean(grabbed && !reveal && (shownCount == null || shownCount < 0));
+  const pileCount = shownCount ?? (iGrab ? grabN : 0);
 
   useEffect(() => {
     const cur = state?.grabCount ?? null;
     if (cur != null) setPendingGrab(false);
-    else if (prevGrabCount.current != null) {
-      setPendingGrab(false);
-      scoopedOnce.current = false;
-      setScooping(false);
-    }
+    else if (prevGrabCount.current != null) setPendingGrab(false);
     prevGrabCount.current = cur;
   }, [state?.grabCount]);
-
-  useEffect(() => {
-    if (!grabbed) {
-      scoopedOnce.current = false;
-      setScooping(false);
-      return;
-    }
-    if (reveal || scoopedOnce.current) return;
-    scoopedOnce.current = true;
-    setScooping(true);
-    const t = window.setTimeout(() => setScooping(false), 920);
-    return () => window.clearTimeout(t);
-  }, [grabbed, reveal]);
 
   return (
     <div className="page-wide">
@@ -391,10 +284,10 @@ export function GomokuPage() {
                         ? "Guess odd or even."
                         : `Waiting for ${guesser?.name || "the other player"} to guess odd or even.`
                       : iGrab
-                        ? "Grab any number of white stones. The other player will guess odd or even."
-                        : `${grabber?.name || "The other player"} is grabbing white stones.`}
+                        ? "Set how many white stones to hold. The other player will guess odd or even."
+                        : `${grabber?.name || "The other player"} is setting white stones.`}
               </p>
-              <NigiriStage pose={nigiriPose} count={shownCount ?? (iGrab ? grabN : 9)} />
+              <NigiriStage count={pileCount} hidden={hidePile} />
               {reveal ? (
                 <p className="nigiri-count" aria-live="polite">
                   {reveal.count} · {reveal.odd ? "odd" : "even"} · guessed {reveal.guess}
@@ -422,14 +315,10 @@ export function GomokuPage() {
                     disabled={pendingGrab}
                     onClick={() => {
                       act({ type: "grab", count: grabN });
-                      scoopedOnce.current = true;
                       setPendingGrab(true);
-                      setScooping(true);
-                      window.clearTimeout(scoopTimer.current);
-                      scoopTimer.current = window.setTimeout(() => setScooping(false), 920);
                     }}
                   >
-                    Grab
+                    Set
                   </button>
                 </div>
               ) : null}

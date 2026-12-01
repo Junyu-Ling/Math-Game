@@ -157,10 +157,10 @@ export function lessonGomoku(state: GState | null): Lesson {
   if (state.phase === "nigiri") {
     const grabbed = state.grabCount != null;
     return {
-      title: grabbed ? "Guess odd or even" : "Grab white stones",
+      title: grabbed ? "Guess odd or even" : "Set white stones",
       body: grabbed
-        ? "The handful is closed. Call odd or even. If you hit, you pick black or white. If you miss, the grabber picks."
-        : "One player grabs any number of white stones. The other will guess odd or even. The arrow marks Grab.",
+        ? "The count is hidden. Call odd or even. If you hit, you pick black or white. If you miss, the holder picks."
+        : "One player sets how many white stones to hold. The other will guess odd or even. The arrow marks Set.",
       veteran: "Black moves first but can foul. White has no fouls. The color choice is the real prize.",
       aim: grabbed ? "nigiri-odd" : "nigiri-grab",
     };

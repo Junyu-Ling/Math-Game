@@ -6,7 +6,7 @@ export const NIGIRI_REVEAL_MS = 2400;
 /** @deprecated Use NIGIRI_REVEAL_MS — kept so older lobby timers still resolve. */
 export const RPS_REVEAL_MS = NIGIRI_REVEAL_MS;
 export const GRAB_MIN = 1;
-export const GRAB_MAX = 180;
+export const GRAB_MAX = 36;
 
 export type Stone = 0 | 1 | 2; // 0 empty, 1 black, 2 white
 export type Parity = "odd" | "even";
@@ -251,7 +251,7 @@ function playGrab(state: GState, actorId: string, count: number): GState {
   return {
     ...state,
     grabCount: n,
-    log: [...state.log, { id: uid("l"), text: `${me.name} grabbed a handful. Guess odd or even.` }],
+    log: [...state.log, { id: uid("l"), text: `${me.name} held ${n} white stone${n === 1 ? "" : "s"}. Guess odd or even.` }],
   };
 }
 
@@ -601,7 +601,7 @@ export function aiGomoku(state: GState): GAction {
   const s = normalizeGomoku(state);
   if (s.phase === "nigiri") {
     if (s.grabCount == null) {
-      const n = GRAB_MIN + Math.floor(Math.random() * 24);
+      const n = GRAB_MIN + Math.floor(Math.random() * (GRAB_MAX - GRAB_MIN + 1));
       return { type: "grab", count: n };
     }
     return { type: "guess", parity: Math.random() < 0.5 ? "odd" : "even" };

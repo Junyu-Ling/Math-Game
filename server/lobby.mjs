@@ -972,11 +972,13 @@ let lastDedupeAt = 0;
 
 async function allStoredAccountIds() {
   const fromSet = await smembers("axiom:users");
-  const keys = await scanKeys("axiom:acct:");
   const fromKeys = [];
-  for (const key of keys) {
-    if (!/^axiom:acct:[^:]+$/.test(key)) continue;
-    fromKeys.push(key.slice("axiom:acct:".length));
+  for (const prefix of ["axiom:acct:", "axiom:u:"]) {
+    const keys = await scanKeys(prefix);
+    for (const key of keys) {
+      if (!new RegExp(`^${prefix}[^:]+$`).test(key)) continue;
+      fromKeys.push(key.slice(prefix.length));
+    }
   }
   return [...new Set([...fromSet, ...fromKeys].map(String).filter(Boolean))];
 }
@@ -1427,6 +1429,7 @@ export async function touchPresence(user, href = "") {
   };
   await kvSet(`axiom:p:${id}`, rec, PRESENCE_TTL_SEC);
   await sadd("axiom:online", id, ONLINE_SEC + 8);
+  await rememberPlayer(user);
   if (presenceSig(prev, wasOnline) !== presenceSig(rec, true)) await bumpPresence();
 }
 

@@ -46,7 +46,7 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
         <p>E-Card is heads-up. Open a table, add a CPU or invite one friend, then start. Emperor beats Citizen +1 and returns. Slave beats Emperor +5.</p>
       ) : null}
       {game === "gomoku" ? (
-        <p>Gomoku is heads-up. Open a table, add a CPU or invite one friend, then start. Nigiri: grab white stones, guess odd or even, then pick black or white.</p>
+        <p>Gomoku is heads-up. Open a table, add a CPU or invite one friend, then start. Nigiri: set white stones, guess odd or even, then pick black or white.</p>
       ) : null}
       {game === "ttt" ? (
         <p>Tic-tac-toe is heads-up. After six marks the oldest leaves. Open a table, add a CPU or invite one friend, then start.</p>
@@ -74,7 +74,7 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
         online
           .filter((p) => !/^(player|reconnect|reconnecting|you|cpu|bot)$/i.test(displayUsername(p).trim()))
           .map((p) => {
-          const live = p.online !== false;
+          const live = p.online === true;
           const inGame = live && Boolean(p.roomId);
           const matching = live && Boolean(p.matching);
           const coolMs = inviteCooldownMs(p.id);

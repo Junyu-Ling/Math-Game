@@ -6,6 +6,20 @@ import { useAuth } from "./AuthContext";
 import { GAME_LABEL, GAME_PATH, lobbyApi, type Invite, type LobbySnap, type OnlinePlayer, type QueueSnap, type RoomSnap, type Settlement } from "../lib/lobby";
 import { indexAtTime, tapePoints } from "../lib/tape-clock";
 
+function mergeRoster(prev: OnlinePlayer[], next: OnlinePlayer[] | undefined): OnlinePlayer[] {
+  if (!next?.length) return prev;
+  const hasOffline = next.some((p) => p.online === false);
+  if (hasOffline || next.length >= prev.length || !prev.length) return next;
+  const map = new Map<string, OnlinePlayer>(
+    prev.map((p) => [String(p.id), { ...p, online: false, matching: false, roomId: null }]),
+  );
+  for (const p of next) map.set(String(p.id), p);
+  return [...map.values()].sort((a, b) => {
+    const rank = (p: OnlinePlayer) => (p.online ? (p.roomId ? 1 : 2) : 0);
+    return rank(b) - rank(a) || String(a.name || "").localeCompare(String(b.name || ""));
+  });
+}
+
 type LobbyCtx = {
   online: OnlinePlayer[];
   invites: Invite[];
@@ -278,7 +292,6 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
       const watchingTape = Boolean(snapRef.current.room?.spectate || snapRef.current.room?.id?.startsWith("replay:"));
       if (next.settlement?.game && next.settlement.view && !watchingTape) setSettlement(next.settlement);
       setSnap((prev) => {
-        const light = Boolean(next.light);
         let room: RoomSnap | null;
         // A saved recording is not a seat. A later poll must not swap it for the live table.
         if (prev.room?.id?.startsWith("replay:")) {
@@ -308,7 +321,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         if (room && dismissedRoomId.current && room.id === dismissedRoomId.current) room = null;
         if (!room) roomSeq.current = 0;
         return {
-          online: light && !next.online.length ? prev.online : next.online,
+          online: mergeRoster(prev.online, next.online),
           invites: next.invites,
           room,
           store: next.store || prev.store,
@@ -496,13 +509,13 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
           if (dismissedRoomId.current !== id || (expectRoomId.current && expectRoomId.current !== id)) {
             return {
               ...next,
-              online: next.online?.length ? next.online : prev.online,
+              online: mergeRoster(prev.online, next.online),
               room: prev.room,
               queue: next.queue ?? prev.queue,
             };
           }
           roomGame.current = null;
-          return { ...next, online: next.online?.length ? next.online : prev.online, room: null };
+          return { ...next, online: mergeRoster(prev.online, next.online), room: null };
         });
       })
       .catch(() => {})
@@ -653,7 +666,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         acceptRoom(next.room);
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: takeRoom(next.room, prev.room),
           queue: next.queue ?? null,
         }));
@@ -673,7 +686,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         acceptRoom(next.room);
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: takeRoom(next.room, prev.room),
           queue: next.queue ?? null,
         }));
@@ -701,7 +714,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         roomSeq.current = next.room.seq || 1;
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: next.room,
           queue: next.queue ?? null,
         }));
@@ -716,7 +729,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         const next = await lobbyApi.unqueue(token);
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: takeRoom(next.room, prev.room),
           queue: next.queue ?? null,
         }));
@@ -734,7 +747,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         }
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: next.room ? takeRoom(next.room, prev.room) : null,
           queue: next.queue ?? null,
         }));
@@ -772,7 +785,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         acceptRoom(next.room);
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: takeRoom(next.room as RoomSnap | null | undefined, prev.room),
           queue: next.queue ?? null,
         }));
@@ -801,7 +814,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         acceptRoom(next.room);
         setSnap((prev) => ({
           ...next,
-          online: next.online?.length ? next.online : prev.online,
+          online: mergeRoster(prev.online, next.online),
           room: takeRoom(next.room as RoomSnap, prev.room),
           queue: next.queue ?? null,
         }));
