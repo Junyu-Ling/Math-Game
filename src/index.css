@@ -2324,58 +2324,9 @@ h1 {
   padding: 4px 8px;
 }
 
-.win-board {
-  margin: 22px 0 0;
-}
-
-.win-board .account-note {
-  margin-bottom: 10px;
-}
-
-.win-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.win-card {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-}
-
-.win-card span {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.win-card b {
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-}
-
-.win-card em {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.win-card.is-empty b,
-.win-card.is-empty span,
-.win-card.is-empty em {
-  opacity: 0.55;
-}
-
 .account-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 4px;
   padding: 4px;
   margin: 22px 0 18px;
@@ -2388,6 +2339,8 @@ h1 {
   background: transparent;
   border-radius: 9px;
   min-height: 36px;
+  padding: 0 6px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -2398,8 +2351,149 @@ h1 {
 }
 
 .profile-form,
-.profile-records {
+.profile-records,
+.profile-rates {
   margin: 0;
+}
+
+.rate-hero {
+  display: grid;
+  gap: 16px;
+  padding: 20px 22px 18px;
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255, 244, 214, 0.9), transparent 55%),
+    linear-gradient(180deg, #f7f3ec 0%, #efe8dc 100%);
+  border: 1px solid var(--line);
+}
+
+.rate-hero-main span,
+.rate-hero-split span {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.rate-hero-main b {
+  display: block;
+  margin: 4px 0 2px;
+  font-size: clamp(40px, 8vw, 56px);
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+
+.rate-hero-main em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rate-hero-split {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rate-hero-split li {
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  text-align: center;
+}
+
+.rate-hero-split b {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.profile-rates .account-note {
+  margin: 16px 0 12px;
+}
+
+.rate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rate-row {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.rate-row header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rate-row strong {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+
+.rate-row header b {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rate-track {
+  display: flex;
+  overflow: hidden;
+  height: 7px;
+  margin: 10px 0 8px;
+  border-radius: 999px;
+  background: #efe8dc;
+}
+
+.rate-track i {
+  display: block;
+  height: 100%;
+}
+
+.rate-track .is-win {
+  background: #3d8b5a;
+}
+
+.rate-track .is-draw {
+  background: #c4a35a;
+}
+
+.rate-track .is-loss {
+  background: #c45a4a;
+}
+
+.rate-track .is-void {
+  width: 100%;
+  background: transparent;
+}
+
+.rate-row p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rate-row.is-empty {
+  background: var(--bg-2);
+}
+
+.rate-row.is-empty header b,
+.rate-row.is-empty strong,
+.rate-row.is-empty p {
+  opacity: 0.55;
 }
 
 .profile-field {
@@ -2549,8 +2643,8 @@ h1 {
     padding: 20px 18px 18px;
   }
   .account-grid,
-  .win-grid,
   .game-grid { grid-template-columns: 1fr; }
+  .rate-hero-split { grid-template-columns: 1fr 1fr; }
   .foot span:last-child { display: none; }
 }
 

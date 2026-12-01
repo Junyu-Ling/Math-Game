@@ -7,7 +7,21 @@ import { GAME_LABEL, lobbyApi, matchResult, STAT_GAMES, tallyStats, winRatePct, 
 import { cancelQueuedRecording, queueRecording } from "../lib/recording";
 import { Avatar } from "../components/Avatar";
 
-type Tab = "profile" | "records";
+type Tab = "profile" | "rates" | "records";
+
+function emptyStat(): GameStat {
+  return { played: 0, wins: 0, draws: 0 };
+}
+
+function careerStat(stats: Record<string, GameStat>): GameStat {
+  return STAT_GAMES.reduce((acc, game) => {
+    const row = stats[game] || emptyStat();
+    acc.played += row.played;
+    acc.wins += row.wins;
+    acc.draws += row.draws;
+    return acc;
+  }, emptyStat());
+}
 type Gender = NonNullable<User["gender"]> | "";
 
 function readPhoto(file: File) {
@@ -138,7 +152,20 @@ export function Account() {
     ? new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : "";
   const signedWith = user.googleId ? "Google" : user.githubId || user.provider === "github" ? "GitHub" : "Email";
-  const playedAny = STAT_GAMES.some((g) => (stats[g]?.played || 0) > 0);
+  const career = careerStat(stats);
+  const careerPct = winRatePct(career);
+  const careerLosses = Math.max(0, career.played - career.wins - career.draws);
+  const rateRows = [...STAT_GAMES]
+    .map((game) => {
+      const row = stats[game] || emptyStat();
+      return {
+        game,
+        row,
+        pct: winRatePct(row),
+        losses: Math.max(0, row.played - row.wins - row.draws),
+      };
+    })
+    .sort((a, b) => b.row.played - a.row.played || (b.pct ?? -1) - (a.pct ?? -1));
 
   return (
     <div className="account-screen">
@@ -172,31 +199,12 @@ export function Account() {
           </div>
         </header>
 
-        <section className="win-board" aria-label="Win rates">
-          <p className="account-note">
-            {playedAny
-              ? "Win rate from every recorded match, starting with the first one on this account."
-              : "Win rate by game — every finished match from the first recorded game counts."}
-          </p>
-          <div className="win-grid">
-            {STAT_GAMES.map((game) => {
-              const row = stats[game] || { played: 0, wins: 0, draws: 0 };
-              const pct = winRatePct(row);
-              const losses = Math.max(0, row.played - row.wins - row.draws);
-              return (
-                <article key={game} className={`win-card${row.played ? "" : " is-empty"}`}>
-                  <span>{GAME_LABEL[game] || game}</span>
-                  <b>{pct == null ? "—" : `${pct}%`}</b>
-                  <em>{row.played ? `${row.wins}W · ${losses}L${row.draws ? ` · ${row.draws}D` : ""} · ${row.played}` : "No games"}</em>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-
         <div className="account-tabs" role="tablist" aria-label="Account">
           <button className={tab === "profile" ? "is-on" : ""} type="button" role="tab" aria-selected={tab === "profile"} onClick={() => setTab("profile")}>
             Profile
+          </button>
+          <button className={tab === "rates" ? "is-on" : ""} type="button" role="tab" aria-selected={tab === "rates"} onClick={() => setTab("rates")}>
+            Win rates
           </button>
           <button className={tab === "records" ? "is-on" : ""} type="button" role="tab" aria-selected={tab === "records"} onClick={() => setTab("records")}>
             Records{history.length ? ` · ${history.length}` : ""}
@@ -245,6 +253,68 @@ export function Account() {
             </div>
             {notice ? <p className={notice === "Saved" ? "msg" : "msg err"}>{notice}</p> : null}
           </form>
+        ) : tab === "rates" ? (
+          <div className="profile-rates">
+            <div className="rate-hero">
+              <div className="rate-hero-main">
+                <span>Career</span>
+                <b>{careerPct == null ? "—" : `${careerPct}%`}</b>
+                <em>{career.played ? "Wins ÷ every recorded match" : "No matches yet"}</em>
+              </div>
+              <ul className="rate-hero-split">
+                <li>
+                  <b>{career.wins}</b>
+                  <span>Wins</span>
+                </li>
+                <li>
+                  <b>{careerLosses}</b>
+                  <span>Losses</span>
+                </li>
+                <li>
+                  <b>{career.draws}</b>
+                  <span>Draws</span>
+                </li>
+                <li>
+                  <b>{career.played}</b>
+                  <span>Played</span>
+                </li>
+              </ul>
+            </div>
+            <p className="account-note">From the first recorded game on this account. Replay files expire; the count does not.</p>
+            <div className="rate-list">
+              {rateRows.map(({ game, row, pct, losses }) => {
+                const winW = row.played ? (row.wins / row.played) * 100 : 0;
+                const drawW = row.played ? (row.draws / row.played) * 100 : 0;
+                const lossW = row.played ? (losses / row.played) * 100 : 0;
+                return (
+                  <article key={game} className={`rate-row${row.played ? "" : " is-empty"}`}>
+                    <header>
+                      <strong>{GAME_LABEL[game] || game}</strong>
+                      <b>{pct == null ? "—" : `${pct}%`}</b>
+                    </header>
+                    <div className="rate-track" aria-hidden>
+                      {row.played ? (
+                        <>
+                          <i className="is-win" style={{ width: `${winW}%` }} />
+                          <i className="is-draw" style={{ width: `${drawW}%` }} />
+                          <i className="is-loss" style={{ width: `${lossW}%` }} />
+                        </>
+                      ) : (
+                        <i className="is-void" />
+                      )}
+                    </div>
+                    <p>
+                      {row.played
+                        ? `${row.wins} win${row.wins === 1 ? "" : "s"} · ${losses} loss${losses === 1 ? "" : "es"}${
+                            row.draws ? ` · ${row.draws} draw${row.draws === 1 ? "" : "s"}` : ""
+                          } · ${row.played} played`
+                        : "Not played"}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
         ) : (
           <div className="profile-records">
             <p className="account-note">The last 100 games. Watch one here, or save it as an MP4.</p>
