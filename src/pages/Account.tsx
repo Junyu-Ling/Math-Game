@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLobby } from "../context/LobbyContext";
 import type { User } from "../lib/api";
-import { GAME_LABEL, lobbyApi, type HistoryRow } from "../lib/lobby";
+import { GAME_LABEL, lobbyApi, matchResult, STAT_GAMES, tallyStats, winRatePct, type GameStat, type HistoryRow } from "../lib/lobby";
 import { cancelQueuedRecording, queueRecording } from "../lib/recording";
 import { Avatar } from "../components/Avatar";
 
@@ -52,6 +52,7 @@ export function Account() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [stats, setStats] = useState<Record<string, GameStat>>({});
   const [histErr, setHistErr] = useState("");
 
   useEffect(() => {
@@ -68,8 +69,11 @@ export function Account() {
       .history(token)
       .then((res) => {
         if (stop) return;
-        const rows = (res as { history?: HistoryRow[] }).history;
-        setHistory(Array.isArray(rows) ? rows.slice(0, 100) : []);
+        const rows = (res as { history?: HistoryRow[]; stats?: Record<string, GameStat> }).history;
+        const nextRows = Array.isArray(rows) ? rows.slice(0, 100) : [];
+        setHistory(nextRows);
+        const saved = (res as { stats?: Record<string, GameStat> }).stats;
+        setStats(saved && typeof saved === "object" && Object.keys(saved).length ? saved : tallyStats(nextRows));
       })
       .catch((err: Error) => {
         if (!stop) setHistErr(err.message);
@@ -134,6 +138,7 @@ export function Account() {
     ? new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : "";
   const signedWith = user.googleId ? "Google" : user.githubId || user.provider === "github" ? "GitHub" : "Email";
+  const playedAny = STAT_GAMES.some((g) => (stats[g]?.played || 0) > 0);
 
   return (
     <div className="account-screen">
@@ -166,6 +171,24 @@ export function Account() {
             </p>
           </div>
         </header>
+
+        <section className="win-board" aria-label="Win rates">
+          <p className="account-note">Win rate by game{playedAny ? "" : " — play a match to start a record"}.</p>
+          <div className="win-grid">
+            {STAT_GAMES.map((game) => {
+              const row = stats[game] || { played: 0, wins: 0, draws: 0 };
+              const pct = winRatePct(row);
+              const losses = Math.max(0, row.played - row.wins - row.draws);
+              return (
+                <article key={game} className={`win-card${row.played ? "" : " is-empty"}`}>
+                  <span>{GAME_LABEL[game] || game}</span>
+                  <b>{pct == null ? "—" : `${pct}%`}</b>
+                  <em>{row.played ? `${row.wins}W · ${losses}L${row.draws ? ` · ${row.draws}D` : ""} · ${row.played}` : "No games"}</em>
+                </article>
+              );
+            })}
+          </div>
+        </section>
 
         <div className="account-tabs" role="tablist" aria-label="Account">
           <button className={tab === "profile" ? "is-on" : ""} type="button" role="tab" aria-selected={tab === "profile"} onClick={() => setTab("profile")}>
@@ -224,9 +247,8 @@ export function Account() {
             {histErr ? <p className="msg err">{histErr}</p> : history.length === 0 ? <p className="account-empty">No saved games yet.</p> : null}
             <div className="record-list">
               {history.map((row) => {
-                const won = row.winnerId && row.winnerId === row.you;
-                const draw = !row.winnerId;
-                const result = draw ? "Draw" : won ? "Win" : "Loss";
+                const kind = matchResult(row);
+                const result = kind === "draw" ? "Draw" : kind === "win" ? "Win" : "Loss";
                 const when = new Date(row.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
                 return (
                   <article key={row.id} className="record-row">

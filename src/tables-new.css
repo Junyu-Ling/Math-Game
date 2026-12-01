@@ -878,6 +878,11 @@
   background: #fdecec;
 }
 
+.record-result.is-draw {
+  color: #6b5a28;
+  background: #f6efd8;
+}
+
 .stage-scale.is-measuring,
 .stage-scale.is-measuring .page-wide,
 .stage-scale.is-measuring .page-wide .game-layout,

@@ -25,6 +25,7 @@ import {
   leaveRoom,
   spectateUser,
   listHistory,
+  listStats,
   loadHistoryTape,
   lobbyStoreKind,
   rememberPlayer,
@@ -351,7 +352,9 @@ export async function handle(req, res, path) {
         return;
       }
       if (op === "history") {
-        send(res, 200, { history: await listHistory(user.id) });
+        const history = await listHistory(user.id);
+        const stats = await listStats(user.id);
+        send(res, 200, { history, stats });
         return;
       }
       if (op === "tape") {

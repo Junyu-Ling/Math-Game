@@ -926,6 +926,56 @@ function noteTape(room) {
 
 const HIST_MAX = 100;
 const HIST_TTL = 60 * 60 * 24 * 45;
+const STATS_TTL = 60 * 60 * 24 * 800;
+
+function matchWinners(state) {
+  const ids = [];
+  if (state?.winnerId) ids.push(String(state.winnerId));
+  if (typeof state?.winner === "string" && state.winner) ids.push(String(state.winner));
+  if (Array.isArray(state?.winnerIds)) {
+    for (const id of state.winnerIds) if (id) ids.push(String(id));
+  }
+  return [...new Set(ids)];
+}
+
+function matchOutcome(entry, userId) {
+  const you = String(userId);
+  if (entry?.forfeitId && String(entry.forfeitId) === you) return "loss";
+  const winners = [
+    ...(entry?.winnerId ? [String(entry.winnerId)] : []),
+    ...(Array.isArray(entry?.winnerIds) ? entry.winnerIds.map(String) : []),
+  ];
+  if (winners.includes(you)) return "win";
+  if (!winners.length) return "draw";
+  return "loss";
+}
+
+function tallyStats(rows, userId) {
+  const out = {};
+  for (const row of rows || []) {
+    const game = String(row?.game || "");
+    if (!game || WORLD_GAMES.has(game) || SOLO_GAMES.has(game)) continue;
+    const result = matchOutcome(row, row.you || userId);
+    const cur = out[game] || { played: 0, wins: 0, draws: 0 };
+    cur.played += 1;
+    if (result === "win") cur.wins += 1;
+    if (result === "draw") cur.draws += 1;
+    out[game] = cur;
+  }
+  return out;
+}
+
+async function bumpStats(userId, game, result) {
+  if (!game || WORLD_GAMES.has(game) || SOLO_GAMES.has(game)) return;
+  const key = `axiom:stats:${userId}`;
+  const cur = (await readJson(key)) || {};
+  const row = cur[game] || { played: 0, wins: 0, draws: 0 };
+  row.played += 1;
+  if (result === "win") row.wins += 1;
+  if (result === "draw") row.draws += 1;
+  cur[game] = row;
+  await kvSet(key, cur, STATS_TTL);
+}
 
 async function archiveIfOver(room) {
   if (!room?.id || room.archived) return;
@@ -935,14 +985,18 @@ async function archiveIfOver(room) {
   if (!frames.length) return;
   const matchId = String(room.tapeId || room.id);
   const names = (room.faces || []).map((f) => f?.name).filter(Boolean);
-  const winnerId = room.state?.winnerId || room.state?.winner || null;
+  const winnerIds = matchWinners(room.state);
+  const winnerId = winnerIds[0] || null;
+  const forfeitId = room.state?.forfeitId ? String(room.state.forfeitId) : null;
   for (const id of humanSeatIds(room.seats)) {
     const entry = {
       id: matchId,
       game: room.game,
       at: Date.now(),
       names,
-      winnerId: winnerId ? String(winnerId) : null,
+      winnerId,
+      winnerIds,
+      forfeitId,
       you: id,
     };
     try {
@@ -952,6 +1006,7 @@ async function archiveIfOver(room) {
         HIST_TTL,
       );
       await lpushTrim(`axiom:hist:${id}`, entry, HIST_MAX, HIST_TTL);
+      await bumpStats(id, room.game, matchOutcome(entry, id));
     } catch {
       /* a missed recording must not stop the table */
     }
@@ -2441,6 +2496,16 @@ export async function listHistory(userId) {
     if (out.length >= HIST_MAX) break;
   }
   return out;
+}
+
+export async function listStats(userId) {
+  const id = String(userId);
+  const key = `axiom:stats:${id}`;
+  const saved = await readJson(key);
+  if (saved && typeof saved === "object" && !Array.isArray(saved) && Object.keys(saved).length) return saved;
+  const seeded = tallyStats(await listHistory(id), id);
+  if (Object.keys(seeded).length) await kvSet(key, seeded, STATS_TTL);
+  return seeded;
 }
 
 export async function loadHistoryTape(user, matchId) {

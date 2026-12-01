@@ -59,8 +59,41 @@ export type HistoryRow = {
   at: number;
   names: string[];
   winnerId: string | null;
+  winnerIds?: string[];
+  forfeitId?: string | null;
   you: string;
 };
+
+export type GameStat = { played: number; wins: number; draws: number };
+
+export function matchResult(row: HistoryRow, userId?: string) {
+  const you = String(userId || row.you || "");
+  if (row.forfeitId && String(row.forfeitId) === you) return "loss" as const;
+  const winners = [row.winnerId, ...(row.winnerIds || [])].filter(Boolean).map(String);
+  if (winners.includes(you)) return "win" as const;
+  if (!winners.length) return "draw" as const;
+  return "loss" as const;
+}
+
+export function tallyStats(rows: HistoryRow[], userId?: string): Record<string, GameStat> {
+  const out: Record<string, GameStat> = {};
+  for (const row of rows) {
+    const game = String(row.game || "");
+    if (!game || game === "snake" || game === "roulette" || game === "slots") continue;
+    const result = matchResult(row, userId);
+    const cur = out[game] || { played: 0, wins: 0, draws: 0 };
+    cur.played += 1;
+    if (result === "win") cur.wins += 1;
+    if (result === "draw") cur.draws += 1;
+    out[game] = cur;
+  }
+  return out;
+}
+
+export function winRatePct(stat: GameStat | undefined) {
+  if (!stat || !stat.played) return null;
+  return Math.round((stat.wins / stat.played) * 100);
+}
 
 export type RoomSnap = {
   id: string;
@@ -138,6 +171,9 @@ export const GAME_LABEL: Record<string, string> = {
   // animal: "Animal Chess",
   // army: "Army Chess",
 };
+
+/** Competitive tables shown on the account win-rate board. */
+export const STAT_GAMES = Object.keys(GAME_LABEL).filter((g) => g !== "roulette" && g !== "slots" && g !== "snake");
 
 /** Soft seat cap for open tables. Flip 7 is effectively unlimited. */
 export function tableMax(game: string) {

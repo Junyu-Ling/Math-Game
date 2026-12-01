@@ -32,6 +32,7 @@ import {
   leaveRoom,
   spectateUser,
   listHistory,
+  listStats,
   loadHistoryTape,
   lobbyStoreKind,
   findAccountByEmail,
@@ -680,7 +681,9 @@ app.post("/api/lobby", auth, async (req, res) => {
       return res.json(await spectateUser(req.user, String(req.body.targetId || "")));
     }
     if (op === "history") {
-      return res.json({ history: await listHistory(req.user.id) });
+      const history = await listHistory(req.user.id);
+      const stats = await listStats(req.user.id);
+      return res.json({ history, stats });
     }
     if (op === "tape") {
       return res.json(await loadHistoryTape(req.user, String(req.body.matchId || "")));

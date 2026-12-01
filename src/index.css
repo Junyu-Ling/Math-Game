@@ -2261,7 +2261,7 @@ h1 {
 }
 
 .account-card {
-  width: min(640px, 100%);
+  width: min(720px, 100%);
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -2322,6 +2322,55 @@ h1 {
   background: var(--bg-2);
   border-radius: 999px;
   padding: 4px 8px;
+}
+
+.win-board {
+  margin: 22px 0 0;
+}
+
+.win-board .account-note {
+  margin-bottom: 10px;
+}
+
+.win-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.win-card {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+
+.win-card span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.win-card b {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.win-card em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.win-card.is-empty b,
+.win-card.is-empty span,
+.win-card.is-empty em {
+  opacity: 0.55;
 }
 
 .account-tabs {
@@ -2500,6 +2549,7 @@ h1 {
     padding: 20px 18px 18px;
   }
   .account-grid,
+  .win-grid,
   .game-grid { grid-template-columns: 1fr; }
   .foot span:last-child { display: none; }
 }
