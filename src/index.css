@@ -1012,7 +1012,7 @@ button:disabled {
   height: 100%;
   min-height: 0;
   max-height: 100%;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .page-wide .side-stack {
@@ -1961,6 +1961,7 @@ h1 {
   margin-left: auto;
   margin-right: auto;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 .coach-line {
@@ -1982,9 +1983,12 @@ h1 {
 .seat-talk {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
   position: relative;
   min-width: 0;
+  max-width: 100%;
 }
 
 .seat-talk .avatar {
@@ -2023,6 +2027,9 @@ h1 {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--faint);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .tiles {

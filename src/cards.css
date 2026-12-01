@@ -2017,12 +2017,16 @@
 .table-bj > .seat,
 .table-uno > .seat,
 .table-hg > .seat,
+.table-ecard > .seat,
+.table-coda > .seat,
 .table-flip > .center-well,
 .table-bj > .center-well,
 .table-uno > .center-well,
-.table-hg > .center-well {
+.table-hg > .center-well,
+.table-ecard > .center-well {
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .table-flip .seat,
@@ -2443,11 +2447,11 @@
 }
 
 .table-uno .cards-fit .pcards {
-  gap: 0;
+  gap: 8px;
 }
 
 .table-uno .cards-fit .pcards > * + * {
-  margin-left: -16px;
+  margin-left: 0;
 }
 
 .cards-fit.is-vertical .pcards {
@@ -2479,7 +2483,7 @@
 .table-uno .cards-fit.is-vertical .pcards > * + * {
   margin-left: 0;
   margin-right: 0;
-  margin-top: calc(18px - (var(--cw) + 8px));
+  margin-top: 8px;
 }
 
 .table-uno .seat .cards-fit.is-vertical .pcards > * + * {
@@ -2695,6 +2699,7 @@
   transform: translate(-50%, -50%);
   width: min(168px, 22%);
   z-index: 1;
+  overflow: hidden;
 }
 
 .table-flip.flip-ring .seat-ring {
@@ -2716,8 +2721,7 @@
 
 .table-flip.flip-ring .seat-ring .cards-fit,
 .table-flip.flip-ring .seat-ring .pcards {
-  transform: scale(var(--flip-card-scale, 0.85));
-  transform-origin: center center;
+  transform: none;
 }
 
 .table-flip.flip-ring .seat.is-turn,
@@ -2794,11 +2798,11 @@
 }
 
 .table-uno .seat .pcards {
-  gap: 0;
+  gap: 8px;
 }
 
 .table-uno .seat .pcards > * + * {
-  margin-left: -16px;
+  margin-left: 0;
 }
 
 .table-bj .center-well {
@@ -2832,7 +2836,7 @@
   height: clamp(680px, 84dvh, 840px);
   min-height: clamp(640px, 80dvh, 840px);
   padding: clamp(16px, 2vw, 28px);
-  overflow: hidden;
+  overflow: auto;
 }
 
 .table-holdem:has(> .coda-deal) {
@@ -2845,11 +2849,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 20px;
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  min-height: 100%;
 }
 
 .holdem-opp,
@@ -2860,20 +2863,13 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-}
-
-.holdem-opp {
   flex: 0 0 auto;
+  overflow: hidden;
+  min-width: 0;
 }
 
 .holdem-board {
-  flex: 1 1 auto;
   justify-content: center;
-  min-height: 0;
-}
-
-.holdem-you {
-  flex: 0 0 auto;
 }
 
 .holdem-board-label {
@@ -2897,21 +2893,29 @@
   color: #9ca3af;
 }
 
-.table-holdem .holdem-hole {
-  justify-content: center;
-  gap: 10px;
-}
-
-.table-holdem .holdem-opp .holdem-hole {
-  transform: scale(0.86);
-  transform-origin: top center;
-}
-
+.table-holdem .holdem-hole,
 .table-holdem .community-slots {
-  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 100%;
+}
+
+.table-holdem .pcards {
+  --cw: 72px;
+  --ch: 108px;
+  min-height: 0;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  min-height: 0;
+}
+
+.table-holdem .community-slots .pcards {
+  --cw: 68px;
+  --ch: 102px;
+}
+
+.table-holdem .row-actions {
+  margin-top: 8px;
+  justify-content: center;
 }
 
 .table-holdem .card-ghost.holdem-slot {

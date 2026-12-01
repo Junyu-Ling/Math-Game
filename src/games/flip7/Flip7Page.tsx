@@ -486,7 +486,6 @@ export function Flip7Page() {
                       lead={leadId === player.id}
                       burst={viewBurst}
                       fx={liveFx}
-                      lockSize
                     />
                   </div>
                 ))}

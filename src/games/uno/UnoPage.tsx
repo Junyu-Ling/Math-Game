@@ -104,7 +104,7 @@ function UnoSeat({
       </div>
       <div className={`uno-seat-row ${vertical ? "is-vertical" : ""}`}>
         <UnoShoutButton rung={player.calledUno} armed={armed} mine={mine} onRing={onRing} />
-        <FitCards vertical={vertical} lockSize>
+        <FitCards vertical={vertical}>
           {player.hand.map((c) => {
             const face = (
               <UnoFace
