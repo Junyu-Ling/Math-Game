@@ -1897,6 +1897,7 @@
 
 .table-flip,
 .table-bj,
+.table-holdem,
 .table-m24,
 .table-uno,
 .table-hg,
@@ -2822,6 +2823,115 @@
   flex: 0 0 auto;
   visibility: hidden;
   pointer-events: none;
+}
+
+.table-holdem {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: clamp(680px, 84dvh, 840px);
+  min-height: clamp(640px, 80dvh, 840px);
+  padding: clamp(16px, 2vw, 28px);
+  overflow: hidden;
+}
+
+.table-holdem:has(> .coda-deal) {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.holdem-felt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.holdem-opp,
+.holdem-you,
+.holdem-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.holdem-opp {
+  flex: 0 0 auto;
+}
+
+.holdem-board {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 0;
+}
+
+.holdem-you {
+  flex: 0 0 auto;
+}
+
+.holdem-board-label {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 600;
+}
+
+.holdem-pot {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.holdem-meta {
+  text-align: center;
+  color: #9ca3af;
+}
+
+.table-holdem .holdem-hole {
+  justify-content: center;
+  gap: 10px;
+}
+
+.table-holdem .holdem-opp .holdem-hole {
+  transform: scale(0.86);
+  transform-origin: top center;
+}
+
+.table-holdem .community-slots {
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+}
+
+.table-holdem .card-ghost.holdem-slot {
+  visibility: visible;
+  background: color-mix(in srgb, var(--bg) 70%, #d4c4a8);
+  border: 1px dashed color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 10px;
+  opacity: 0.45;
+}
+
+.table-holdem .status-line,
+.table-holdem .coach-line {
+  margin: 0;
+  text-align: center;
+  max-width: 36em;
+}
+
+.table-holdem .coach-line {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .table-flip .center-well {
@@ -4952,6 +5062,7 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
   .table-coda,
   .table-flip,
   .table-bj,
+  .table-holdem,
   .table-m24,
   .table-uno,
   .table-hg,
@@ -5107,6 +5218,7 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
   .table-coda,
   .table-flip,
   .table-bj,
+  .table-holdem,
   .table-uno,
   .table-hg,
   .table-ecard,

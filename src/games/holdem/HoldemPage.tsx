@@ -110,7 +110,7 @@ export function HoldemPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className="table table-bj">
+        <div className="table table-holdem">
           {!state || !me || waiting ? (
             <>
               <LobbyDecor game="holdem" />
@@ -147,18 +147,9 @@ export function HoldemPage() {
               </div>
             </>
           ) : !rival ? null : (
-            <>
-              <div className="seat">
-                <div className="seat-label">
-                  <SeatTalk playerId={rival.id} name={rival.name}>
-                    <span>
-                  {rival.chips}
-                  {rival.folded ? " · folded" : ""}
-                  {state.players[state.turn]?.id === rival.id ? " · TURN" : ""}
-                    </span>
-                  </SeatTalk>
-                </div>
-                <div className="pcards">
+            <div className="holdem-felt">
+              <section className="holdem-opp">
+                <div className="pcards holdem-hole">
                   {rival.hole.map((c) => (
                     <PokerFace
                       key={c.id}
@@ -166,85 +157,91 @@ export function HoldemPage() {
                     />
                   ))}
                 </div>
-              </div>
-              <div className="center-well">
-                <div className="pcards community-slots">
-                  {Array.from({ length: 5 }, (_, i) => {
-                    const card = state.community[i];
-                    return card ? <PokerFace key={card.id} card={card} /> : <div key={`slot-${i}`} className="card-ghost" aria-hidden />;
-                  })}
-                </div>
-                <p className="status-line">
-                  Pot {state.pot} · {state.message}
-                </p>
-                <p className="coach-line">
-                  {state.street === "showdown"
-                    ? "Best five-card hand from your two hole cards plus the board. Tap Next hand to deal again."
-                    : state.street === "over"
-                      ? "One stack is gone, so the table is over."
-                      : !myTurn
-                        ? "Wait for the other seat. Fold gives up the pot. Call matches the bet. Raise adds a fixed amount. All in is your whole stack."
-                        : toCall > 0
-                          ? `To stay in, call ${toCall} (or all in if you have less). Fold throws these cards away. A raise adds a fixed ${raiseUnit}.`
-                          : `Nobody to call. Check to see the next card for free, or bet a fixed ${raiseUnit}.`}
-                </p>
-              </div>
-              <div className="seat seat-you">
-                <div className="seat-label">
-                  <SeatTalk playerId={me.id} name={me.name}>
+                <div className="holdem-meta">
+                  <SeatTalk playerId={rival.id} name={rival.name}>
                     <span>
-                  {me.chips}
-                  {myTurn ? " · TURN" : ""}
+                      {rival.chips}
+                      {rival.bet > 0 ? ` · in ${rival.bet}` : ""}
+                      {rival.folded ? " · folded" : ""}
+                      {state.players[state.turn]?.id === rival.id && state.street !== "over" && state.street !== "showdown" ? " · TURN" : ""}
                     </span>
                   </SeatTalk>
                 </div>
-                <div className="pcards">
+              </section>
+              <section className="holdem-board">
+                <p className="holdem-board-label">Board</p>
+                <div className="pcards community-slots">
+                  {Array.from({ length: 5 }, (_, i) => {
+                    const card = state.community[i];
+                    return card ? <PokerFace key={card.id} card={card} /> : <div key={`slot-${i}`} className="card-ghost holdem-slot" aria-hidden />;
+                  })}
+                </div>
+                <p className="holdem-pot">Pot {state.pot}</p>
+                <p className="status-line">{state.message}</p>
+                {state.street === "over" || state.street === "showdown" ? null : (
+                  <p className="coach-line">
+                    {!myTurn
+                      ? "Wait for the other seat. Fold gives up the pot. Call matches the bet. Raise adds a fixed amount."
+                      : toCall > 0
+                        ? `Call ${toCall} to stay in. A raise adds a fixed ${raiseUnit}.`
+                        : `Check for free, or bet a fixed ${raiseUnit}.`}
+                  </p>
+                )}
+              </section>
+              <section className="holdem-you">
+                <div className="pcards holdem-hole">
                   {me.hole.map((c) => (
                     <PokerFace key={c.id} card={c} />
                   ))}
                 </div>
-                <div className="holdem-nl">
-                  {state.street === "over" ? null : state.street === "showdown" ? (
-                    <div className="row-actions">
-                      <button className={mark(teaching, lesson?.aim, "next", "btn")} type="button" onClick={() => act({ type: "next" })}>
-                        Next hand
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="row-actions">
-                        <button className={mark(teaching, lesson?.aim, "fold", "btn btn-ghost")} type="button" disabled={!myTurn} onClick={() => act({ type: "fold" })}>
-                          Fold
-                        </button>
-                        {toCall > 0 ? (
-                          <button className={mark(teaching, lesson?.aim, "call", "btn")} type="button" disabled={!myTurn} onClick={() => act({ type: "call" })}>
-                            Call {toCall}
-                          </button>
-                        ) : (
-                          <button className={mark(teaching, lesson?.aim, "check", "btn")} type="button" disabled={!myTurn} onClick={() => act({ type: "check" })}>
-                            Check
-                          </button>
-                        )}
-                        {canFullRaise ? (
-                          <button
-                            className={mark(teaching, lesson?.aim, "raise", "btn")}
-                            type="button"
-                            disabled={!myTurn}
-                            onClick={() => act({ type: "raise", amount: bounds?.minFull ?? raiseUnit })}
-                          >
-                            {openingBet ? `Bet ${raiseUnit}` : `Raise ${raiseUnit}`}
-                          </button>
-                        ) : null}
-                        <button className={mark(teaching, lesson?.aim, "allin", "btn btn-ghost")} type="button" disabled={!myTurn || me.chips <= 0} onClick={() => act({ type: "allin" })}>
-                          All in
-                        </button>
-                      </div>
-                    </>
-                  )}
+                <div className="holdem-meta">
+                  <SeatTalk playerId={me.id} name={me.name}>
+                    <span>
+                      {me.chips}
+                      {me.bet > 0 ? ` · in ${me.bet}` : ""}
+                      {myTurn ? " · TURN" : ""}
+                    </span>
+                  </SeatTalk>
                 </div>
-                {state.street === "over" ? <p className="result-note">{state.message}</p> : null}
-              </div>
-            </>
+                {state.street === "over" ? (
+                  <p className="result-note">One stack is gone, so the table is over.</p>
+                ) : state.street === "showdown" ? (
+                  <div className="row-actions">
+                    <button className={mark(teaching, lesson?.aim, "next", "btn")} type="button" onClick={() => act({ type: "next" })}>
+                      Next hand
+                    </button>
+                  </div>
+                ) : (
+                  <div className="row-actions">
+                    <button className={mark(teaching, lesson?.aim, "fold", "btn btn-ghost")} type="button" disabled={!myTurn} onClick={() => act({ type: "fold" })}>
+                      Fold
+                    </button>
+                    {toCall > 0 ? (
+                      <button className={mark(teaching, lesson?.aim, "call", "btn")} type="button" disabled={!myTurn} onClick={() => act({ type: "call" })}>
+                        Call {toCall}
+                      </button>
+                    ) : (
+                      <button className={mark(teaching, lesson?.aim, "check", "btn")} type="button" disabled={!myTurn} onClick={() => act({ type: "check" })}>
+                        Check
+                      </button>
+                    )}
+                    {canFullRaise ? (
+                      <button
+                        className={mark(teaching, lesson?.aim, "raise", "btn")}
+                        type="button"
+                        disabled={!myTurn}
+                        onClick={() => act({ type: "raise", amount: bounds?.minFull ?? raiseUnit })}
+                      >
+                        {openingBet ? `Bet ${raiseUnit}` : `Raise ${raiseUnit}`}
+                      </button>
+                    ) : null}
+                    <button className={mark(teaching, lesson?.aim, "allin", "btn btn-ghost")} type="button" disabled={!myTurn || me.chips <= 0} onClick={() => act({ type: "allin" })}>
+                      All in
+                    </button>
+                  </div>
+                )}
+              </section>
+            </div>
           )}
         </div>
       </div>

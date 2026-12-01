@@ -701,6 +701,12 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
+.page-wide .table.table-holdem {
+  height: min(840px, calc(100dvh - 132px));
+  min-height: 0;
+  max-height: none;
+}
+
 .page-wide .table.table-ttt {
   container-type: size;
   justify-content: center;
