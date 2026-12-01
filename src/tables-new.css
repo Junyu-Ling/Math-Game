@@ -707,6 +707,10 @@
   max-height: none;
 }
 
+.page-wide .table.table-holdem:has(> .coda-deal) {
+  overflow: visible;
+}
+
 .page-wide .table.table-ttt {
   container-type: size;
   justify-content: center;

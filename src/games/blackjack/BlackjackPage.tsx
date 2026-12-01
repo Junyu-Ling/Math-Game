@@ -8,7 +8,6 @@ import {
   type BjDuelState,
 } from "./engine";
 import { PokerFace } from "../../components/PlayingCard";
-import { FitCards } from "../../components/FitCards";
 import { LobbyDecor } from "../../components/LobbyDecor";
 import { RulesButton } from "../../components/GameRules";
 import { lessonBj } from "../../components/ruleLessons";
@@ -131,14 +130,14 @@ export function BlackjackPage() {
                     </span>
                   </SeatTalk>
                 </div>
-                <FitCards>
+                <div className="pcards">
                   {rival.cards.map((c, i) => (
                     <PokerFace
                       key={c.id}
                       card={practice && !rival.stood && state.phase !== "over" && i > 0 ? { ...c, hidden: true } : c}
                     />
                   ))}
-                </FitCards>
+                </div>
               </div>
               <div className="center-well">
                 <p className="status-line">{state.message}</p>
@@ -152,11 +151,11 @@ export function BlackjackPage() {
                     </span>
                   </SeatTalk>
                 </div>
-                <FitCards>
+                <div className="pcards">
                   {me.cards.map((c) => (
                     <PokerFace key={c.id} card={c} />
                   ))}
-                </FitCards>
+                </div>
                 <div className="row-actions">
                   <button className={mark(teaching, lesson?.aim, "hit", "btn btn-go")} type="button" disabled={!myTurn} onClick={() => act({ type: "hit" })}>
                     HIT

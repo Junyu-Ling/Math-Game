@@ -8,7 +8,6 @@ import {
   type HoldemState,
 } from "./engine";
 import { PokerFace } from "../../components/PlayingCard";
-import { FitCards } from "../../components/FitCards";
 import { LobbyDecor } from "../../components/LobbyDecor";
 import { RulesButton } from "../../components/GameRules";
 import { lessonHoldem } from "../../components/ruleLessons";
@@ -150,14 +149,14 @@ export function HoldemPage() {
           ) : !rival ? null : (
             <div className="holdem-felt">
               <section className="holdem-opp">
-                <FitCards className="holdem-hole">
+                <div className="pcards holdem-hole">
                   {rival.hole.map((c) => (
                     <PokerFace
                       key={c.id}
                       card={practice && state.street !== "showdown" && state.street !== "over" ? { ...c, hidden: true } : c}
                     />
                   ))}
-                </FitCards>
+                </div>
                 <div className="holdem-meta">
                   <SeatTalk playerId={rival.id} name={rival.name}>
                     <span>
@@ -171,12 +170,12 @@ export function HoldemPage() {
               </section>
               <section className="holdem-board">
                 <p className="holdem-board-label">Board</p>
-                <FitCards className="community-slots">
+                <div className="pcards community-slots">
                   {Array.from({ length: 5 }, (_, i) => {
                     const card = state.community[i];
                     return card ? <PokerFace key={card.id} card={card} /> : <div key={`slot-${i}`} className="card-ghost holdem-slot" aria-hidden />;
                   })}
-                </FitCards>
+                </div>
                 <p className="holdem-pot">Pot {state.pot}</p>
                 <p className="status-line">{state.message}</p>
                 {state.street === "over" || state.street === "showdown" ? null : (
@@ -190,11 +189,11 @@ export function HoldemPage() {
                 )}
               </section>
               <section className="holdem-you">
-                <FitCards className="holdem-hole">
+                <div className="pcards holdem-hole">
                   {me.hole.map((c) => (
                     <PokerFace key={c.id} card={c} />
                   ))}
-                </FitCards>
+                </div>
                 <div className="holdem-meta">
                   <SeatTalk playerId={me.id} name={me.name}>
                     <span>

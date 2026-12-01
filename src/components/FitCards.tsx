@@ -30,10 +30,14 @@ export function measureFit(wrap: HTMLElement, row: HTMLElement, vertical: boolea
   const along = vertical ? Math.max(row.scrollHeight, rowBox.height) : Math.max(row.scrollWidth, rowBox.width);
   const cross = vertical ? Math.max(row.scrollWidth, rowBox.width) : Math.max(row.scrollHeight, rowBox.height);
   const need = Math.max(along, max - min) + 12;
+  // The wrapper usually hugs the row. Scaling to that height shrinks the wrapper,
+  // the next measure sees an even shorter box, and zoom falls to the floor.
+  // Only scale the cross axis when a parent has already made the wrapper shorter than the cards.
+  const crossTight = vertical ? wrap.clientWidth + 1 < row.scrollWidth : wrap.clientHeight + 1 < row.scrollHeight;
   row.style.zoom = prev;
   if (!Number.isFinite(need) || need <= 0) return 1;
   const alongScale = need > alongAvail ? alongAvail / need : 1;
-  const crossScale = crossAvail > 8 && cross > crossAvail ? crossAvail / cross : 1;
+  const crossScale = crossTight && crossAvail > 8 && cross > crossAvail ? crossAvail / cross : 1;
   return Math.max(0.28, Math.min(alongScale, crossScale));
 }
 
