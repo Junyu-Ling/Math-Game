@@ -30,7 +30,17 @@ export type OnlinePlayer = {
 export type QueueSnap = {
   game: string;
   waiting: number;
+  /** Unix ms when this search started (survives re-queue / heartbeat). */
+  since?: number;
 };
+
+export function formatMatchClock(since?: number, now = Date.now()) {
+  if (!since) return "0:00";
+  const s = Math.max(0, Math.floor((now - since) / 1000));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
 
 export type Invite = {
   id: string;

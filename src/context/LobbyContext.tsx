@@ -322,9 +322,14 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
       const incoming = next.room && !(dismissedRoomId.current && next.room.id === dismissedRoomId.current) ? next.room : null;
       // The shared snake world is entered only by opening /play/snake. A leftover seat there must
       // never yank you off another game's page (every game card used to land on the snake map).
-      if (incoming?.game && incoming.game !== "snake" && incoming.game !== roomGame.current && !holdNav.current) {
-        const path = GAME_PATH[incoming.game];
-        if (path && window.location.pathname !== path) nav(path);
+      // A completed match jumps immediately, even if you were practicing another game.
+      if (incoming?.game && incoming.game !== "snake" && !holdNav.current) {
+        const jumpFound = Boolean((incoming.view as { matched?: boolean } | undefined)?.matched);
+        const jumpSeat = incoming.game !== roomGame.current;
+        if (jumpFound || jumpSeat) {
+          const path = GAME_PATH[incoming.game];
+          if (path && window.location.pathname !== path) nav(path);
+        }
       }
       if (incoming) roomGame.current = incoming.game;
       else if (!next.room || (dismissedRoomId.current && next.room.id === dismissedRoomId.current)) {
@@ -647,6 +652,11 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         dismissedRoomId.current = null;
         settledRoom.current = null;
         setSettlement(null);
+        try {
+          sessionStorage.setItem("axiom.matchHunt", game);
+        } catch {
+          /* private mode */
+        }
         const next = await lobbyApi.queue(token, game, meta);
         acceptRoom(next.room);
         setSnap((prev) => ({
@@ -686,6 +696,11 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
       },
       async cancelMatch() {
         if (!token) return;
+        try {
+          sessionStorage.removeItem("axiom.matchHunt");
+        } catch {
+          /* private mode */
+        }
         const next = await lobbyApi.unqueue(token);
         setSnap((prev) => ({
           ...next,

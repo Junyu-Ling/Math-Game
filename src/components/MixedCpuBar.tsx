@@ -3,11 +3,30 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLobby } from "../context/LobbyContext";
-import { displayUsername, GAME_LABEL, isCpuId, matchNeed, minStart, tableMax } from "../lib/lobby";
+import { displayUsername, formatMatchClock, GAME_LABEL, isCpuId, matchNeed, minStart, tableMax } from "../lib/lobby";
 import { Avatar } from "./Avatar";
 import { useSeatFace } from "./TableTalk";
 
 const MATCH_REVEAL_MS = 3000;
+const MATCH_HUNT_KEY = "axiom.matchHunt";
+
+export function useMatchClock(since?: number | null) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!since) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [since]);
+  return since ? formatMatchClock(since, now) : "";
+}
+
+function readHunt() {
+  try {
+    return sessionStorage.getItem(MATCH_HUNT_KEY) || "";
+  } catch {
+    return "";
+  }
+}
 
 function matchRevealKey(id: string) {
   return `axiom.matchReveal:${id}`;
@@ -76,7 +95,9 @@ export function MixedCpuBar({
   );
   const canOpen = Boolean(user && !busy && (!here || !waiting || host));
   const showPractice = Boolean(onPractice && !atTable && !waiting);
+  const matchingAny = Boolean(queue);
   const searching = Boolean(queue && queue.game === game && !atTable);
+  const clock = useMatchClock(queue?.since);
   const need = matchNeed(game);
   const openSeats = Math.max(0, max - seats.length);
   const canMatch = Boolean(user && !busy && (!seatedHere || (atTable && !full)));
@@ -101,7 +122,7 @@ export function MixedCpuBar({
       return;
     }
     if (!end) {
-      if (!hunting.current) {
+      if (!hunting.current && readHunt() !== game) {
         setFound(false);
         return;
       }
@@ -204,7 +225,7 @@ export function MixedCpuBar({
     );
   }
 
-  if (searching || found) {
+  if (found) {
     return (
       <>
         <MatchDuel
@@ -213,6 +234,7 @@ export function MixedCpuBar({
           found={found}
           remain={remain}
           rivalId={rivalId}
+          waitClock={clock}
           onCancel={() => void stopSearch()}
         />
         {error ? <p className="msg err">{error}</p> : null}
@@ -225,6 +247,8 @@ export function MixedCpuBar({
       <p>
         {seatedHere && !host
             ? "You're at the table. Ready up when you're set."
+            : matchingAny
+              ? `Matching ${GAME_LABEL[queue!.game] || queue!.game} · ${clock}. Practice vs CPU is still open. A live match jumps in when found.`
             : !atTable
               ? showPractice
                 ? onSolo
@@ -260,6 +284,11 @@ export function MixedCpuBar({
           </button>
         ) : null}
         {seatedHere && !host ? null : !atTable ? (
+          matchingAny ? (
+            <button className="btn" type="button" disabled={busy} onClick={() => void stopSearch()}>
+              {busy ? "Canceling…" : `Cancel match · ${clock}`}
+            </button>
+          ) : (
           <>
             <button className="btn" type="button" disabled={!canMatch} onClick={() => void search()}>
               {busy ? "Searching…" : need > 2 ? `Find match · ${need}P` : "Find match"}
@@ -268,6 +297,7 @@ export function MixedCpuBar({
               {busy ? "Opening…" : here && !waiting ? "New table" : "Open table"}
             </button>
           </>
+          )
         ) : (
           <>
             {seekingFill ? (
@@ -304,6 +334,7 @@ function MatchDuel({
   found,
   remain,
   rivalId,
+  waitClock,
   onCancel,
 }: {
   game: string;
@@ -311,6 +342,7 @@ function MatchDuel({
   found: boolean;
   remain: number;
   rivalId?: string;
+  waitClock?: string;
   onCancel: () => void;
 }) {
   const { user } = useAuth();
@@ -368,8 +400,8 @@ function MatchDuel({
         {found
           ? `Match found. Entering table in ${remain}`
           : need > 2
-            ? `${queue?.waiting ?? 1} of ${need} in queue`
-            : "Looking for a player"}
+            ? `${queue?.waiting ?? 1} of ${need} in queue · ${waitClock || "0:00"}`
+            : `Looking for a player · ${waitClock || "0:00"}`}
       </p>
       {found ? null : (
         <button className="btn btn-ghost" type="button" disabled={busy} onClick={onCancel}>

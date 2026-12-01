@@ -12,7 +12,9 @@ const PRESENCE_TTL_SEC = 240;
 const MATCH_ABSENT_MS = 180_000;
 const INVITE_SEC = 60;
 const ROOM_SEC = 7200;
-const QUEUE_TTL = 60;
+// Heartbeats refresh this. Keep it long: background tabs throttle timers to ~1 min,
+// and a 60s ticket made a long search look like you had left the queue.
+const QUEUE_TTL = 6 * 3600;
 const INVITE_COOLDOWN_MS = 5000;
 const USER_SEC = 90 * 24 * 3600;
 const PAIR_LUA = `
@@ -26,7 +28,7 @@ if needle ~= '' then
   end
 end
 redis.call('LPUSH', KEYS[1], ARGV[1])
-redis.call('EXPIRE', KEYS[1], 120)
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[5]) or 21600)
 local n = tonumber(ARGV[3])
 if redis.call('LLEN', KEYS[1]) >= n then
   local out = {}
@@ -409,7 +411,7 @@ async function rpop(key) {
   }
   const rows = memList(key);
   const v = rows.pop();
-  memListSave(key, rows, 120);
+  memListSave(key, rows, String(key).startsWith("axiom:q:") ? QUEUE_TTL : 120);
   return v ?? null;
 }
 
@@ -1426,6 +1428,9 @@ export async function createInvite(from, toId, game, meta = {}) {
   }
   const target = await readJson(`axiom:p:${toId}`);
   if (!target) throw new Error("They are not online");
+  if (await kvGet(`axiom:quser:${fromId}`)) {
+    throw new Error("Cancel match before inviting. You can still practice vs CPU.");
+  }
   const fromSeat = await getSeat(fromId);
   const toSeat = await getSeat(toId);
   if (toSeat) throw new Error("Someone is already in a game");
@@ -1455,7 +1460,6 @@ export async function createInvite(from, toId, game, meta = {}) {
   await sadd(`axiom:uinv:${fromId}`, id, INVITE_SEC);
   await sadd(`axiom:uinv:${toId}`, id, INVITE_SEC);
   await kvSet(cdKey, String(Date.now()), 15);
-  await leaveQueue(fromId);
   await wakeUsers([toId, fromId]);
   return invite;
 }
@@ -1464,6 +1468,9 @@ export async function respondInvite(user, inviteId, accept, mods) {
   const invite = await readJson(`axiom:inv:${inviteId}`);
   if (!invite) throw new Error("Invite expired");
   if (invite.toId !== user.id) throw new Error("This invite is not for you");
+  if (accept && (await kvGet(`axiom:quser:${user.id}`))) {
+    throw new Error("Cancel match before joining a table. You can still practice vs CPU.");
+  }
   await kvDel(`axiom:inv:${inviteId}`);
   await srem(`axiom:uinv:${invite.fromId}`, inviteId);
   await srem(`axiom:uinv:${invite.toId}`, inviteId);
@@ -2618,10 +2625,13 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
   const fill = mode === "fill";
   const open = mode === "open";
   const inLobbyHere = Boolean(rec && rec.game === game && isLobbyState(rec.state));
+  const queued = await kvGet(`axiom:quser:${userId}`);
+  if (queued && (open || !inLobbyHere)) {
+    throw new Error("Cancel match before opening a table. Practice vs CPU is still available.");
+  }
 
   // Open table / start fresh: leave any stuck finished/other-game seat first.
   if (open) {
-    await leaveQueue(userId);
     if (inLobbyHere && rec.seats[0] === userId) {
       return { ok: true, room: publicRoom(rec, userId) };
     }
@@ -2791,7 +2801,7 @@ async function fillSeekingCore(rec, mods) {
   }
   for (const t of taken) {
     const ok = await seatTicketIntoRoom(rec, t, mods);
-    if (!ok) await rpush(qKey(rec.game), JSON.stringify(t), 120);
+    if (!ok) await rpush(qKey(rec.game), JSON.stringify(t), QUEUE_TTL);
   }
   if (openSlots(rec) <= 0) {
     await clearRoomSeeking(rec);
@@ -2898,7 +2908,9 @@ async function queueSnap(userId) {
   if (!game) return null;
   // List can be empty for a moment while two players are being seated.
   const waiting = Math.max(1, await llen(qKey(game)));
-  return { game: String(game), waiting };
+  const ticket = parseTicket(await kvGet(`axiom:qt:${userId}`));
+  const since = Number(ticket?.at) || Date.now();
+  return { game: String(game), waiting, since };
 }
 
 async function keepQueued(userId, game, ticket) {
@@ -2909,12 +2921,12 @@ async function keepQueued(userId, game, ticket) {
   const rows = await lrangeAll(qKey(game));
   const present = rows.some((raw) => String(parseTicket(raw)?.userId || "") === id);
   if (present) {
-    await expireKey(qKey(game), 120);
+    await expireKey(qKey(game), QUEUE_TTL);
     return;
   }
   if ((await kvGet(`axiom:quser:${id}`)) !== game) return;
   if (await occupiedSeat(id)) return;
-  await lpush(qKey(game), typeof ticket === "string" ? ticket : JSON.stringify(parsed), 120);
+  await lpush(qKey(game), typeof ticket === "string" ? ticket : JSON.stringify(parsed), QUEUE_TTL);
 }
 
 async function wakeQueue(game) {
@@ -2977,11 +2989,11 @@ async function pushAndMaybePair(game, ticket, userId, need) {
   if (r) {
     try {
       const needle = `"userId":"${String(userId)}"`;
-      const pair = await r.eval(PAIR_LUA, 1, key, ticket, "", String(need), needle);
+      const pair = await r.eval(PAIR_LUA, 1, key, ticket, "", String(need), needle, String(QUEUE_TTL));
       if (Array.isArray(pair) && pair.length) {
         const uniq = uniqueTickets(pair.map(parseTicket));
         if (uniq.length >= need) return uniq;
-        for (const t of uniq.reverse()) await rpush(key, JSON.stringify(t), 120);
+        for (const t of uniq.reverse()) await rpush(key, JSON.stringify(t), QUEUE_TTL);
       }
       return null;
     } catch {
@@ -2989,7 +3001,7 @@ async function pushAndMaybePair(game, ticket, userId, need) {
     }
   }
   await dropUserFromQueue(game, userId);
-  await lpush(key, ticket, 120);
+  await lpush(key, ticket, QUEUE_TTL);
   if ((await llen(key)) < need) return null;
   const taken = [];
   while (taken.length < need) {
@@ -3000,7 +3012,7 @@ async function pushAndMaybePair(game, ticket, userId, need) {
   }
   const uniq = uniqueTickets(taken);
   if (uniq.length < need) {
-    for (const t of uniq.reverse()) await rpush(key, JSON.stringify(t), 120);
+    for (const t of uniq.reverse()) await rpush(key, JSON.stringify(t), QUEUE_TTL);
     return null;
   }
   return uniq;
@@ -3106,13 +3118,15 @@ export async function enqueueMatch(user, game, meta = {}) {
 
   const prevGame = await kvGet(`axiom:quser:${userId}`);
   if (prevGame && prevGame !== game) await dropUserFromQueue(prevGame, userId);
+  const prevTicket = parseTicket(await kvGet(`axiom:qt:${userId}`));
+  const startedAt = prevGame === game && Number(prevTicket?.at) ? Number(prevTicket.at) : Date.now();
   const ticket = JSON.stringify({
     userId,
     name: playerName(user),
     login: user.login || "",
     avatar: user.avatar || "",
     meta: meta && typeof meta === "object" ? meta : {},
-    at: Date.now(),
+    at: startedAt,
   });
   await kvSet(`axiom:qt:${userId}`, ticket, QUEUE_TTL);
   await kvSet(`axiom:quser:${userId}`, game, QUEUE_TTL);
@@ -3141,7 +3155,7 @@ export async function enqueueMatch(user, game, meta = {}) {
       }
       await createMatchedRoom(paired, game, mods);
     } else {
-      for (const t of ready) await rpush(qKey(game), JSON.stringify(t), 120);
+      for (const t of ready) await rpush(qKey(game), JSON.stringify(t), QUEUE_TTL);
       await wakeQueue(game);
     }
   } else {

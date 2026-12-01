@@ -3,6 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { displayUsername, GAME_LABEL, GAME_PATH } from "../lib/lobby";
 import { useLobby } from "../context/LobbyContext";
+import { useMatchClock } from "./MixedCpuBar";
 import { usePlayMeta } from "../lib/playMeta";
 import { Avatar } from "./Avatar";
 import { InvitePanel } from "./InvitePanel";
@@ -137,13 +138,15 @@ function NetStatus() {
 
 function NavMatch() {
   const { queue } = useLobby();
+  const clock = useMatchClock(queue?.since);
   if (!queue) return null;
   const label = GAME_LABEL[queue.game] || queue.game;
   const path = GAME_PATH[queue.game];
-  if (!path) return <span>Matching</span>;
+  const text = clock ? `Matching ${clock}` : "Matching";
+  if (!path) return <span>{text}</span>;
   return (
-    <NavLink to={path} title={`Matching ${label}`}>
-      Matching
+    <NavLink to={path} title={`Matching ${label} · ${clock || "0:00"}`}>
+      {text}
     </NavLink>
   );
 }

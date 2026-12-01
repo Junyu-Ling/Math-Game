@@ -13,6 +13,9 @@ const first = await enqueueMatch(a, "uno");
 assert.equal(first.room, null);
 assert.equal(first.queue?.game, "uno");
 assert.equal(first.queue?.waiting, 1);
+assert.equal(typeof first.queue?.since, "number");
+const waitMs = Date.now() - first.queue.since;
+assert.ok(waitMs >= 0 && waitMs < 10_000, "queue.since is when this search started");
 
 const again = await enqueueMatch(a, "uno");
 assert.equal(again.room, null);

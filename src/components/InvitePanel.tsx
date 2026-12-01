@@ -6,7 +6,7 @@ import { Avatar } from "./Avatar";
 
 export function InviteList({ game, meta }: { game: string; meta?: Record<string, unknown> }) {
   const { user } = useAuth();
-  const { online, error, invite, room, store, inviteCooldownMs, spectate } = useLobby();
+  const { online, error, invite, room, store, inviteCooldownMs, spectate, queue } = useLobby();
   const view = room?.view as { phase?: string; street?: string } | undefined;
   const tableWait = Boolean(
     room &&
@@ -18,7 +18,7 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
   const host = Boolean(user && room?.seats?.[0] === user.id);
   const seated = new Set(room?.seats || []);
   const max = tableMax(game);
-  const canInviteMore = !room || (tableWait && host && seated.size < max);
+  const canInviteMore = !queue && (!room || (tableWait && host && seated.size < max));
 
   if (!user) {
     return (
@@ -115,7 +115,7 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
 
 export function InvitePanel({ game, meta }: { game: string; meta?: Record<string, unknown> }) {
   const { user } = useAuth();
-  const { invites, room, respond, leave } = useLobby();
+  const { invites, room, respond, leave, queue } = useLobby();
   const incoming = invites.filter((i) => i.toId === user?.id);
   const outgoing = invites.filter((i) => i.fromId === user?.id);
 
@@ -134,8 +134,8 @@ export function InvitePanel({ game, meta }: { game: string; meta?: Record<string
               <span className="person-name">
                 {i.fromName} · {GAME_LABEL[i.game] || i.game}
               </span>
-              <button className="btn" type="button" onClick={() => void respond(i.id, true)}>
-                Accept
+              <button className="btn" type="button" disabled={Boolean(queue)} onClick={() => void respond(i.id, true)}>
+                {queue ? "Matching" : "Accept"}
               </button>
               <button className="btn btn-ghost" type="button" onClick={() => void respond(i.id, false)}>
                 Decline

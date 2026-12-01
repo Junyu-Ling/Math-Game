@@ -182,6 +182,10 @@ button:disabled {
   min-width: 0;
 }
 
+.nav a[title^="Matching"] {
+  font-variant-numeric: tabular-nums;
+}
+
 .net-pill {
   display: inline-flex;
   align-items: center;
