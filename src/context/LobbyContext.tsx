@@ -313,6 +313,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
           room,
           store: next.store || prev.store,
           queue: next.queue ?? null,
+          presence: next.light && !next.online.length ? prev.presence : (next.presence ?? prev.presence),
         };
       });
       setError("");
@@ -345,13 +346,18 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         const inRoom = Boolean(snapRef.current.room);
         const queued = Boolean(snapRef.current.queue);
         if (document.hidden && !inRoom && !queued) {
-          if (!stop) timer = window.setTimeout(tick, 20000);
+          const next = await lobbyApi.sync(token, window.location.pathname, true);
+          if (stop) return;
+          lobbyFails.current = 0;
+          lastLobbyOk.current = Date.now();
+          applySnap(next);
+          if (!stop) timer = window.setTimeout(tick, 2500);
           return;
         }
         // Keep the player list fresh everywhere (table lobby, queue, idle) — it used to freeze
         // while seated, so friends who came online later never appeared to invite.
-        // A full roster scan in the middle of a hand was the slow tick. Keep the seat on the light watch.
-        const rosterEvery = snapRef.current.room ? 25000 : 8000;
+        // A presence bump returns the full roster on watch; this is only a fallback.
+        const rosterEvery = snapRef.current.room ? 8000 : 2500;
         const needRoster = Date.now() - lastFull > rosterEvery;
         const started = performance.now();
         const next = needRoster
@@ -363,6 +369,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
               window.location.pathname,
               snapRef.current.queue?.waiting ?? 0,
               abort.signal,
+              snapRef.current.presence ?? -1,
             );
         if (stop) return;
         lobbyFails.current = 0;
@@ -419,10 +426,15 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
       if (!stop) void tick();
     };
     void tick();
+    const onPageHide = (e: PageTransitionEvent) => {
+      if (!e.persisted) lobbyApi.awayKeepalive(token);
+    };
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       stop = true;
       abort?.abort();
       window.clearTimeout(timer);
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, [token, logout, nav]);
 

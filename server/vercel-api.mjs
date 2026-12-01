@@ -38,6 +38,7 @@ import {
   takeVerify,
   clearVerify,
   watchLobby,
+  markAway,
   claimCodeSend,
 } from "./lobby.mjs";
 import { accountForEmailCode, consumeEmailCode, requestEmailCode } from "./email-login.mjs";
@@ -262,6 +263,7 @@ export async function handle(req, res, path) {
               query(req, "href"),
               8000,
               Number(query(req, "queue") || -1),
+              Number(query(req, "presence") === "" ? -1 : query(req, "presence")),
             ),
           );
           return;
@@ -322,6 +324,11 @@ export async function handle(req, res, path) {
       if (op === "unqueue") {
         await leaveQueue(user.id);
         send(res, 200, await heartbeat(user));
+        return;
+      }
+      if (op === "away") {
+        await markAway(user);
+        send(res, 200, { ok: true });
         return;
       }
       send(res, 400, { error: "Unknown operation" });

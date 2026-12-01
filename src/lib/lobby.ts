@@ -127,6 +127,8 @@ export type LobbySnap = {
   room: RoomSnap | null;
   store?: "redis" | "memory";
   light?: boolean;
+  /** Bumps when anyone comes online, goes away, or changes table/queue. */
+  presence?: number;
   settlement?: Settlement | null;
   queue?: QueueSnap | null;
 };
@@ -214,8 +216,8 @@ export const lobbyApi = {
     const q = `href=${encodeURIComponent(href)}${light ? "&light=1" : ""}`;
     return call(token, `/api/lobby?${q}`);
   },
-  watch(token: string, seq: number, invites: number, href = "", queue = 0, signal?: AbortSignal) {
-    const q = `watch=1&seq=${encodeURIComponent(String(seq))}&invites=${encodeURIComponent(String(invites))}&href=${encodeURIComponent(href)}&queue=${encodeURIComponent(String(queue))}`;
+  watch(token: string, seq: number, invites: number, href = "", queue = 0, signal?: AbortSignal, presence = -1) {
+    const q = `watch=1&seq=${encodeURIComponent(String(seq))}&invites=${encodeURIComponent(String(invites))}&href=${encodeURIComponent(href)}&queue=${encodeURIComponent(String(queue))}&presence=${encodeURIComponent(String(presence))}`;
     // The server holds a watch for up to 8s. Give it room to answer, then drop a hung request.
     return call(token, `/api/lobby?${q}`, { signal }, 14000);
   },
@@ -277,6 +279,19 @@ export const lobbyApi = {
       method: "POST",
       headers,
       body: JSON.stringify({ op: "unqueue" }),
+      keepalive: true,
+    });
+  },
+  /** Best-effort: drop the online dot as the tab closes. Does not leave a seat. */
+  awayKeepalive(token: string) {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+    void fetch(`${apiBase}/api/lobby`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ op: "away" }),
       keepalive: true,
     });
   },

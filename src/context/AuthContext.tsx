@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AuthInvalid, authApi, type User } from "../lib/api";
+import { lobbyApi } from "../lib/lobby";
 
 type AuthState = {
   user: User | null;
@@ -87,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(payload.token);
       },
       logout() {
+        if (token) lobbyApi.awayKeepalive(token);
         authApi.clear();
         setUser(null);
         setToken(null);

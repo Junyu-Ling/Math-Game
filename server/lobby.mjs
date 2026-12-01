@@ -5,7 +5,7 @@ import { SOLO_GAMES, WORLD_GAMES, applyForfeit, isLiveMatchState, isLobbyState, 
 
 const SNAKE_WORLD_ID = "snake-world";
 
-const ONLINE_SEC = 20;
+const ONLINE_SEC = 8;
 // A live match must not end because a poll was a few seconds late. The presence record
 // outlives the "online" dot, and a seated player is only forfeited after this long a gap.
 const PRESENCE_TTL_SEC = 240;
@@ -298,7 +298,7 @@ export async function waitWake(userId, timeoutMs) {
   const deadline = Date.now() + Math.max(0, timeoutMs);
   // Pub/sub only reaches the instance that holds the socket. On the hosted API that is
   // rarely the watcher, so a rival's move used to sit unseen until this wait ended (up to 8s).
-  // Checking the wake list a few times a second keeps that gap under half a second.
+  // Checking the wake list often keeps presence and table moves from sitting on a long poll.
   const pull = async () => {
     if (!r) return false;
     try {
@@ -309,8 +309,8 @@ export async function waitWake(userId, timeoutMs) {
   };
   if (await pull()) return true;
   while (Date.now() < deadline) {
-    const slice = Math.min(400, deadline - Date.now());
-    if (slice < 30) break;
+    const slice = Math.min(120, deadline - Date.now());
+    if (slice < 20) break;
     if (await waitLocal(id, slice)) return true;
     if (await pull()) return true;
   }
@@ -567,7 +567,7 @@ async function listPresence() {
         } catch {
           continue;
         }
-        if (!p || now - p.seenAt > ONLINE_SEC * 1000) {
+        if (!p || p.away || now - p.seenAt > ONLINE_SEC * 1000) {
           await srem("axiom:online", ids[i]);
           continue;
         }
@@ -580,7 +580,7 @@ async function listPresence() {
   }
   for (const id of ids) {
     const p = await readJson(`axiom:p:${id}`);
-    if (!p || now - p.seenAt > ONLINE_SEC * 1000) {
+    if (!p || p.away || now - p.seenAt > ONLINE_SEC * 1000) {
       await srem("axiom:online", id);
       continue;
     }
@@ -1011,8 +1011,33 @@ export async function purgeRetiredAccounts() {
 }
 
 let rosterScan = { at: 0, live: [], ids: [] };
-/** Short cache only: a newly online (or just-gone) player must show up within a poll or two. */
-const ROSTER_CACHE_MS = 2000;
+/** Short cache only: a newly online (or just-gone) player must show up on the next watch. */
+const ROSTER_CACHE_MS = 250;
+let presenceRevMem = 0;
+
+async function getPresenceRev() {
+  const raw = await kvGet("axiom:presence:rev");
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return n;
+  return presenceRevMem;
+}
+
+async function bumpPresence() {
+  rosterScan.at = 0;
+  presenceRevMem += 1;
+  const r = client();
+  if (r) {
+    try {
+      presenceRevMem = Number(await r.incr("axiom:presence:rev")) || presenceRevMem;
+    } catch {
+      await kvSet("axiom:presence:rev", String(presenceRevMem), 86400);
+    }
+  } else {
+    await kvSet("axiom:presence:rev", String(presenceRevMem), 86400);
+  }
+  await wakeUsers(await smembers("axiom:online"));
+  return presenceRevMem;
+}
 
 async function rosterSource() {
   if (Date.now() - rosterScan.at < ROSTER_CACHE_MS) return rosterScan;
@@ -1360,17 +1385,18 @@ export async function heartbeat(user, href = "", light = false) {
   return snapshot(String(user.id), light);
 }
 
+function presenceSig(rec, online) {
+  if (!rec || !online) return "off";
+  return `on|${rec.roomId || ""}|${rec.queueGame || ""}`;
+}
+
 export async function touchPresence(user, href = "") {
   user = await resolveSignedUser(user);
   const id = String(user.id);
   const seat = await getSeat(id);
   const qGame = await kvGet(`axiom:quser:${id}`);
-  // First heartbeat (or coming back after expiring), or a seat/queue change: the cached roster
-  // that other players read is now stale.
-  const cached = rosterScan.live.find((p) => String(p.id) === id);
-  if (!cached || (cached.roomId || null) !== (seat || null) || (cached.queueGame || "") !== (qGame || "")) {
-    rosterScan.at = 0;
-  }
+  const prev = await readJson(`axiom:p:${id}`);
+  const wasOnline = Boolean(prev && !prev.away && Date.now() - Number(prev.seenAt || 0) <= ONLINE_SEC * 1000);
   if (qGame) {
     await kvSet(`axiom:quser:${id}`, qGame, QUEUE_TTL);
     const ticket = await kvGet(`axiom:qt:${id}`);
@@ -1397,18 +1423,33 @@ export async function touchPresence(user, href = "") {
     href,
     roomId: seat,
     queueGame: qGame || "",
+    away: false,
   };
   await kvSet(`axiom:p:${id}`, rec, PRESENCE_TTL_SEC);
-  await sadd("axiom:online", id, ONLINE_SEC + 5);
+  await sadd("axiom:online", id, ONLINE_SEC + 8);
+  if (presenceSig(prev, wasOnline) !== presenceSig(rec, true)) await bumpPresence();
 }
 
-export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", timeoutMs = 8000, queueCount = -1) {
+/** Drop the online dot at once. Keep the presence record so a live seat is not forfeited. */
+export async function markAway(user) {
+  if (!user?.id) return;
+  const id = String(user.id);
+  const prev = await readJson(`axiom:p:${id}`);
+  await srem("axiom:online", id);
+  if (prev?.away) return;
+  if (prev) await kvSet(`axiom:p:${id}`, { ...prev, away: true }, PRESENCE_TTL_SEC);
+  rosterScan.at = 0;
+  await bumpPresence();
+}
+
+export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", timeoutMs = 8000, queueCount = -1, presenceRev = -1) {
   user = await resolveSignedUser(user);
   const id = String(user.id);
   const wantSeq = Number(seq) || 0;
   const wantInv = Number(inviteCount);
   const wantQueue = Number(queueCount);
-  void touchPresence(user, href);
+  const wantPresence = Number(presenceRev);
+  await touchPresence(user, href);
   ensureSub();
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -1428,8 +1469,11 @@ export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", tim
       // the next wake, so everyone rubber-banded when the snapshot finally landed.
       if (rec?.game === "snake") soonest = Math.max(35, Math.min(soonest > 0 ? soonest : 33, 50));
     }
-    const snap = await snapshot(id, true);
+    const rev = await getPresenceRev();
+    const presenceChanged = wantPresence >= 0 && Number(rev) !== wantPresence;
+    const snap = await snapshot(id, !presenceChanged);
     const roomSeq = snap.room?.seq || 0;
+    if (presenceChanged) return snap;
     if (roomSeq !== wantSeq) return snap;
     if (wantInv >= 0 && snap.invites.length !== wantInv) return snap;
     if (wantQueue >= 0 && (snap.queue?.waiting ?? 0) !== wantQueue) return snap;
@@ -1438,7 +1482,8 @@ export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", tim
     if (slice < 20) break;
     await waitWake(id, slice);
   }
-  return snapshot(id, true);
+  const rev = await getPresenceRev();
+  return snapshot(id, wantPresence >= 0 && Number(rev) === wantPresence);
 }
 
 export async function snapshot(userId, light = false) {
@@ -1481,6 +1526,7 @@ export async function snapshot(userId, light = false) {
     room,
     store: lobbyStoreKind(),
     light: Boolean(light),
+    presence: await getPresenceRev(),
     settlement: pending?.game ? pending : null,
     queue: await queueSnap(userId),
   };

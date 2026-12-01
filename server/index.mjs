@@ -42,6 +42,7 @@ import {
   saveAccount,
   updateAccountProfile,
   snapshot,
+  markAway,
   watchLobby,
   purgeRetiredAccounts,
   claimCodeSend,
@@ -606,6 +607,7 @@ app.get("/api/lobby", auth, async (req, res) => {
           href,
           8000,
           Number(req.query.queue || -1),
+          Number(req.query.presence ?? -1),
         ),
       );
     }
@@ -662,6 +664,10 @@ app.post("/api/lobby", auth, async (req, res) => {
     if (op === "unqueue") {
       await leaveQueue(req.user.id);
       return res.json(await snapshot(req.user.id));
+    }
+    if (op === "away") {
+      await markAway(req.user);
+      return res.json({ ok: true });
     }
     res.status(400).json({ error: "未知操作" });
   } catch (err) {
