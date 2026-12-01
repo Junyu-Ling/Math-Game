@@ -140,7 +140,54 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
   /** Bumped when a reconnect starts, so an in-flight ping cannot put the prompt back. */
   const pingGen = useRef(0);
   const pingFails = useRef(0);
+  const lobbyFails = useRef(0);
+  const lastLobbyOk = useRef(Date.now());
   const applySnapRef = useRef<(next: LobbySnap) => void>(() => {});
+
+  function resumeLink(rtt: number | null) {
+    pingFails.current = 0;
+    lobbyFails.current = 0;
+    lastLobbyOk.current = Date.now();
+    holdWatch.current = false;
+    setNet((prev) => ({
+      ...prev,
+      rtt: rtt ?? prev.rtt,
+      quality:
+        rtt == null
+          ? prev.quality === "down"
+            ? "fair"
+            : prev.quality
+          : rtt < 120
+            ? "good"
+            : rtt < 400
+              ? "fair"
+              : "slow",
+      paused: false,
+      reconnecting: false,
+      prompt: prev.prompt === "return" ? "return" : null,
+    }));
+  }
+
+  function considerDown() {
+    const seated = isLiveMatch(snapRef.current.room);
+    const lobbyStale = Date.now() - lastLobbyOk.current > 18000;
+    const pingDead = pingFails.current >= 5 && lobbyStale;
+    const lobbyDead = lobbyFails.current >= 6;
+    if (!pingDead && !lobbyDead) {
+      setNet((prev) => ({
+        ...prev,
+        quality: prev.quality === "good" ? "slow" : prev.quality,
+      }));
+      return;
+    }
+    setNet((prev) => ({
+      ...prev,
+      rtt: null,
+      quality: "down",
+      paused: seated,
+      prompt: seated ? (prev.prompt === "return" ? "return" : "reconnect") : prev.prompt === "return" ? "return" : null,
+    }));
+  }
 
   function takeRoom(next: RoomSnap | null | undefined, prev: RoomSnap | null) {
     if (!next) return null;
@@ -301,6 +348,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         // A full roster scan in the middle of a hand was the slow tick. Keep the seat on the light watch.
         const rosterEvery = snapRef.current.room ? 25000 : 8000;
         const needRoster = Date.now() - lastFull > rosterEvery;
+        const started = performance.now();
         const next = needRoster
           ? await lobbyApi.sync(token, window.location.pathname, false)
           : await lobbyApi.watch(
@@ -312,6 +360,19 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
               abort.signal,
             );
         if (stop) return;
+        lobbyFails.current = 0;
+        lastLobbyOk.current = Date.now();
+        const rtt = Math.round(performance.now() - started);
+        holdWatch.current = false;
+        pingFails.current = 0;
+        setNet((prev) => ({
+          ...prev,
+          rtt,
+          quality: rtt < 120 ? "good" : rtt < 400 ? "fair" : "slow",
+          paused: prev.prompt === "return" ? prev.paused : false,
+          reconnecting: false,
+          prompt: prev.prompt === "return" ? "return" : null,
+        }));
         if (!next.light) lastFull = Date.now();
         applySnap(next);
         if (!stop) {
@@ -320,29 +381,32 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         }
       } catch (ex) {
         if (stop) return;
-        if (ex instanceof Error && (ex.name === "AbortError" || ex.name === "TimeoutError")) {
-          if (!stop && ex.name === "TimeoutError") timer = window.setTimeout(tick, 400);
-          return;
-        }
-        // A blip used to surface as "Not signed in" and look like the session had died.
-        if (ex instanceof Error && ex.message === "Not signed in") {
-          try {
-            await authApi.me(token);
-            if (!stop) setError("");
-          } catch (err) {
-            if (!stop && err instanceof AuthInvalid) logout();
+        if (ex instanceof Error && ex.name === "AbortError") return;
+        if (ex instanceof Error && (ex.name === "TimeoutError" || ex.message === "Not signed in")) {
+          if (ex.message === "Not signed in") {
+            try {
+              await authApi.me(token);
+              if (!stop) setError("");
+            } catch (err) {
+              if (!stop && err instanceof AuthInvalid) logout();
+            }
+          } else {
+            lobbyFails.current += 1;
+            considerDown();
           }
-          if (!stop) timer = window.setTimeout(tick, 800);
+          if (!stop) timer = window.setTimeout(tick, Math.min(5000, 500 + lobbyFails.current * 400));
           return;
         }
         const message = ex instanceof Error ? ex.message : "Lobby sync failed";
         // A timed-out or dropped poll is a retry, not a broken table. Leave the seat on screen.
         if (/Request failed \(50[234]\)|Lobby store unavailable|Failed to fetch|NetworkError|Load failed/i.test(message)) {
-          if (!stop) timer = window.setTimeout(tick, 400);
+          lobbyFails.current += 1;
+          considerDown();
+          if (!stop) timer = window.setTimeout(tick, Math.min(5000, 500 + lobbyFails.current * 400));
           return;
         }
         setError(message);
-        if (!stop) timer = window.setTimeout(tick, 200);
+        if (!stop) timer = window.setTimeout(tick, 800);
       }
     };
     applySnapRef.current = applySnap;
@@ -443,60 +507,38 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
       holdWatch.current = false;
     }
     let stop = false;
-    const mark = (rtt: number | null, down: boolean) => {
-      const dropped = down && pingFails.current >= 2;
-      const ask = Boolean(token) && dropped;
-      setNet((prev) => {
-        const quality: NetLink["quality"] = dropped
-          ? "down"
-          : rtt == null
-            ? prev.quality
-            : rtt < 120
-              ? "good"
-              : rtt < 280
-                ? "fair"
-                : "slow";
-        return {
-          ...prev,
-          rtt: dropped ? null : rtt == null ? prev.rtt : rtt,
-          quality,
-          prompt: ask ? (prev.prompt === "return" ? "return" : "reconnect") : prev.prompt,
-          paused: ask ? true : prev.paused,
-        };
-      });
-      if (ask) holdWatch.current = true;
-    };
+    let inflight = false;
     const ping = async () => {
-      if (stop) return;
+      if (stop || inflight) return;
+      inflight = true;
       const gen = pingGen.current;
-      if (!navigator.onLine) {
-        if (gen !== pingGen.current) return;
-        pingFails.current = 2;
-        mark(null, true);
-        return;
-      }
       try {
-        const rtt = await pingServer();
+        const rtt = await pingServer(10000);
         if (stop || gen !== pingGen.current) return;
         pingFails.current = 0;
-        mark(rtt, false);
+        setNet((prev) => ({
+          ...prev,
+          rtt,
+          quality: rtt < 120 ? "good" : rtt < 400 ? "fair" : "slow",
+        }));
+        if (Date.now() - lastLobbyOk.current < 20000 || !token) {
+          holdWatch.current = false;
+        }
       } catch {
         if (stop || gen !== pingGen.current) return;
         pingFails.current += 1;
-        mark(null, true);
+        // Browser "offline" and a sleepy health check are not enough. Only ask to reconnect
+        // when a live seat also lost the lobby for a while.
+        if (Date.now() - lastLobbyOk.current > 18000) considerDown();
+      } finally {
+        inflight = false;
       }
     };
     void ping();
-    const id = window.setInterval(() => void ping(), 2000);
-    const onOff = () => {
-      pingFails.current = 2;
-      mark(null, true);
-    };
-    window.addEventListener("offline", onOff);
+    const id = window.setInterval(() => void ping(), 5000);
     return () => {
       stop = true;
       window.clearInterval(id);
-      window.removeEventListener("offline", onOff);
     };
   }, [token]);
 
@@ -770,34 +812,55 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         pingGen.current += 1;
         pingFails.current = 0;
         setNet((prev) => ({ ...prev, reconnecting: true, prompt: "reconnect" }));
-        try {
-          const next = await lobbyApi.sync(token, window.location.pathname, false);
-          const room = next.room && !isGameOver(next.room) ? next.room : null;
-          holdNav.current = Boolean(room);
-          holdWatch.current = false;
-          applySnapRef.current(next);
-          setNet((prev) => ({
-            ...prev,
-            reconnecting: false,
-            paused: false,
-            prompt: room ? "return" : null,
-            tableLabel: room ? GAME_LABEL[room.game] || room.game : null,
-          }));
-          wakeWatch.current();
-        } catch {
-          holdWatch.current = true;
-          setNet((prev) => ({
-            ...prev,
-            reconnecting: false,
-            paused: true,
-            quality: "down",
-            rtt: null,
-            prompt: "reconnect",
-          }));
+        let lastErr: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const next = await lobbyApi.sync(token, window.location.pathname, false);
+            const room = next.room && !isGameOver(next.room) ? next.room : null;
+            holdNav.current = Boolean(room);
+            holdWatch.current = false;
+            lobbyFails.current = 0;
+            lastLobbyOk.current = Date.now();
+            applySnapRef.current(next);
+            setNet((prev) => ({
+              ...prev,
+              reconnecting: false,
+              paused: false,
+              quality: "fair",
+              prompt: room ? "return" : null,
+              tableLabel: room ? GAME_LABEL[room.game] || room.game : null,
+            }));
+            wakeWatch.current();
+            return;
+          } catch (err) {
+            lastErr = err;
+            await new Promise((r) => window.setTimeout(r, 800 * (attempt + 1)));
+          }
         }
+        try {
+          const rtt = await pingServer(10000);
+          resumeLink(rtt);
+          wakeWatch.current();
+          return;
+        } catch {
+          /* still down */
+        }
+        void lastErr;
+        holdWatch.current = false;
+        setNet((prev) => ({
+          ...prev,
+          reconnecting: false,
+          paused: true,
+          quality: "down",
+          rtt: null,
+          prompt: "reconnect",
+        }));
+        wakeWatch.current();
       },
       dismissReconnect() {
-        setNet((prev) => ({ ...prev, prompt: null }));
+        holdWatch.current = false;
+        setNet((prev) => ({ ...prev, prompt: null, paused: false }));
+        wakeWatch.current();
       },
       returnToTable() {
         holdNav.current = false;
