@@ -1,9 +1,7 @@
 import {
   clearLoginCode,
   claimCodeSend,
-  findAccountByEmail,
-  rememberPlayer,
-  saveAccount,
+  upsertLinkedAccount,
   stashLoginCode,
   takeLoginCode,
 } from "./lobby.mjs";
@@ -52,19 +50,9 @@ export async function consumeEmailCode(email, code) {
 }
 
 export async function accountForEmailCode(email) {
-  const existing = await findAccountByEmail(email);
-  if (existing) {
-    await rememberPlayer(existing);
-    return existing;
-  }
-  const user = {
-    id: `u_${Date.now()}`,
+  return upsertLinkedAccount({
     email,
-    chips: 1000,
-    createdAt: new Date().toISOString(),
     provider: "email",
-    name: email.split("@")[0],
-  };
-  await saveAccount(user);
-  return user;
+    name: String(email).split("@")[0],
+  });
 }

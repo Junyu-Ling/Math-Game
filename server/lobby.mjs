@@ -589,6 +589,22 @@ async function listPresence() {
   return out;
 }
 
+const RETIRED_EMAILS = ["player1@axiom.local", "player2@axiom.local"];
+const GHOST_LABELS = new Set(["player", "reconnect", "reconnecting", "you", "cpu", "bot", "offline"]);
+
+function isGhostAccount(rec) {
+  if (!rec) return true;
+  const id = String(rec.id || "");
+  if (!id || isCpuId(id)) return true;
+  const email = String(rec.email || "").trim().toLowerCase();
+  if (RETIRED_EMAILS.includes(email) || email.endsWith("@axiom.local") || email.endsWith("@test.local")) return true;
+  const name = String(rec.name || "").trim().toLowerCase();
+  const login = String(rec.login || "").trim().toLowerCase();
+  if (GHOST_LABELS.has(name) || GHOST_LABELS.has(login)) return true;
+  if (!email && !login && (!name || GHOST_LABELS.has(name))) return true;
+  return false;
+}
+
 export async function rememberPlayer(user) {
   const id = String(user.id);
   const rec = {
@@ -602,18 +618,175 @@ export async function rememberPlayer(user) {
   await sadd("axiom:users", id);
 }
 
+export async function canonicalId(id) {
+  let cur = String(id || "");
+  if (!cur) return cur;
+  const seen = new Set();
+  for (let i = 0; i < 8; i++) {
+    if (seen.has(cur)) break;
+    seen.add(cur);
+    const next = await kvGet(`axiom:acctalias:${cur}`);
+    if (!next || String(next) === cur) return cur;
+    cur = String(next);
+  }
+  return cur;
+}
+
+export async function findAccountById(id) {
+  const raw = String(id || "");
+  if (!raw) return null;
+  const cid = await canonicalId(raw);
+  const direct = await readJson(`axiom:acct:${cid}`);
+  if (direct) return direct;
+  const byGh = await kvGet(`axiom:acctgh:${raw}`);
+  if (byGh) return readJson(`axiom:acct:${await canonicalId(byGh)}`);
+  const byGg = await kvGet(`axiom:acctgg:${raw}`);
+  if (byGg) return readJson(`axiom:acct:${await canonicalId(byGg)}`);
+  return null;
+}
+
 export async function saveAccount(user) {
   const id = String(user.id);
-  const prev = (await findAccountById(id)) || {};
+  const prev = (await readJson(`axiom:acct:${id}`)) || {};
   const merged = { ...prev, ...user, id };
   if (prev.passwordHash && !user.passwordHash) merged.passwordHash = prev.passwordHash;
   await kvSet(`axiom:acct:${id}`, merged);
   if (merged.email) await kvSet(`axiom:acctemail:${String(merged.email).toLowerCase()}`, id);
+  if (merged.githubId) await kvSet(`axiom:acctgh:${String(merged.githubId)}`, id);
+  if (merged.googleId) await kvSet(`axiom:acctgg:${String(merged.googleId)}`, id);
   await rememberPlayer(merged);
 }
 
-export async function findAccountById(id) {
-  return readJson(`axiom:acct:${String(id)}`);
+async function remapSeat(fromId, toId) {
+  fromId = String(fromId);
+  toId = String(toId);
+  if (!fromId || !toId || fromId === toId) return;
+  const rid = await getSeat(fromId);
+  if (!rid) return;
+  await kvDel(`axiom:seat:${fromId}`);
+  await kvSet(`axiom:seat:${toId}`, rid, ROOM_SEC);
+  const rec = await getRoomRecord(rid);
+  if (!rec) return;
+  rec.seats = (rec.seats || []).map((s) => (String(s) === fromId ? toId : s));
+  if (Array.isArray(rec.state?.players)) {
+    rec.state = {
+      ...rec.state,
+      players: rec.state.players.map((p) => (p && String(p.id) === fromId ? { ...p, id: toId } : p)),
+    };
+  }
+  rec.seq = (rec.seq || 0) + 1;
+  await saveRoom(rec);
+}
+
+async function mergeAccountInto(keepId, dropId) {
+  keepId = await canonicalId(keepId);
+  dropId = await canonicalId(dropId);
+  if (!dropId || keepId === dropId) return findAccountById(keepId);
+  const keep = (await readJson(`axiom:acct:${keepId}`)) || { id: keepId };
+  const drop = (await readJson(`axiom:acct:${dropId}`)) || { id: dropId };
+  const pickName = (a, b) => {
+    const n = String(a || "").trim();
+    if (n && !GHOST_LABELS.has(n.toLowerCase()) && n !== "YOU") return n;
+    return String(b || "").trim();
+  };
+  const merged = {
+    ...drop,
+    ...keep,
+    id: keepId,
+    githubId: keep.githubId || drop.githubId || "",
+    googleId: keep.googleId || drop.googleId || "",
+    email: keep.email || drop.email || "",
+    login: keep.login || drop.login || "",
+    name: pickName(keep.name, drop.name),
+    avatar: keep.avatar || drop.avatar || "",
+    passwordHash: keep.passwordHash || drop.passwordHash,
+    chips: Math.max(Number(keep.chips) || 0, Number(drop.chips) || 0) || keep.chips,
+    createdAt: keep.createdAt || drop.createdAt,
+  };
+  await saveAccount(merged);
+  await remapSeat(dropId, keepId);
+  await kvSet(`axiom:acctalias:${dropId}`, keepId);
+  await srem("axiom:users", dropId);
+  await srem("axiom:online", dropId);
+  await kvDel(`axiom:p:${dropId}`);
+  await kvDel(`axiom:acct:${dropId}`);
+  await kvDel(`axiom:u:${dropId}`);
+  if (drop.email && String(drop.email).toLowerCase() === String(merged.email || "").toLowerCase()) {
+    await kvSet(`axiom:acctemail:${String(merged.email).toLowerCase()}`, keepId);
+  }
+  if (drop.githubId) await kvSet(`axiom:acctgh:${String(drop.githubId)}`, keepId);
+  if (drop.googleId) await kvSet(`axiom:acctgg:${String(drop.googleId)}`, keepId);
+  return merged;
+}
+
+/** GitHub / Google / email with the same mailbox are one account. */
+export async function upsertLinkedAccount(identity = {}) {
+  const email = String(identity.email || "").trim().toLowerCase();
+  const githubId = identity.githubId ? String(identity.githubId) : "";
+  const googleId = identity.googleId ? String(identity.googleId) : "";
+  const hits = [];
+  if (email) {
+    const rec = await findAccountByEmail(email);
+    if (rec?.id) hits.push(rec);
+  }
+  if (githubId) {
+    const mapped = await kvGet(`axiom:acctgh:${githubId}`);
+    const rec = await findAccountById(mapped || githubId);
+    if (rec?.id) hits.push(rec);
+  }
+  if (googleId) {
+    const mapped = await kvGet(`axiom:acctgg:${googleId}`);
+    const rec = await findAccountById(mapped || googleId);
+    if (rec?.id) hits.push(rec);
+  }
+  const uniq = new Map();
+  for (const rec of hits) uniq.set(String(await canonicalId(rec.id)), rec);
+  let keep = [...uniq.values()].sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))[0] || null;
+  for (const rec of uniq.values()) {
+    if (String(rec.id) !== String(keep.id)) keep = await mergeAccountInto(keep.id, rec.id);
+  }
+  if (!keep) {
+    keep = {
+      id: githubId || googleId || `u_${Date.now()}`,
+      email,
+      githubId,
+      googleId,
+      login: identity.login || "",
+      name: identity.name || "",
+      avatar: identity.avatar || "",
+      provider: githubId ? "github" : googleId ? "google" : identity.provider || "email",
+      chips: 1000,
+      createdAt: new Date().toISOString(),
+    };
+  } else {
+    keep = {
+      ...keep,
+      githubId: keep.githubId || githubId,
+      googleId: keep.googleId || googleId,
+      email: keep.email || email,
+      login: identity.login || keep.login,
+      name: identity.name || keep.name,
+      avatar: identity.avatar || keep.avatar,
+      provider: keep.provider || (githubId ? "github" : googleId ? "google" : keep.provider),
+    };
+  }
+  await saveAccount(keep);
+  return keep;
+}
+
+export async function resolveSignedUser(user) {
+  if (!user?.id) return user;
+  const rec = await findAccountById(user.id);
+  if (!rec?.id) return { ...user, id: String(user.id) };
+  return {
+    ...user,
+    ...rec,
+    id: String(rec.id),
+    email: rec.email || user.email,
+    name: rec.name || user.name,
+    login: rec.login || user.login,
+    avatar: rec.avatar || user.avatar,
+  };
 }
 
 const PROFILE_GENDERS = new Set(["male", "female", "private"]);
@@ -768,7 +941,6 @@ async function mgetJson(keys) {
   return map;
 }
 
-const RETIRED_EMAILS = ["player1@axiom.local", "player2@axiom.local"];
 let retiredPurged = false;
 
 export async function forgetAccount(email) {
@@ -796,6 +968,42 @@ export async function forgetAccount(email) {
   await kvDel(`axiom:acctemail:${needle}`);
 }
 
+let lastDedupeAt = 0;
+
+async function allStoredAccountIds() {
+  const fromSet = await smembers("axiom:users");
+  const keys = await scanKeys("axiom:acct:");
+  const fromKeys = [];
+  for (const key of keys) {
+    if (!/^axiom:acct:[^:]+$/.test(key)) continue;
+    fromKeys.push(key.slice("axiom:acct:".length));
+  }
+  return [...new Set([...fromSet, ...fromKeys].map(String).filter(Boolean))];
+}
+
+async function dedupeAccountsByEmail() {
+  if (Date.now() - lastDedupeAt < 20_000) return;
+  lastDedupeAt = Date.now();
+  const ids = await allStoredAccountIds();
+  const byEmail = new Map();
+  for (const rawId of ids) {
+    if (await kvGet(`axiom:acctalias:${rawId}`)) continue;
+    const rec = await readJson(`axiom:acct:${rawId}`);
+    if (!rec) continue;
+    const email = String(rec.email || "").trim().toLowerCase();
+    if (!email) continue;
+    const prev = byEmail.get(email);
+    if (!prev) {
+      byEmail.set(email, String(rec.id || rawId));
+      continue;
+    }
+    const keep = String(prev);
+    const drop = String(rec.id || rawId);
+    const merged = await mergeAccountInto(keep, drop);
+    if (merged?.id) byEmail.set(email, String(merged.id));
+  }
+}
+
 export async function purgeRetiredAccounts() {
   if (retiredPurged) return;
   retiredPurged = true;
@@ -808,35 +1016,55 @@ const ROSTER_CACHE_MS = 2000;
 
 async function rosterSource() {
   if (Date.now() - rosterScan.at < ROSTER_CACHE_MS) return rosterScan;
+  await dedupeAccountsByEmail();
   const live = await listPresence();
-  const ids = [...(await smembers("axiom:users")), ...live.map((p) => String(p.id))];
+  const ids = [...(await allStoredAccountIds()), ...live.map((p) => String(p.id))];
   rosterScan = { at: Date.now(), live, ids };
   return rosterScan;
 }
 
 async function listRoster(viewerId) {
   const { live, ids } = await rosterSource();
-  const liveMap = new Map(live.map((p) => [String(p.id), p]));
-  const unique = [...new Set(ids.map(String))].filter((id) => id && id !== String(viewerId)).slice(0, 200);
+  const viewer = String(viewerId || "");
+  const liveMap = new Map();
+  for (const p of live) {
+    const cid = await canonicalId(p.id);
+    liveMap.set(cid, { ...p, id: cid });
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const raw of ids) {
+    const id = await canonicalId(raw);
+    if (!id || id === viewer || seen.has(id)) continue;
+    if (await kvGet(`axiom:acctalias:${raw}`)) continue;
+    seen.add(id);
+    unique.push(id);
+  }
   const profiles = await mgetJson(unique.map((id) => `axiom:u:${id}`));
-  const accounts = await mgetJson(unique.filter((id) => !profiles.has(`axiom:u:${id}`)).map((id) => `axiom:acct:${id}`));
+  const needAcct = unique.filter((id) => !profiles.has(`axiom:u:${id}`));
+  const accounts = await mgetJson(needAcct.map((id) => `axiom:acct:${id}`));
   const out = [];
+  const seenEmail = new Set();
   for (const id of unique) {
     const saved = profiles.get(`axiom:u:${id}`) || accounts.get(`axiom:acct:${id}`);
     const liveP = liveMap.get(id);
     if (!saved && !liveP) continue;
-    const name = playerName({
-      name: liveP?.name || saved?.name,
-      login: liveP?.login || saved?.login,
-      email: liveP?.email || saved?.email,
-    });
-    const avatar = liveP?.avatar || saved?.avatar || "";
-    out.push({
+    const rec = {
       id,
-      name,
+      name: liveP?.name || saved?.name,
       login: liveP?.login || saved?.login || "",
-      avatar,
+      avatar: liveP?.avatar || saved?.avatar || "",
       email: liveP?.email || saved?.email || "",
+    };
+    if (isGhostAccount(rec)) continue;
+    const emailKey = String(rec.email || "").trim().toLowerCase();
+    if (emailKey) {
+      if (seenEmail.has(emailKey)) continue;
+      seenEmail.add(emailKey);
+    }
+    out.push({
+      ...rec,
+      name: playerName(rec),
       online: Boolean(liveP),
       roomId: liveP?.roomId || null,
       matching: Boolean(liveP?.queueGame),
@@ -1127,11 +1355,13 @@ async function attachMods(rec) {
 }
 
 export async function heartbeat(user, href = "", light = false) {
+  user = await resolveSignedUser(user);
   await touchPresence(user, href);
   return snapshot(String(user.id), light);
 }
 
 export async function touchPresence(user, href = "") {
+  user = await resolveSignedUser(user);
   const id = String(user.id);
   const seat = await getSeat(id);
   const qGame = await kvGet(`axiom:quser:${id}`);
@@ -1173,6 +1403,7 @@ export async function touchPresence(user, href = "") {
 }
 
 export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", timeoutMs = 8000, queueCount = -1) {
+  user = await resolveSignedUser(user);
   const id = String(user.id);
   const wantSeq = Number(seq) || 0;
   const wantInv = Number(inviteCount);
@@ -1431,8 +1662,9 @@ async function expireArrangeCore(room, force = false) {
 }
 
 export async function createInvite(from, toId, game, meta = {}) {
+  from = await resolveSignedUser(from);
   const fromId = String(from.id);
-  toId = String(toId);
+  toId = await canonicalId(toId);
   if (String(game) === "snake") throw new Error("Snake is a shared world — open /play/snake to join everyone online");
   if (String(game) === "halli") throw new Error("Halli Galli is temporarily unavailable");
   if (fromId === toId) throw new Error("You cannot invite yourself");

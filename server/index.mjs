@@ -45,6 +45,8 @@ import {
   watchLobby,
   purgeRetiredAccounts,
   claimCodeSend,
+  upsertLinkedAccount,
+  resolveSignedUser,
 } from "./lobby.mjs";
 import { accountForEmailCode, consumeEmailCode, requestEmailCode } from "./email-login.mjs";
 import { loadMods } from "./game-mods.mjs";
@@ -179,62 +181,22 @@ function publicUser(u) {
   };
 }
 
-function upsertGithubUser(identity) {
+async function upsertGithubUser(identity) {
+  const user = await upsertLinkedAccount(identity);
   const users = readUsers();
-  let user =
-    users.find((u) => u.githubId === identity.githubId) ||
-    users.find((u) => u.email && u.email === identity.email);
-  if (!user) {
-    user = {
-      id: identity.githubId,
-      email: identity.email,
-      githubId: identity.githubId,
-      login: identity.login,
-      name: identity.name,
-      avatar: identity.avatar,
-      provider: "github",
-      chips: 1000,
-      createdAt: new Date().toISOString(),
-    };
-    users.push(user);
-  } else {
-    user.githubId = identity.githubId;
-    user.login = identity.login || user.login;
-    user.name = identity.name || user.name;
-    user.avatar = identity.avatar || user.avatar;
-    user.provider = user.provider || "github";
-    if (!user.email) user.email = identity.email;
-  }
+  const idx = users.findIndex((u) => String(u.id) === String(user.id) || (user.email && u.email === user.email));
+  if (idx >= 0) users[idx] = { ...users[idx], ...user };
+  else users.push(user);
   writeUsers(users);
   return user;
 }
 
-function upsertGoogleUser(identity) {
+async function upsertGoogleUser(identity) {
+  const user = await upsertLinkedAccount(identity);
   const users = readUsers();
-  let user =
-    users.find((u) => u.googleId === identity.googleId) ||
-    users.find((u) => u.email && u.email === identity.email);
-  if (!user) {
-    user = {
-      id: identity.googleId,
-      email: identity.email,
-      googleId: identity.googleId,
-      login: identity.login,
-      name: identity.name,
-      avatar: identity.avatar,
-      provider: "google",
-      chips: 1000,
-      createdAt: new Date().toISOString(),
-    };
-    users.push(user);
-  } else {
-    user.googleId = identity.googleId;
-    user.login = identity.login || user.login;
-    user.name = identity.name || user.name;
-    user.avatar = identity.avatar || user.avatar;
-    user.provider = user.provider || "google";
-    if (!user.email) user.email = identity.email;
-  }
+  const idx = users.findIndex((u) => String(u.id) === String(user.id) || (user.email && u.email === user.email));
+  if (idx >= 0) users[idx] = { ...users[idx], ...user };
+  else users.push(user);
   writeUsers(users);
   return user;
 }
@@ -245,7 +207,12 @@ function auth(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     req.user = { ...payload, id: String(payload.id) };
-    next();
+    resolveSignedUser(req.user)
+      .then((user) => {
+        req.user = user;
+        next();
+      })
+      .catch(() => next());
   } catch {
     res.status(401).json({ error: "Not signed in" });
   }
@@ -287,8 +254,7 @@ app.get("/api/auth/github/callback", async (req, res) => {
   try {
     const access = await exchangeGithubCode(code, callbackUrl);
     const identity = await fetchGithubIdentity(access);
-    const user = upsertGithubUser(identity);
-    await saveAccount(user);
+    const user = await upsertGithubUser(identity);
     const token = signUser(user);
     res.redirect(`${frontend}/auth/callback#token=${encodeURIComponent(token)}`);
   } catch (err) {
@@ -317,8 +283,7 @@ app.get("/api/auth/google/callback", async (req, res) => {
   if (!googleStateOk(req, state)) return fail("bad_state");
   try {
     const identity = await fetchGoogleIdentity(code, callbackUrl);
-    const user = upsertGoogleUser(identity);
-    await saveAccount(user);
+    const user = await upsertGoogleUser(identity);
     const token = signUser(user);
     res.redirect(`${frontend}/auth/callback#token=${encodeURIComponent(token)}`);
   } catch (err) {

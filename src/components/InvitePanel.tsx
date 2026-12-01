@@ -71,7 +71,9 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
       {online.length === 0 ? (
         <p>No other accounts yet. Anyone who registers or logs in will appear here, even when they are offline.</p>
       ) : (
-        online.map((p) => {
+        online
+          .filter((p) => !/^(player|reconnect|reconnecting|you|cpu|bot)$/i.test(displayUsername(p).trim()))
+          .map((p) => {
           const live = p.online !== false;
           const inGame = live && Boolean(p.roomId);
           const matching = live && Boolean(p.matching);

@@ -20,6 +20,8 @@ import {
   findAccountByEmail,
   findAccountById,
   heartbeat,
+  resolveSignedUser,
+  upsertLinkedAccount,
   joinSnakeWorld,
   leaveQueue,
   leaveRoom,
@@ -96,66 +98,14 @@ function orTimeout(promise, ms, message) {
 }
 
 async function upsertGithubUser(identity) {
-  const fromRedis = identity.email ? await findAccountByEmail(identity.email) : null;
-  const existing =
-    fromRedis ||
-    [...users.values()].find((u) => u.githubId === identity.githubId) ||
-    [...users.values()].find((u) => u.email && u.email === identity.email);
-  const user = existing
-    ? {
-        ...existing,
-        githubId: identity.githubId,
-        login: identity.login || existing.login,
-        name: identity.name || existing.name,
-        avatar: identity.avatar || existing.avatar,
-        provider: existing.provider || "github",
-        email: existing.email || identity.email,
-      }
-    : {
-        id: identity.githubId,
-        email: identity.email,
-        githubId: identity.githubId,
-        login: identity.login,
-        name: identity.name,
-        avatar: identity.avatar,
-        provider: "github",
-        chips: 1000,
-        createdAt: new Date().toISOString(),
-      };
+  const user = await upsertLinkedAccount(identity);
   users.set(user.id, user);
-  await saveAccount(user);
   return user;
 }
 
 async function upsertGoogleUser(identity) {
-  const fromRedis = identity.email ? await findAccountByEmail(identity.email) : null;
-  const existing =
-    fromRedis ||
-    [...users.values()].find((u) => u.googleId === identity.googleId) ||
-    [...users.values()].find((u) => u.email && u.email === identity.email);
-  const user = existing
-    ? {
-        ...existing,
-        googleId: identity.googleId,
-        login: identity.login || existing.login,
-        name: identity.name || existing.name,
-        avatar: identity.avatar || existing.avatar,
-        provider: existing.provider || "google",
-        email: existing.email || identity.email,
-      }
-    : {
-        id: identity.googleId,
-        email: identity.email,
-        googleId: identity.googleId,
-        login: identity.login,
-        name: identity.name,
-        avatar: identity.avatar,
-        provider: "google",
-        chips: 1000,
-        createdAt: new Date().toISOString(),
-      };
+  const user = await upsertLinkedAccount(identity);
   users.set(user.id, user);
-  await saveAccount(user);
   return user;
 }
 
@@ -176,11 +126,11 @@ function query(req, key) {
   }
 }
 
-function authUser(req) {
+async function authUser(req) {
   const h = req.headers.authorization || "";
   const token = h.startsWith("Bearer ") ? h.slice(7) : "";
   const payload = jwt.verify(token, JWT_SECRET);
-  return { ...payload, id: String(payload.id) };
+  return resolveSignedUser({ ...payload, id: String(payload.id) });
 }
 
 async function readBody(req) {
@@ -299,7 +249,7 @@ export async function handle(req, res, path) {
 
   if (path === "lobby") {
     try {
-      const user = authUser(req);
+      const user = await authUser(req);
       if (req.method === "GET" || req.method === "HEAD") {
         if (query(req, "watch") === "1") {
           send(
@@ -530,7 +480,7 @@ export async function handle(req, res, path) {
 
   if (path === "me" && req.method === "PATCH") {
     try {
-      const actor = authUser(req);
+      const actor = await authUser(req);
       const body = await readBody(req);
       const saved = await updateAccountProfile(actor, body);
       users.set(String(saved.id), saved);
@@ -562,7 +512,8 @@ export async function handle(req, res, path) {
         new Promise((resolve) => setTimeout(() => resolve(null), 1200)),
       ]);
     }
-    const user = publicUser(stored || { ...payload, id });
+    if (stored) stored = await resolveSignedUser(stored);
+    const user = publicUser(stored || (await resolveSignedUser({ ...payload, id })));
     const exp = Number(payload.exp || 0) * 1000;
     const refresh = !exp || exp - Date.now() < 14 * 24 * 3600 * 1000;
     send(res, 200, refresh ? { user, token: signUser(user) } : { user });
