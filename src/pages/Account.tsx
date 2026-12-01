@@ -73,7 +73,7 @@ export function Account() {
         const nextRows = Array.isArray(rows) ? rows.slice(0, 100) : [];
         setHistory(nextRows);
         const saved = (res as { stats?: Record<string, GameStat> }).stats;
-        setStats(saved && typeof saved === "object" && Object.keys(saved).length ? saved : tallyStats(nextRows));
+        setStats(saved && typeof saved === "object" ? saved : tallyStats(nextRows));
       })
       .catch((err: Error) => {
         if (!stop) setHistErr(err.message);
@@ -173,7 +173,11 @@ export function Account() {
         </header>
 
         <section className="win-board" aria-label="Win rates">
-          <p className="account-note">Win rate by game{playedAny ? "" : " — play a match to start a record"}.</p>
+          <p className="account-note">
+            {playedAny
+              ? "Win rate from every recorded match, starting with the first one on this account."
+              : "Win rate by game — every finished match from the first recorded game counts."}
+          </p>
           <div className="win-grid">
             {STAT_GAMES.map((game) => {
               const row = stats[game] || { played: 0, wins: 0, draws: 0 };

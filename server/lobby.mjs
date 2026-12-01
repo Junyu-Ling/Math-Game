@@ -924,9 +924,9 @@ function noteTape(room) {
   room.tape = thinTape(tape, 100);
 }
 
-const HIST_MAX = 100;
-const HIST_TTL = 60 * 60 * 24 * 45;
-const STATS_TTL = 60 * 60 * 24 * 800;
+const HIST_UI = 100;
+const HIST_KEEP = 20000;
+const TAPE_TTL = 60 * 60 * 24 * 45;
 
 function matchWinners(state) {
   const ids = [];
@@ -950,6 +950,24 @@ function matchOutcome(entry, userId) {
   return "loss";
 }
 
+function parseHistRows(rows) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of rows || []) {
+    try {
+      const row = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!row?.id || !row?.game) continue;
+      const key = `${row.game}:${row.id}:${row.you || ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(row);
+    } catch {
+      /* skip */
+    }
+  }
+  return out;
+}
+
 function tallyStats(rows, userId) {
   const out = {};
   for (const row of rows || []) {
@@ -965,16 +983,23 @@ function tallyStats(rows, userId) {
   return out;
 }
 
-async function bumpStats(userId, game, result) {
-  if (!game || WORLD_GAMES.has(game) || SOLO_GAMES.has(game)) return;
-  const key = `axiom:stats:${userId}`;
-  const cur = (await readJson(key)) || {};
-  const row = cur[game] || { played: 0, wins: 0, draws: 0 };
-  row.played += 1;
-  if (result === "win") row.wins += 1;
-  if (result === "draw") row.draws += 1;
-  cur[game] = row;
-  await kvSet(key, cur, STATS_TTL);
+async function persistCareerHist(userId, entry) {
+  const key = `axiom:hist:${userId}`;
+  const raw = JSON.stringify(entry);
+  const r = client();
+  if (r) {
+    try {
+      await r.lpush(key, raw);
+      await r.ltrim(key, 0, HIST_KEEP - 1);
+      await r.persist(key);
+      return;
+    } catch {
+      /* memory */
+    }
+  }
+  const rows = memList(key);
+  rows.unshift(raw);
+  memListSave(key, rows.slice(0, HIST_KEEP), 0);
 }
 
 async function archiveIfOver(room) {
@@ -1003,10 +1028,9 @@ async function archiveIfOver(room) {
       await kvSet(
         `axiom:tape:${id}:${matchId}`,
         { game: room.game, seats: room.seats, faces: room.faces || [], frames },
-        HIST_TTL,
+        TAPE_TTL,
       );
-      await lpushTrim(`axiom:hist:${id}`, entry, HIST_MAX, HIST_TTL);
-      await bumpStats(id, room.game, matchOutcome(entry, id));
+      await persistCareerHist(id, entry);
     } catch {
       /* a missed recording must not stop the table */
     }
@@ -2484,28 +2508,22 @@ export async function leaveWatch(userId) {
 }
 
 export async function listHistory(userId) {
-  const rows = await lrangeAll(`axiom:hist:${String(userId)}`);
-  const out = [];
-  for (const raw of rows) {
-    try {
-      const row = typeof raw === "string" ? JSON.parse(raw) : raw;
-      if (row?.id && row?.game) out.push(row);
-    } catch {
-      /* skip */
-    }
-    if (out.length >= HIST_MAX) break;
-  }
-  return out;
+  const all = parseHistRows(await lrangeAll(`axiom:hist:${String(userId)}`));
+  return all.slice(0, HIST_UI);
 }
 
 export async function listStats(userId) {
   const id = String(userId);
-  const key = `axiom:stats:${id}`;
-  const saved = await readJson(key);
-  if (saved && typeof saved === "object" && !Array.isArray(saved) && Object.keys(saved).length) return saved;
-  const seeded = tallyStats(await listHistory(id), id);
-  if (Object.keys(seeded).length) await kvSet(key, seeded, STATS_TTL);
-  return seeded;
+  const all = parseHistRows(await lrangeAll(`axiom:hist:${id}`));
+  const r = client();
+  if (r) {
+    try {
+      await r.persist(`axiom:hist:${id}`);
+    } catch {
+      /* keep reading even if persist fails */
+    }
+  }
+  return tallyStats(all, id);
 }
 
 export async function loadHistoryTape(user, matchId) {
