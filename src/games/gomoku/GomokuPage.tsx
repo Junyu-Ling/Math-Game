@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   GRAB_MAX,
   GRAB_MIN,
@@ -23,13 +23,48 @@ import { useLobby } from "../../context/LobbyContext";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
-function WhitePile({ count, hidden }: { count: number; hidden?: boolean }) {
-  const show = hidden ? 8 : Math.min(40, Math.max(0, count));
+type NigiriPose = "idle" | "scoop" | "fist" | "open";
+
+function GrabHand({ pose }: { pose: NigiriPose }) {
   return (
-    <div className={`nigiri-pile${hidden ? " is-hidden" : ""}`} aria-hidden>
-      {Array.from({ length: show }, (_, i) => (
-        <span key={i} className="gomoku-stone white nigiri-dot" />
-      ))}
+    <svg className={`nigiri-hand-svg pose-${pose}`} viewBox="0 0 160 140" aria-hidden>
+      <g fill="#f3c7a8" stroke="#c48a62" strokeWidth="4" strokeLinejoin="round">
+        {pose === "open" || pose === "idle" ? (
+          <>
+            <ellipse cx="78" cy="102" rx="40" ry="26" />
+            <rect x="40" y="28" width="16" height="72" rx="8" transform="rotate(-18 48 64)" />
+            <rect x="58" y="18" width="16" height="78" rx="8" transform="rotate(-6 66 57)" />
+            <rect x="78" y="16" width="16" height="80" rx="8" />
+            <rect x="96" y="22" width="16" height="72" rx="8" transform="rotate(8 104 58)" />
+            <ellipse cx="42" cy="96" rx="16" ry="12" transform="rotate(-30 42 96)" />
+          </>
+        ) : (
+          <>
+            <ellipse cx="80" cy="92" rx="38" ry="30" />
+            <rect x="50" y="40" width="18" height="52" rx="9" />
+            <rect x="70" y="32" width="18" height="58" rx="9" />
+            <rect x="90" y="36" width="18" height="54" rx="9" />
+            <rect x="108" y="48" width="16" height="42" rx="8" />
+            <ellipse cx="46" cy="86" rx="16" ry="13" />
+          </>
+        )}
+      </g>
+    </svg>
+  );
+}
+
+function NigiriStage({ pose, count }: { pose: NigiriPose; count: number }) {
+  const n = pose === "open" ? Math.min(36, Math.max(1, count)) : pose === "fist" ? 0 : 12;
+  return (
+    <div className={`nigiri-stage is-${pose}`} aria-hidden>
+      <div className="nigiri-bowl">
+        {Array.from({ length: n }, (_, i) => (
+          <span key={i} className="gomoku-stone white nigiri-dot" style={{ "--i": String(i) } as CSSProperties} />
+        ))}
+      </div>
+      <div className="nigiri-hand">
+        <GrabHand pose={pose} />
+      </div>
     </div>
   );
 }
@@ -74,6 +109,9 @@ export function GomokuPage() {
   const room = lobby.room?.game === "gomoku" ? lobby.room : null;
   const [local, setLocal] = useState<GState | null>(null);
   const [grabN, setGrabN] = useState(7);
+  const [scooping, setScooping] = useState(false);
+  const scoopedOnce = useRef(false);
+  const scoopTimer = useRef(0);
   const held = (!room && lobby.settlement?.game === "gomoku" ? lobby.settlement.view : null) as GState | null;
   const state = (room?.view as GState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
@@ -111,7 +149,7 @@ export function GomokuPage() {
           local.phase === "nigiri"
             ? (local.grabCount == null && cpu.id === local.grabberId) ||
               (local.grabCount != null && !local.guessParity && cpu.id === local.guesserId)
-            : cpu.id === local.chooserId;
+            : String(cpu.id) === String(local.chooserId);
         if (!mine) return;
         await wait(CPU_THINK_MS);
         if (stop) return;
@@ -147,15 +185,29 @@ export function GomokuPage() {
     setLocal((s) => (s ? applyGomokuAction(s, "you", action) : s));
   }
 
-  const grabber = state?.players.find((p) => p.id === state.grabberId);
-  const guesser = state?.players.find((p) => p.id === state.guesserId);
-  const chooser = state?.players.find((p) => p.id === state.chooserId);
-  const iGrab = Boolean(me && state?.grabberId === me.id);
-  const iGuess = Boolean(me && state?.guesserId === me.id);
-  const iPick = Boolean(me && state?.chooserId === me.id);
+  const grabber = state?.players.find((p) => String(p.id) === String(state.grabberId));
+  const guesser = state?.players.find((p) => String(p.id) === String(state.guesserId));
+  const chooser = state?.players.find((p) => String(p.id) === String(state.chooserId));
+  const iGrab = Boolean(me && String(state?.grabberId) === String(me.id));
+  const iGuess = Boolean(me && String(state?.guesserId) === String(me.id));
+  const iPick = Boolean(me && String(state?.chooserId) === String(me.id));
   const grabbed = state?.grabCount != null;
   const shownCount = state?.nigiriReveal?.count ?? (state && state.grabCount != null && state.grabCount >= 0 ? state.grabCount : null);
   const reveal = state?.nigiriReveal ?? null;
+  const nigiriPose: NigiriPose = reveal ? "open" : scooping ? "scoop" : grabbed ? "fist" : "idle";
+
+  useEffect(() => {
+    if (!grabbed) {
+      scoopedOnce.current = false;
+      setScooping(false);
+      return;
+    }
+    if (reveal || scoopedOnce.current) return;
+    scoopedOnce.current = true;
+    setScooping(true);
+    const t = window.setTimeout(() => setScooping(false), 720);
+    return () => window.clearTimeout(t);
+  }, [grabbed, reveal]);
 
   return (
     <div className="page-wide">
@@ -243,10 +295,7 @@ export function GomokuPage() {
                         ? "Grab any number of white stones. The other player will guess odd or even."
                         : `${grabber?.name || "The other player"} is grabbing white stones.`}
               </p>
-              <WhitePile
-                count={shownCount ?? 8}
-                hidden={!reveal && (shownCount == null || shownCount < 0)}
-              />
+              <NigiriStage pose={nigiriPose} count={shownCount ?? grabN} />
               {reveal ? (
                 <p className="nigiri-count" aria-live="polite">
                   {reveal.count} · {reveal.odd ? "odd" : "even"} · guessed {reveal.guess}
@@ -271,7 +320,16 @@ export function GomokuPage() {
                   <button
                     className={mark(teaching, lesson?.aim, "nigiri-grab", "btn")}
                     type="button"
-                    onClick={() => act({ type: "grab", count: grabN })}
+                    disabled={scooping}
+                    onClick={() => {
+                      scoopedOnce.current = true;
+                      setScooping(true);
+                      window.clearTimeout(scoopTimer.current);
+                      scoopTimer.current = window.setTimeout(() => {
+                        setScooping(false);
+                        act({ type: "grab", count: grabN });
+                      }, 620);
+                    }}
                   >
                     Grab
                   </button>
@@ -291,7 +349,7 @@ export function GomokuPage() {
                   ))}
                 </div>
               ) : null}
-              {state.phase === "pick" && iPick ? (
+              {(state.phase === "pick" || Boolean(reveal)) && iPick ? (
                 <div className="rps-row">
                   <button
                     type="button"

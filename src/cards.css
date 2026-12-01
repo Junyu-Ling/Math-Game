@@ -1236,15 +1236,129 @@
   min-height: 36px;
 }
 
-.nigiri-pile.is-hidden .nigiri-dot {
+.nigiri-stage {
+  position: relative;
+  width: min(280px, 100%);
+  height: 168px;
+  margin: 4px auto 12px;
+  overflow: hidden;
+}
+
+.nigiri-bowl {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: 168px;
+  height: 72px;
+  transform: translateX(-50%);
+  border: 2px solid var(--line);
+  border-radius: 0 0 84px 84px;
+  background: color-mix(in srgb, var(--bg) 70%, #fff);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 16px 12px;
+}
+
+.nigiri-hand {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 132px;
+  height: 116px;
+  transform: translateX(-50%);
+  transform-origin: 50% 20%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nigiri-hand-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.nigiri-stage.is-idle .nigiri-hand {
+  animation: nigiri-hover 1.6s ease-in-out infinite;
+}
+
+.nigiri-stage.is-scoop .nigiri-hand {
+  animation: nigiri-scoop 0.7s ease-in forwards;
+}
+
+.nigiri-stage.is-scoop .nigiri-dot {
+  animation: nigiri-gather 0.7s ease-in forwards;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+
+.nigiri-stage.is-fist .nigiri-bowl {
   opacity: 0.35;
-  filter: blur(1px);
+}
+
+.nigiri-stage.is-fist .nigiri-hand {
+  top: 36px;
+}
+
+.nigiri-stage.is-open .nigiri-hand {
+  top: -6px;
+  animation: nigiri-open 0.45s ease-out;
+}
+
+.nigiri-stage.is-open .nigiri-dot {
+  animation: nigiri-spill 0.5s ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 18ms);
 }
 
 .nigiri-dot {
   width: 18px !important;
   height: 18px !important;
   position: relative;
+}
+
+@keyframes nigiri-hover {
+  50% {
+    transform: translateX(-50%) translateY(8px);
+  }
+}
+
+@keyframes nigiri-scoop {
+  0% {
+    transform: translateX(-50%) translateY(-8px) rotate(-8deg);
+  }
+  55% {
+    transform: translateX(-50%) translateY(42px) rotate(0deg);
+  }
+  100% {
+    transform: translateX(-50%) translateY(32px) rotate(4deg);
+  }
+}
+
+@keyframes nigiri-gather {
+  to {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.4);
+  }
+}
+
+@keyframes nigiri-open {
+  from {
+    transform: translateX(-50%) translateY(24px);
+  }
+  to {
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes nigiri-spill {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .nigiri-count {

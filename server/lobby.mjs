@@ -1941,14 +1941,14 @@ function cpuIsToAct(room) {
     if (s.nigiriReveal && s.phase === "nigiri") return false;
     if (s.phase === "nigiri") {
       if (s.grabCount == null) {
-        const grabber = s.players.find((p) => p.id === s.grabberId);
+        const grabber = s.players.find((p) => String(p.id) === String(s.grabberId));
         return Boolean(grabber && isCpuPlayer(grabber));
       }
-      const guesser = s.players.find((p) => p.id === s.guesserId);
+      const guesser = s.players.find((p) => String(p.id) === String(s.guesserId));
       return Boolean(!s.guessParity && guesser && isCpuPlayer(guesser));
     }
     if (s.phase === "pick") {
-      const chooser = s.players.find((p) => p.id === s.chooserId);
+      const chooser = s.players.find((p) => String(p.id) === String(s.chooserId));
       return Boolean(chooser && isCpuPlayer(chooser));
     }
     if (s.phase !== "play") return false;
@@ -2145,8 +2145,8 @@ async function playOneCpuTurn(room) {
     if (s.phase === "nigiri" && !s.nigiriReveal) {
       const cpu =
         s.grabCount == null
-          ? s.players.find((p) => p.id === s.grabberId && isCpuPlayer(p))
-          : s.players.find((p) => p.id === s.guesserId && isCpuPlayer(p) && !s.guessParity);
+          ? s.players.find((p) => String(p.id) === String(s.grabberId) && isCpuPlayer(p))
+          : s.players.find((p) => String(p.id) === String(s.guesserId) && isCpuPlayer(p) && !s.guessParity);
       if (!cpu) return false;
       room.state = mods.gomoku.applyGomokuAction(s, cpu.id, mods.gomoku.aiGomoku(s));
       if (room.state.nigiriReveal && !s.nigiriReveal) {
@@ -2155,7 +2155,7 @@ async function playOneCpuTurn(room) {
       return true;
     }
     if (s.phase === "pick") {
-      const cpu = s.players.find((p) => p.id === s.chooserId && isCpuPlayer(p));
+      const cpu = s.players.find((p) => String(p.id) === String(s.chooserId) && isCpuPlayer(p));
       if (!cpu) return false;
       room.state = mods.gomoku.applyGomokuAction(s, cpu.id, mods.gomoku.aiGomoku(s));
       return true;

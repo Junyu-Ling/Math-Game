@@ -305,11 +305,12 @@ function beginGomokuMatch(people) {
   };
 }
 function assignBlack(state, blackId, note) {
+  const want = String(blackId);
   const players = state.players.map((p) => ({
     ...p,
-    stone: p.id === blackId ? 1 : 2
+    stone: String(p.id) === want ? 1 : 2
   }));
-  const turn = players.findIndex((p) => p.id === blackId);
+  const turn = players.findIndex((p) => String(p.id) === want);
   const black = players.find((p) => p.id === blackId);
   const white = players.find((p) => p.id !== blackId);
   return {
@@ -330,21 +331,9 @@ function assignBlack(state, blackId, note) {
 }
 function finishGomokuNigiri(state) {
   state = normalizeGomoku(state);
-  if (state.phase !== "nigiri" || !state.nigiriReveal || !state.chooserId) return state;
-  const chooser = state.players.find((p) => p.id === state.chooserId);
-  const count = state.nigiriReveal.count;
-  const parity = state.nigiriReveal.odd ? "odd" : "even";
-  return {
-    ...state,
-    phase: "pick",
-    log: [
-      ...state.log,
-      {
-        id: uid("l"),
-        text: `${count} white stone${count === 1 ? "" : "s"} \u2014 ${parity}. ${chooser?.name || "Chooser"} picks black or white.`
-      }
-    ]
-  };
+  if (!state.nigiriReveal || !state.chooserId) return state;
+  if (state.phase !== "nigiri") return state;
+  return { ...state, phase: "pick" };
 }
 function finishGomokuRps(state) {
   return finishGomokuNigiri(state);
@@ -393,10 +382,13 @@ function clampGrab(n) {
   if (!Number.isFinite(x)) return GRAB_MIN;
   return Math.max(GRAB_MIN, Math.min(GRAB_MAX, x));
 }
+function sameSeat(a, b) {
+  return a != null && b != null && String(a) === String(b);
+}
 function playGrab(state, actorId, count) {
   if (state.phase !== "nigiri" || state.nigiriReveal || state.grabCount != null) return state;
-  if (actorId !== state.grabberId) return state;
-  const me = state.players.find((p) => p.id === actorId);
+  if (!sameSeat(actorId, state.grabberId)) return state;
+  const me = state.players.find((p) => sameSeat(p.id, actorId));
   if (!me) return state;
   const n = clampGrab(count);
   return {
@@ -406,28 +398,37 @@ function playGrab(state, actorId, count) {
   };
 }
 function playGuess(state, actorId, parity) {
-  if (state.phase !== "nigiri" || state.nigiriReveal || state.grabCount == null) return state;
-  if (actorId !== state.guesserId) return state;
+  if (state.phase !== "nigiri" || state.nigiriReveal || state.grabCount == null || state.grabCount < 0) return state;
+  if (!sameSeat(actorId, state.guesserId)) return state;
   if (parity !== "odd" && parity !== "even") return state;
   const count = state.grabCount;
   const odd = count % 2 === 1;
   const correct = parity === "odd" === odd;
-  const chooserId = correct ? state.guesserId : state.grabberId;
+  const chooserId = correct ? String(state.guesserId) : String(state.grabberId);
+  const chooser = state.players.find((p) => sameSeat(p.id, chooserId));
   return {
     ...state,
     guessParity: parity,
     nigiriReveal: { count, guess: parity, odd, correct },
-    chooserId
+    chooserId,
+    phase: "pick",
+    log: [
+      ...state.log,
+      {
+        id: uid("l"),
+        text: `${count} white stone${count === 1 ? "" : "s"} \u2014 ${odd ? "odd" : "even"}. ${correct ? `${chooser?.name || "Guesser"} guessed right` : `${chooser?.name || "Grabber"} keeps the choice`} and picks black or white.`
+      }
+    ]
   };
 }
 function playPick(state, actorId, stone) {
   if (state.phase !== "pick") return state;
-  if (actorId !== state.chooserId) return state;
+  if (!sameSeat(actorId, state.chooserId)) return state;
   if (stone !== 1 && stone !== 2) return state;
-  const me = state.players.find((p) => p.id === actorId);
-  const blackId = stone === 1 ? actorId : state.players.find((p) => p.id !== actorId)?.id;
+  const me = state.players.find((p) => sameSeat(p.id, actorId));
+  const blackId = stone === 1 ? String(actorId) : state.players.find((p) => !sameSeat(p.id, actorId))?.id;
   if (!blackId) return state;
-  return assignBlack(state, blackId, `${me?.name || "Chooser"} takes ${stone === 1 ? "black" : "white"}.`);
+  return assignBlack(state, String(blackId), `${me?.name || "Chooser"} takes ${stone === 1 ? "black" : "white"}.`);
 }
 function lineLen(board, r, c, dr, dc, stone) {
   let n = 0;

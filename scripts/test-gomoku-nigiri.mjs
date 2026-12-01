@@ -31,10 +31,10 @@ assert("grabber sees the count", shown.grabCount === 7);
 s = applyGomokuAction(s, grabber, { type: "guess", parity: "odd" });
 assert("only guesser can call", !s.nigiriReveal);
 s = applyGomokuAction(s, guesser, { type: "guess", parity: "odd" });
-assert("odd is a hit on 7", Boolean(s.nigiriReveal?.correct) && s.chooserId === guesser);
-
+assert("odd is a hit on 7", Boolean(s.nigiriReveal?.correct) && String(s.chooserId) === String(guesser));
+assert("winner of the guess may pick at once", s.phase === "pick");
 s = finishGomokuNigiri(s);
-assert("reveal then pick", s.phase === "pick");
+assert("already in pick", s.phase === "pick");
 s = applyGomokuAction(s, grabber, { type: "pick", stone: 1 });
 assert("only chooser picks", s.phase === "pick");
 s = applyGomokuAction(s, guesser, { type: "pick", stone: 2 });
@@ -47,8 +47,8 @@ const g2 = miss.grabberId;
 const u2 = miss.guesserId;
 miss = applyGomokuAction(miss, g2, { type: "grab", count: 8 });
 miss = applyGomokuAction(miss, u2, { type: "guess", parity: "odd" });
-assert("even handful is a miss", miss.nigiriReveal && !miss.nigiriReveal.correct && miss.chooserId === g2);
-miss = finishGomokuNigiri(miss);
+assert("even handful is a miss", miss.nigiriReveal && !miss.nigiriReveal.correct && String(miss.chooserId) === String(g2));
+assert("miss still lets the grabber pick", miss.phase === "pick");
 miss = applyGomokuAction(miss, g2, { type: "pick", stone: 1 });
 assert("grabber took black after a miss", miss.players.find((p) => p.id === g2)?.stone === 1);
 
