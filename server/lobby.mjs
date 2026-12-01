@@ -495,7 +495,29 @@ async function getMods() {
 }
 
 function playerName(user) {
-  return user.name || user.login || user.email || "PLAYER";
+  const name = String(user?.name || "").trim();
+  if (name && name !== "YOU" && name !== "PLAYER") return name;
+  const login = String(user?.login || "").trim();
+  if (login) return login;
+  const email = String(user?.email || "").trim();
+  const at = email.indexOf("@");
+  const local = at > 0 ? email.slice(0, at) : email;
+  if (local) return local;
+  return name || "PLAYER";
+}
+
+function applyUsernames(view, faces) {
+  if (!view || typeof view !== "object") return view;
+  const byId = new Map((faces || []).map((f) => [String(f.id), playerName(f)]));
+  if (!byId.size || !Array.isArray(view.players)) return view;
+  return {
+    ...view,
+    players: view.players.map((p) => {
+      if (!p || isCpuId(p.id)) return p;
+      const n = byId.get(String(p.id));
+      return n && n !== p.name ? { ...p, name: n } : p;
+    }),
+  };
 }
 
 async function readJson(key) {
@@ -801,7 +823,11 @@ async function listRoster(viewerId) {
     const saved = profiles.get(`axiom:u:${id}`) || accounts.get(`axiom:acct:${id}`);
     const liveP = liveMap.get(id);
     if (!saved && !liveP) continue;
-    const name = liveP?.name || saved?.name || saved?.login || saved?.email || "PLAYER";
+    const name = playerName({
+      name: liveP?.name || saved?.name,
+      login: liveP?.login || saved?.login,
+      email: liveP?.email || saved?.email,
+    });
     const avatar = liveP?.avatar || saved?.avatar || "";
     out.push({
       id,
@@ -2320,6 +2346,7 @@ function publicRoom(room, viewerId) {
     }
   }
   view = withForfeitView(view, room.state, room.game, viewerId);
+  view = applyUsernames(view, room.faces);
   if (view && typeof view === "object") {
     view = {
       ...view,
@@ -2443,7 +2470,11 @@ async function seatFaces(seats) {
     const saved = (await readJson(`axiom:u:${id}`)) || (await readJson(`axiom:acct:${id}`)) || {};
     out.push({
       id,
-      name: live.name || saved.name || saved.login || saved.email || "PLAYER",
+      name: playerName({
+        name: live.name || saved.name,
+        login: live.login || saved.login,
+        email: live.email || saved.email,
+      }),
       login: live.login || saved.login || "",
       avatar: live.avatar || saved.avatar || "",
       email: live.email || saved.email || "",

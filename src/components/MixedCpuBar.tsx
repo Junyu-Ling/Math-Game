@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLobby } from "../context/LobbyContext";
-import { GAME_LABEL, isCpuId, matchNeed, minStart, tableMax } from "../lib/lobby";
+import { displayUsername, GAME_LABEL, isCpuId, matchNeed, minStart, tableMax } from "../lib/lobby";
 import { Avatar } from "./Avatar";
 import { useSeatFace } from "./TableTalk";
 
@@ -325,7 +325,7 @@ function MatchDuel({
 
   if (!found && (!queue || queue.game !== game)) return null;
 
-  const name = user?.login || user?.name || user?.email?.split("@")[0] || "You";
+  const name = displayUsername(user, "You");
   const need = matchNeed(game);
   const ui = (
     <div className={`match-duel${found ? " is-found" : ""}`} role="status" aria-live="polite">

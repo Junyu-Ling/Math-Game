@@ -144,7 +144,7 @@ export function RoulettePage() {
 
             <div className="roulette-board-wrap">
               <div className="roulette-bank">
-                <SeatTalk playerId={user?.id || "you"} name={user?.login || user?.name || user?.email || "YOU"} />
+                <SeatTalk playerId={user?.id || "you"} name={user?.name || user?.login || user?.email || "YOU"} />
                 <span>
                   Chips <b>{state.chips}</b>
                 </span>

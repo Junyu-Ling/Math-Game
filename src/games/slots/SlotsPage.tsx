@@ -116,7 +116,7 @@ export function SlotsPage() {
         <div className="table table-slots">
           <div className="slots-machine">
             <div className="slots-bank">
-              <SeatTalk playerId={user?.id || "you"} name={user?.login || user?.name || user?.email || "YOU"} />
+              <SeatTalk playerId={user?.id || "you"} name={user?.name || user?.login || user?.email || "YOU"} />
               <span>
                 Chips <b>{state.chips}</b>
               </span>

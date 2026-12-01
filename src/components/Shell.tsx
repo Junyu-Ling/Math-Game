@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { GAME_LABEL, GAME_PATH } from "../lib/lobby";
+import { displayUsername, GAME_LABEL, GAME_PATH } from "../lib/lobby";
 import { useLobby } from "../context/LobbyContext";
 import { usePlayMeta } from "../lib/playMeta";
 import { Avatar } from "./Avatar";
@@ -166,8 +166,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <>
               <span className="chip-pill">{user.chips}</span>
               <NavLink to="/account" title={user.email} className="nav-user">
-                <Avatar src={user.avatar} name={user.login || user.name || user.email} size={22} />
-                {user.name || user.login || user.email.split("@")[0]}
+                <Avatar src={user.avatar} name={displayUsername(user, user.email)} size={22} />
+                {displayUsername(user, user.email.split("@")[0])}
               </NavLink>
               <button className="linkish" type="button" onClick={logout}>
                 Log out

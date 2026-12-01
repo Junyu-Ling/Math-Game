@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useLobby } from "../context/LobbyContext";
-import { isCpuId, type OnlinePlayer } from "../lib/lobby";
+import { displayUsername, isCpuId, type OnlinePlayer } from "../lib/lobby";
 import { Avatar } from "./Avatar";
 
 type Face = {
@@ -18,15 +18,7 @@ function facesOf(view: unknown): Face[] {
 }
 
 export function accountId(person: Face | null | undefined, fallback = "PLAYER") {
-  if (!person) return fallback;
-  const login = String(person.login || "").trim();
-  if (login) return login;
-  const email = String(person.email || "").trim();
-  const local = email.includes("@") ? email.slice(0, email.indexOf("@")) : email;
-  if (local) return local;
-  const name = String(person.name || "").trim();
-  if (name && name !== "YOU" && name !== "PLAYER") return name;
-  return name || fallback;
+  return displayUsername(person, fallback);
 }
 
 function isSelfId(playerId: string, userId?: string) {

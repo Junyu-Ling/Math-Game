@@ -1,5 +1,21 @@
 const apiBase = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
+/** Account Username (`name`), then GitHub/Google login, then email local-part. */
+export function displayUsername(
+  person?: { name?: string; login?: string; email?: string } | null,
+  fallback = "PLAYER",
+) {
+  const name = String(person?.name || "").trim();
+  if (name && name !== "YOU" && name !== "PLAYER") return name;
+  const login = String(person?.login || "").trim();
+  if (login) return login;
+  const email = String(person?.email || "").trim();
+  const at = email.indexOf("@");
+  const local = at > 0 ? email.slice(0, at) : email;
+  if (local) return local;
+  return fallback;
+}
+
 export type OnlinePlayer = {
   id: string;
   name: string;

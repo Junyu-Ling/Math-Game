@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLobby } from "../context/LobbyContext";
-import { GAME_LABEL, tableMax } from "../lib/lobby";
+import { displayUsername, GAME_LABEL, tableMax } from "../lib/lobby";
 import { Avatar } from "./Avatar";
 
 export function InviteList({ game, meta }: { game: string; meta?: Record<string, unknown> }) {
@@ -82,9 +82,9 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
           const statusClass = !live ? "off" : inGame || matching ? "busy" : "on";
           return (
           <div key={p.id} className="person-row">
-            <Avatar src={p.avatar} name={p.name} />
+            <Avatar src={p.avatar} name={displayUsername(p)} />
             <span className="person-name">
-              {p.name}
+              {displayUsername(p)}
               <em className={`presence ${statusClass}`}>{status}</em>
             </span>
             {inGame ? (
