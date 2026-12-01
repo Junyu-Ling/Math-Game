@@ -297,10 +297,10 @@ function SlotMini({ sym }: { sym: "cherry" | "lemon" | "seven" | "wild" }) {
 function HoldemRules() {
   return (
     <RuleSheet
-      lead="Heads-up no-limit Texas Hold’em. Blinds 5/10 → flop / turn / river → showdown. You choose the raise size. Best five cards from your 2 hole cards + the board wins. Two hands sit on each row, high to low."
+      lead="Heads-up limit Texas Hold’em. Blinds 5/10 → flop / turn / river → showdown. Each bet or raise is a fixed amount. Best five cards from your 2 hole cards + the board wins. Two hands sit on each row, high to low."
       notes={[
-        "No-limit: pick any raise from the street minimum up to your stack. There is no cap — you may put every chip in (all in) at any time.",
-        "Minimum: a raise must be at least the last full raise this street, or the big blind (10) if nobody has raised yet.",
+        "Limit: every bet or raise adds one street unit. That unit is 10 before the flop and on the flop, and 20 on the turn and river.",
+        "If you have fewer chips than the unit, you may only go all in. You cannot pick a custom raise size.",
       ]}
       rows={HOLDEM_RANKS.map((row) => ({
         name: row.name,

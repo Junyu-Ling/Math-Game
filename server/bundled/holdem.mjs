@@ -113,22 +113,27 @@ function post(s, i, amt) {
   s.pot += n;
   if (p.chips === 0) p.allIn = true;
 }
+function streetUnit(s) {
+  return s.street === "turn" || s.street === "river" ? s.bb * 2 : s.bb;
+}
 function raiseBounds(s, playerId) {
   const p = s.players[idxOf(s, playerId)];
+  const unit = streetUnit(s);
   const toCall = Math.max(0, s.currentBet - p.bet);
   const max = p.bet + p.chips;
-  const minFull = s.currentBet + Math.max(s.lastRaise, s.bb);
+  const minFull = s.currentBet === 0 ? unit : s.currentBet + unit;
   const canRaise = p.chips > toCall;
   const canFullRaise = max >= minFull;
-  return { min: canFullRaise ? minFull : max, max, minFull, toCall, canRaise, canFullRaise };
+  return { min: minFull, max, minFull, toCall, canRaise, canFullRaise, unit };
 }
 function putIn(s, i, add) {
   const p = s.players[i];
   const before = s.currentBet;
+  const unit = streetUnit(s);
   post(s, i, add);
   if (p.bet <= before) return;
   const increment = p.bet - before;
-  if (increment >= Math.max(s.lastRaise, BB)) s.lastRaise = increment;
+  if (increment >= unit) s.lastRaise = unit;
   s.currentBet = p.bet;
   s.toAct = s.players.filter((x) => !x.folded && !x.allIn).length;
 }
@@ -152,7 +157,7 @@ function dealHand(s) {
   post(s, bb, BB);
   s.turn = sb;
   s.toAct = 2;
-  s.message = "Preflop. Two hole cards each. Small blind acts first \u2014 fold, call the big blind (10), or raise. Min raise is the last full raise (or 10).";
+  s.message = "Preflop. Two hole cards each. Small blind acts first \u2014 fold, call 10, or raise a fixed 10. Later streets: 10 on the flop, 20 on the turn and river.";
 }
 function emptyHoldemSeat(p) {
   return {
@@ -211,24 +216,24 @@ function startHoldemPractice() {
 function nextStreet(s) {
   for (const p of s.players) p.bet = 0;
   s.currentBet = 0;
-  s.lastRaise = BB;
   s.turn = other(s.dealer);
   s.toAct = s.players.filter((p) => !p.folded && !p.allIn).length;
   if (s.street === "preflop") {
     s.street = "flop";
     s.community.push(s.deck.pop(), s.deck.pop(), s.deck.pop());
-    s.message = "Flop \u2014 three community cards. Check if nobody bet, or bet at least 10. Best five cards from your two plus the board.";
+    s.message = "Flop \u2014 three community cards. Check, or bet a fixed 10. Best five cards from your two plus the board.";
   } else if (s.street === "flop") {
     s.street = "turn";
     s.community.push(s.deck.pop());
-    s.message = "Turn \u2014 a fourth community card. Same betting: check, bet, call, raise, or all in.";
+    s.message = "Turn \u2014 a fourth community card. Bets and raises are a fixed 20.";
   } else if (s.street === "turn") {
     s.street = "river";
     s.community.push(s.deck.pop());
-    s.message = "River \u2014 last community card. After this street, remaining hands go to showdown.";
+    s.message = "River \u2014 last community card. Bets and raises are a fixed 20. After this street, remaining hands go to showdown.";
   } else {
     showdown(s);
   }
+  s.lastRaise = streetUnit(s);
   if (s.players.every((p) => p.folded || p.allIn) && s.street !== "showdown" && s.street !== "over") {
     while (s.community.length < 5) s.community.push(s.deck.pop());
     showdown(s);
@@ -337,16 +342,10 @@ function applyHoldemAction(s, playerId, action) {
   }
   if (action.type === "raise") {
     const bounds = raiseBounds(next, playerId);
-    if (!bounds.canRaise) throw new Error("Nothing left to raise");
-    const want = Math.floor(Number(action.amount));
-    if (!Number.isFinite(want)) throw new Error("Bad raise");
-    const total = Math.min(bounds.max, want);
-    const goingAllIn = total >= bounds.max;
-    if (!goingAllIn && total < bounds.minFull) throw new Error(`Min raise is ${bounds.minFull}`);
-    if (!goingAllIn && total <= next.currentBet) throw new Error("Raise more");
+    if (!bounds.canFullRaise) throw new Error(`Raise is a fixed ${bounds.unit}`);
     const opened = next.currentBet === 0;
-    putIn(next, i, total - p.bet);
-    next.message = p.allIn ? `${p.name} is all in.` : opened ? `${p.name} bets ${p.bet}.` : `${p.name} raises to ${p.bet}.`;
+    putIn(next, i, bounds.minFull - p.bet);
+    next.message = p.allIn ? `${p.name} is all in.` : opened ? `${p.name} bets ${bounds.unit}.` : `${p.name} raises ${bounds.unit}.`;
     afterAct(next);
     return next;
   }
@@ -375,10 +374,8 @@ function holdemBotAct(s, botId) {
   const bounds = raiseBounds(s, botId);
   const score = bestHand(p.hole, s.community);
   if (bounds.toCall > 0 && score < 15 ** 5 && Math.random() < 0.35) return { type: "fold" };
-  if (bounds.canRaise && score >= 2 * 15 ** 5) {
-    if (Math.random() < 0.12 || !bounds.canFullRaise) return { type: "allin" };
-    const potTo = Math.min(bounds.max, Math.max(bounds.minFull, s.pot + s.currentBet));
-    return { type: "raise", amount: potTo };
+  if (bounds.canFullRaise && score >= 2 * 15 ** 5) {
+    return { type: "raise", amount: bounds.minFull };
   }
   if (bounds.toCall > 0) {
     if (bounds.toCall >= p.chips) return { type: "allin" };
@@ -394,5 +391,6 @@ export {
   startHoldemDuel,
   startHoldemLobby,
   startHoldemPractice,
+  streetUnit,
   viewHoldem
 };

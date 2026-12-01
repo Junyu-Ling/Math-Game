@@ -317,7 +317,7 @@ function rankValue(rank: string | undefined) {
 
 export function lessonHoldem(state: HoldemState | null): Lesson {
   if (!state || state.street === "lobby") {
-    return wait("No-limit heads-up", "Two hole cards. Five community cards come flop, turn, river. Best five-card hand takes the pot.", "You can raise any amount from the minimum up to all in. The minimum raise is the size of the last full raise.");
+    return wait("Limit heads-up", "Two hole cards. Five community cards come flop, turn, river. Best five-card hand takes the pot.", "Each bet or raise is a fixed 10 before the flop and on the flop, then 20 on the turn and river.");
   }
   const you = state.players.find((p) => p.id === "you");
   if (!you) return wait("Hold'em", "Two hole cards against the CPU.", "Position acts last after the flop.");
@@ -382,7 +382,7 @@ export function lessonHoldem(state: HoldemState | null): Lesson {
   return {
     title,
     body,
-    veteran: `Pot odds: you risk ${bounds.toCall} to win ${state.pot}. Call when your hand wins often enough to cover that price. A min raise here is ${bounds.min}.`,
+    veteran: `Pot odds: you risk ${bounds.toCall} to win ${state.pot}. Call when your hand wins often enough to cover that price. A raise here adds a fixed ${bounds.unit}.`,
     aim,
   };
 }

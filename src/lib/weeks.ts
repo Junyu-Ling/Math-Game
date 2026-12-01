@@ -146,7 +146,7 @@ export const CATALOG: CatalogGame[] = [
     idx: "09",
     code: "HOLD",
     name: "Texas Hold’em",
-    blurb: "No-limit heads-up Hold’em. Raise any amount from the min up to all in.",
+    blurb: "Limit heads-up Hold’em. Each bet or raise is a fixed 10, then 20 on the turn and river.",
     preview: "hold",
     week: "math",
   },

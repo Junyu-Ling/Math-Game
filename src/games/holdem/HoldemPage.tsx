@@ -35,22 +35,13 @@ export function HoldemPage() {
   );
   const bounds = me && state ? raiseBounds(state, me.id) : null;
   const toCall = bounds?.toCall ?? 0;
-  const raiseMin = bounds?.min ?? 0;
-  const raiseMax = bounds?.max ?? 0;
-  const canRaise = Boolean(bounds?.canRaise);
+  const raiseUnit = bounds?.unit ?? 10;
   const canFullRaise = Boolean(bounds?.canFullRaise);
   const openingBet = Boolean(state && state.currentBet === 0);
   const teaching = useRule().game === "holdem";
   const lesson = teaching ? lessonHoldem(state) : null;
   useRuleLesson("holdem", lesson);
   useRulePractice("holdem", Boolean(room), () => setLocal(startHoldemPractice()));
-  const [raiseTo, setRaiseTo] = useState(0);
-  const raiseAmount =
-    bounds && raiseMax > 0 ? Math.min(raiseMax, Math.max(raiseMin, raiseTo || raiseMin)) : raiseMin;
-
-  useEffect(() => {
-    setRaiseTo(canFullRaise ? raiseMin : raiseMax);
-  }, [canFullRaise, raiseMin, raiseMax, myTurn, state?.street, state?.currentBet]);
 
   useEffect(() => {
     if (room) setLocal(null);
@@ -103,7 +94,7 @@ export function HoldemPage() {
     <div className="page-wide">
       <div className="game-head">
         <div>
-          <p className="kicker">05 / HOLD · No-limit</p>
+          <p className="kicker">05 / HOLD · Limit</p>
           <h1>Texas Hold’em</h1>
         </div>
         <div className="row-actions">
@@ -125,11 +116,11 @@ export function HoldemPage() {
               <LobbyDecor game="holdem" />
               <div className="coda-deal">
                 <p className="kicker">{waiting ? "TABLE" : "HOLD’EM"}</p>
-                <h2>{waiting ? `Table ${state?.players.length ?? 0}/2` : "Heads-up no-limit Hold’em"}</h2>
+                <h2>{waiting ? `Table ${state?.players.length ?? 0}/2` : "Heads-up limit Hold’em"}</h2>
                 <p>
                   {waiting
-                    ? "Add a CPU or invite one friend, then everyone Ready. Blinds 5 / 10. Raise any amount from the min up to all in."
-                    : "No-limit. You choose the raise: at least the last full raise (or the big blind), with no cap. All in is always allowed. Blinds 5 / 10."}
+                    ? "Add a CPU or invite one friend, then everyone Ready. Blinds 5 / 10. Each bet or raise is a fixed 10, then 20 on the turn and river."
+                    : "Limit. Each bet or raise adds a fixed amount: 10 before the flop and on the flop, 20 on the turn and river. All in is allowed if you have less."}
                 </p>
                 {waiting && state ? (
                   <ul className="lobby-roster">
@@ -192,10 +183,10 @@ export function HoldemPage() {
                     : state.street === "over"
                       ? "One stack is gone, so the table is over."
                       : !myTurn
-                        ? "Wait for the other seat. Fold gives up the pot. Call matches the bet. Raise makes them pay more. All in is your whole stack."
+                        ? "Wait for the other seat. Fold gives up the pot. Call matches the bet. Raise adds a fixed amount. All in is your whole stack."
                         : toCall > 0
-                          ? `To stay in, call ${toCall} (or all in if you have less). Fold throws these cards away. Raise to at least ${raiseMin}, or shove.`
-                          : `Nobody to call. Check to see the next card for free, or bet from ${raiseMin} up to all in.`}
+                          ? `To stay in, call ${toCall} (or all in if you have less). Fold throws these cards away. A raise adds a fixed ${raiseUnit}.`
+                          : `Nobody to call. Check to see the next card for free, or bet a fixed ${raiseUnit}.`}
                 </p>
               </div>
               <div className="seat seat-you">
@@ -221,50 +212,6 @@ export function HoldemPage() {
                     </div>
                   ) : (
                     <>
-                      {canRaise && canFullRaise ? (
-                        <div className="holdem-raise">
-                          <input
-                            type="range"
-                            min={raiseMin}
-                            max={raiseMax}
-                            step={1}
-                            value={raiseAmount}
-                            disabled={!myTurn}
-                            aria-label="Raise amount"
-                            onChange={(e) => setRaiseTo(Number(e.target.value))}
-                          />
-                          <input
-                            type="number"
-                            min={raiseMin}
-                            max={raiseMax}
-                            step={1}
-                            value={raiseAmount}
-                            disabled={!myTurn}
-                            aria-label="Raise to"
-                            onChange={(e) => {
-                              const n = Number(e.target.value);
-                              if (!Number.isFinite(n)) return;
-                              setRaiseTo(Math.min(raiseMax, Math.max(raiseMin, Math.floor(n))));
-                            }}
-                          />
-                          <button className="btn btn-ghost" type="button" disabled={!myTurn} onClick={() => setRaiseTo(raiseMin)}>
-                            Min
-                          </button>
-                          <button
-                            className="btn btn-ghost"
-                            type="button"
-                            disabled={!myTurn}
-                            onClick={() =>
-                              setRaiseTo(Math.min(raiseMax, Math.max(raiseMin, state.pot + state.currentBet)))
-                            }
-                          >
-                            Pot
-                          </button>
-                          <p className="nl-hint">
-                            {`No-limit. Min ${raiseMin}${openingBet ? " to bet" : " to raise"}. No cap — all in is ${raiseMax}.`}
-                          </p>
-                        </div>
-                      ) : null}
                       <div className="row-actions">
                         <button className={mark(teaching, lesson?.aim, "fold", "btn btn-ghost")} type="button" disabled={!myTurn} onClick={() => act({ type: "fold" })}>
                           Fold
@@ -278,18 +225,14 @@ export function HoldemPage() {
                             Check
                           </button>
                         )}
-                        {canRaise && canFullRaise ? (
+                        {canFullRaise ? (
                           <button
                             className={mark(teaching, lesson?.aim, "raise", "btn")}
                             type="button"
                             disabled={!myTurn}
-                            onClick={() =>
-                              raiseAmount >= raiseMax
-                                ? act({ type: "allin" })
-                                : act({ type: "raise", amount: raiseAmount })
-                            }
+                            onClick={() => act({ type: "raise", amount: bounds?.minFull ?? raiseUnit })}
                           >
-                            {openingBet ? `Bet ${raiseAmount}` : `Raise to ${raiseAmount}`}
+                            {openingBet ? `Bet ${raiseUnit}` : `Raise ${raiseUnit}`}
                           </button>
                         ) : null}
                         <button className={mark(teaching, lesson?.aim, "allin", "btn btn-ghost")} type="button" disabled={!myTurn || me.chips <= 0} onClick={() => act({ type: "allin" })}>
