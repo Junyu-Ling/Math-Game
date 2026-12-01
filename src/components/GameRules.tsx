@@ -53,7 +53,7 @@ const RULES: Record<string, string[]> = {
     "After a round, reclaim all cards. Highest score after 12 rounds wins.",
   ],
   gomoku: [
-    "15×15. Open a table, add a CPU or invite, then start. Rock-paper-scissors: winner plays black. First exact five in a row wins.",
+    "15×15. Open a table, add a CPU or invite, then start. Nigiri: one player grabs white stones, the other guesses odd or even. A hit lets the guesser pick black or white; a miss lets the grabber pick. First exact five in a row wins.",
     "Black fouls: double live three (two live threes), double live four (two live fours with both ends open), or overline (six+). A blocked line is not live — sleeping threes and rush fours do not count. Exact five wins. White has no fouls.",
   ],
   ttt: [
@@ -811,7 +811,7 @@ export function GameRules({ game }: { game: string }) {
   if (game === "gomoku") {
     return (
       <RuleSheet
-        lead="15×15. Rock-paper-scissors: winner plays black. First exact five in a row wins."
+        lead="15×15. Nigiri (odd/even) decides who picks black or white. First exact five in a row wins."
         rows={[
           {
             name: "Five in a row",

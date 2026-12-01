@@ -280,7 +280,7 @@ export function Account() {
                 </li>
               </ul>
             </div>
-            <p className="account-note">From the first recorded game on this account. Replay files expire; the count does not.</p>
+            <p className="account-note">From the first recorded game on this account. Every finished table match is stored; the count is the full career.</p>
             <div className="rate-list">
               {rateRows.map(({ game, row, pct, losses }) => {
                 const winW = row.played ? (row.wins / row.played) * 100 : 0;
@@ -317,7 +317,7 @@ export function Account() {
           </div>
         ) : (
           <div className="profile-records">
-            <p className="account-note">The last 100 games. Watch one here, or save it as an MP4.</p>
+            <p className="account-note">The last 100 finished table matches, each with a recording. Watch one here, or save it as an MP4.</p>
             {histErr ? <p className="msg err">{histErr}</p> : history.length === 0 ? <p className="account-empty">No saved games yet.</p> : null}
             <div className="record-list">
               {history.map((row) => {

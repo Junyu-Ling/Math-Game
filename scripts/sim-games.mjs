@@ -616,9 +616,21 @@ function playUntil(start, step, cap, name) {
 
 {
   let s = gomoku.startGomokuPractice();
-  s = gomoku.applyGomokuAction(s, "you", { type: "rps", throw: "rock" });
-  s = gomoku.applyGomokuAction(s, "cpu", gomoku.aiGomoku(s));
-  if (s.rpsReveal && gomoku.finishGomokuRps) s = gomoku.finishGomokuRps(s);
+  let nigiriGuard = 0;
+  while ((s.phase === "nigiri" || s.phase === "pick") && nigiriGuard++ < 8) {
+    if (s.nigiriReveal && s.phase === "nigiri" && gomoku.finishGomokuNigiri) {
+      s = gomoku.finishGomokuNigiri(s);
+      continue;
+    }
+    const actor =
+      s.phase === "pick"
+        ? s.players.find((p) => p.id === s.chooserId)
+        : s.grabCount == null
+          ? s.players.find((p) => p.id === s.grabberId)
+          : s.players.find((p) => p.id === s.guesserId);
+    if (!actor) break;
+    s = gomoku.applyGomokuAction(s, actor.id, gomoku.aiGomoku(s));
+  }
   let guard = 0;
   while (s.phase !== "over" && s.phase === "play" && guard++ < 80) {
     const actor = s.players[s.turn];

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  RPS_REVEAL_MS,
+  GRAB_MAX,
+  GRAB_MIN,
+  NIGIRI_REVEAL_MS,
   SIZE,
   aiGomoku,
   applyGomokuAction,
-  finishGomokuRps,
+  finishGomokuNigiri,
   foulLabel,
   startGomokuPractice,
   type GAction,
   type GState,
-  type RpsThrow,
+  type Parity,
 } from "./engine";
 import { ClickPop, RulesButton } from "../../components/GameRules";
 import { lessonGomoku } from "../../components/ruleLessons";
@@ -21,68 +23,13 @@ import { useLobby } from "../../context/LobbyContext";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
-const RPS_CHOICES: Array<{ id: RpsThrow; label: string }> = [
-  { id: "rock", label: "Rock" },
-  { id: "paper", label: "Paper" },
-  { id: "scissors", label: "Scissors" },
-];
-const RPS_CHANT = ["", "Rock", "Scissors", "Paper"] as const;
-
-function rpsWinsThrow(a: RpsThrow, b: RpsThrow): boolean {
-  return (a === "rock" && b === "scissors") || (a === "paper" && b === "rock") || (a === "scissors" && b === "paper");
-}
-
-function HandShape({ kind }: { kind: "fist" | RpsThrow }) {
-  const pose = kind === "fist" ? "rock" : kind;
+function WhitePile({ count, hidden }: { count: number; hidden?: boolean }) {
+  const show = hidden ? 8 : Math.min(40, Math.max(0, count));
   return (
-    <svg className="rps-svg" viewBox="0 0 140 140" aria-hidden>
-      {pose === "rock" ? (
-        <g fill="#f3c7a8" stroke="#c48a62" strokeWidth="4" strokeLinejoin="round">
-          <ellipse cx="72" cy="86" rx="36" ry="30" />
-          <rect x="44" y="42" width="18" height="48" rx="9" />
-          <rect x="62" y="34" width="18" height="54" rx="9" />
-          <rect x="80" y="36" width="18" height="52" rx="9" />
-          <rect x="98" y="46" width="16" height="42" rx="8" />
-          <ellipse cx="40" cy="80" rx="16" ry="13" />
-        </g>
-      ) : pose === "paper" ? (
-        <g fill="#f3c7a8" stroke="#c48a62" strokeWidth="4" strokeLinejoin="round">
-          <rect x="38" y="58" width="64" height="52" rx="16" />
-          <rect x="40" y="18" width="14" height="52" rx="7" />
-          <rect x="56" y="10" width="14" height="58" rx="7" />
-          <rect x="72" y="12" width="14" height="56" rx="7" />
-          <rect x="88" y="20" width="14" height="50" rx="7" />
-          <ellipse cx="34" cy="86" rx="14" ry="12" transform="rotate(-28 34 86)" />
-        </g>
-      ) : (
-        <g fill="#f3c7a8" stroke="#c48a62" strokeWidth="4" strokeLinejoin="round">
-          <ellipse cx="70" cy="96" rx="34" ry="26" />
-          <rect x="48" y="14" width="16" height="70" rx="8" transform="rotate(-12 56 49)" />
-          <rect x="76" y="14" width="16" height="70" rx="8" transform="rotate(12 84 49)" />
-          <rect x="42" y="72" width="18" height="28" rx="8" />
-          <rect x="80" y="72" width="16" height="26" rx="8" />
-          <ellipse cx="36" cy="92" rx="14" ry="11" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
-function RpsHand({
-  kind,
-  side,
-  pose,
-  won,
-}: {
-  kind: "fist" | RpsThrow;
-  side: "you" | "rival";
-  pose: "idle" | "pump" | "show";
-  won?: boolean | null;
-}) {
-  const winClass = won === true ? " win" : won === false ? " lose" : "";
-  return (
-    <div className={`rps-hand ${side} ${pose}${winClass}`}>
-      <HandShape kind={kind} />
+    <div className={`nigiri-pile${hidden ? " is-hidden" : ""}`} aria-hidden>
+      {Array.from({ length: show }, (_, i) => (
+        <span key={i} className="gomoku-stone white nigiri-dot" />
+      ))}
     </div>
   );
 }
@@ -126,7 +73,7 @@ export function GomokuPage() {
   const lobby = useLobby();
   const room = lobby.room?.game === "gomoku" ? lobby.room : null;
   const [local, setLocal] = useState<GState | null>(null);
-  const [rpsBeat, setRpsBeat] = useState(0);
+  const [grabN, setGrabN] = useState(7);
   const held = (!room && lobby.settlement?.game === "gomoku" ? lobby.settlement.view : null) as GState | null;
   const state = (room?.view as GState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
@@ -145,41 +92,33 @@ export function GomokuPage() {
   }, [room]);
 
   useEffect(() => {
-    if (!state?.rpsReveal) {
-      setRpsBeat(0);
-      return;
-    }
-    setRpsBeat(1);
-    const t1 = window.setTimeout(() => setRpsBeat(2), 520);
-    const t2 = window.setTimeout(() => setRpsBeat(3), 1040);
-    const t3 = window.setTimeout(() => setRpsBeat(4), 1560);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
-  }, [state?.rpsReveal]);
-
-  useEffect(() => {
-    if (!practice || !local?.rpsReveal) return;
+    if (!practice || !local?.nigiriReveal || local.phase !== "nigiri") return;
     const t = window.setTimeout(() => {
-      setLocal((s) => (s?.rpsReveal ? finishGomokuRps(s) : s));
-    }, RPS_REVEAL_MS);
+      setLocal((s) => (s?.nigiriReveal && s.phase === "nigiri" ? finishGomokuNigiri(s) : s));
+    }, NIGIRI_REVEAL_MS);
     return () => window.clearTimeout(t);
-  }, [practice, local?.rpsReveal]);
+  }, [practice, local?.nigiriReveal, local?.phase]);
 
   useEffect(() => {
-    if (!practice || !local || local.phase === "over" || local.rpsReveal) return;
+    if (!practice || !local || local.phase === "over") return;
+    if (local.phase === "nigiri" && local.nigiriReveal) return;
     let stop = false;
     void (async () => {
-      if (local.phase === "rps") {
-        const cpu = local.players.find((p) => !p.human && !local.rpsThrows?.[p.id]);
+      if (local.phase === "nigiri" || local.phase === "pick") {
+        const cpu = local.players.find((p) => !p.human);
         if (!cpu) return;
+        const mine =
+          local.phase === "nigiri"
+            ? (local.grabCount == null && cpu.id === local.grabberId) ||
+              (local.grabCount != null && !local.guessParity && cpu.id === local.guesserId)
+            : cpu.id === local.chooserId;
+        if (!mine) return;
         await wait(CPU_THINK_MS);
         if (stop) return;
         setLocal((s) => {
-          if (!s || s.phase !== "rps" || s.rpsReveal) return s;
-          const c = s.players.find((p) => !p.human && !s.rpsThrows?.[p.id]);
+          if (!s || (s.phase !== "nigiri" && s.phase !== "pick")) return s;
+          if (s.phase === "nigiri" && s.nigiriReveal) return s;
+          const c = s.players.find((p) => !p.human);
           return c ? applyGomokuAction(s, c.id, aiGomoku(s)) : s;
         });
         return;
@@ -208,21 +147,15 @@ export function GomokuPage() {
     setLocal((s) => (s ? applyGomokuAction(s, "you", action) : s));
   }
 
-  const rpsReveal = state?.rpsReveal ?? null;
-  const myRpsThrow = me ? state?.rpsThrows?.[me.id] : undefined;
-  const rpsShown = rpsBeat >= 4 && Boolean(rpsReveal);
-  const rpsPumping = rpsBeat >= 1 && rpsBeat <= 3 && Boolean(rpsReveal);
-  const rpsPose = rpsPumping ? "pump" : rpsShown ? "show" : "idle";
-  const youRpsKind: "fist" | RpsThrow =
-    rpsShown && rpsReveal && me ? (rpsReveal.aId === me.id ? rpsReveal.a : rpsReveal.b) : "fist";
-  const rivalRpsKind: "fist" | RpsThrow =
-    rpsShown && rpsReveal && rival ? (rpsReveal.aId === rival.id ? rpsReveal.a : rpsReveal.b) : "fist";
-  const youRpsWon =
-    rpsShown && rpsReveal && rpsReveal.a !== rpsReveal.b && youRpsKind !== "fist" && rivalRpsKind !== "fist"
-      ? rpsWinsThrow(youRpsKind, rivalRpsKind)
-      : null;
-  const rpsChant = rpsPumping ? RPS_CHANT[rpsBeat] : "vs";
-  const rpsLocked = Boolean(myRpsThrow || rpsReveal);
+  const grabber = state?.players.find((p) => p.id === state.grabberId);
+  const guesser = state?.players.find((p) => p.id === state.guesserId);
+  const chooser = state?.players.find((p) => p.id === state.chooserId);
+  const iGrab = Boolean(me && state?.grabberId === me.id);
+  const iGuess = Boolean(me && state?.guesserId === me.id);
+  const iPick = Boolean(me && state?.chooserId === me.id);
+  const grabbed = state?.grabCount != null;
+  const shownCount = state?.nigiriReveal?.count ?? (state && state.grabCount != null && state.grabCount >= 0 ? state.grabCount : null);
+  const reveal = state?.nigiriReveal ?? null;
 
   return (
     <div className="page-wide">
@@ -261,7 +194,7 @@ export function GomokuPage() {
               <h2>{waiting ? `Table ${state?.players.length ?? 0}/2` : "Five in a row"}</h2>
               <p>
                 {waiting
-                  ? "Add a CPU or invite one friend, then everyone Ready. RPS winner plays black."
+                  ? "Add a CPU or invite one friend, then everyone Ready. Nigiri decides who picks black or white."
                   : "15×15 Renju. Practice vs CPU, or open a table. Black fouls: double live three, double live four, overline."}
               </p>
               {waiting && state ? (
@@ -287,67 +220,97 @@ export function GomokuPage() {
                 />
               </div>
             </div>
-          ) : state.phase === "rps" ? (
-            <div className="coda-deal coda-rps">
-              <p className="status-line">Rock-paper-scissors first. Winner plays black; loser plays white. First exact five in a row wins.</p>
-              <div className="rps-arena">
-                <div className="rps-side rival">
-                  <span className="rps-name">
-                    {rival ? (
-                      <SeatTalk playerId={rival.id} name={rival.name} />
-                    ) : null}
-                  </span>
-                  <RpsHand
-                    key={`rival-${rpsBeat}-${rivalRpsKind}`}
-                    kind={rivalRpsKind}
-                    side="rival"
-                    pose={rpsPose}
-                    won={youRpsWon === null ? null : !youRpsWon}
-                  />
-                </div>
-                <div key={rpsBeat} className={`rps-mid${rpsPumping ? " chant" : ""}`} aria-live="polite">
-                  {rpsChant}
-                </div>
-                <div className="rps-side you">
-                  <RpsHand
-                    key={`you-${rpsBeat}-${youRpsKind}`}
-                    kind={youRpsKind}
-                    side="you"
-                    pose={rpsPose}
-                    won={youRpsWon}
-                  />
-                  <span className="rps-name">
-                    <SeatTalk playerId={me.id} name={me.name} />
-                  </span>
-                </div>
-              </div>
+          ) : state.phase === "nigiri" || state.phase === "pick" ? (
+            <div className="coda-deal coda-rps nigiri-deal">
+              <p className="kicker">Nigiri</p>
+              <h2>Guess first</h2>
               <p className="status-line">
-                {rpsReveal && rpsShown
-                  ? rpsReveal.a === rpsReveal.b
-                    ? "Tie — throw again."
-                    : youRpsWon
-                      ? "You win. You play black."
-                      : "You lose. You play white."
-                  : rpsReveal
-                    ? "…"
-                    : myRpsThrow
-                      ? "Thrown. Waiting for the rival. Winner of rock-paper-scissors plays black."
-                      : "Throw rock, paper, or scissors. Winner plays black; loser plays white. First exact five in a row wins."}
+                {state.phase === "pick"
+                  ? reveal
+                    ? `${reveal.count} stone${reveal.count === 1 ? "" : "s"} — ${reveal.odd ? "odd" : "even"}. ${
+                        reveal.correct ? `${guesser?.name || "Guesser"} guessed right` : `${grabber?.name || "Grabber"} keeps the choice`
+                      }. ${iPick ? "Pick black or white." : `Wait — ${chooser?.name || "the chooser"} picks.`}`
+                    : iPick
+                      ? "Pick black or white."
+                      : `Wait — ${chooser?.name || "the chooser"} picks black or white.`
+                  : reveal
+                    ? `${reveal.count} white stone${reveal.count === 1 ? "" : "s"} — ${reveal.odd ? "odd" : "even"}.`
+                    : grabbed
+                      ? iGuess
+                        ? "Guess odd or even."
+                        : `Waiting for ${guesser?.name || "the other player"} to guess odd or even.`
+                      : iGrab
+                        ? "Grab any number of white stones. The other player will guess odd or even."
+                        : `${grabber?.name || "The other player"} is grabbing white stones.`}
               </p>
-              <div className="rps-row">
-                {RPS_CHOICES.map((c) => (
+              <WhitePile
+                count={shownCount ?? 8}
+                hidden={!reveal && (shownCount == null || shownCount < 0)}
+              />
+              {reveal ? (
+                <p className="nigiri-count" aria-live="polite">
+                  {reveal.count} · {reveal.odd ? "odd" : "even"} · guessed {reveal.guess}
+                  {reveal.correct ? " — hit" : " — miss"}
+                </p>
+              ) : grabbed && shownCount != null && shownCount >= 0 && iGrab ? (
+                <p className="nigiri-count">You hold {shownCount}. Waiting for the guess.</p>
+              ) : null}
+              {state.phase === "nigiri" && iGrab && !grabbed ? (
+                <div className="row-actions" style={{ justifyContent: "center" }}>
+                  <div className="deal-step cpu-count" role="group" aria-label="White stones">
+                    <button type="button" disabled={grabN <= GRAB_MIN} onClick={() => setGrabN((n) => Math.max(GRAB_MIN, n - 1))}>
+                      −
+                    </button>
+                    <b>
+                      {grabN} stone{grabN === 1 ? "" : "s"}
+                    </b>
+                    <button type="button" disabled={grabN >= GRAB_MAX} onClick={() => setGrabN((n) => Math.min(GRAB_MAX, n + 1))}>
+                      +
+                    </button>
+                  </div>
                   <button
-                    key={c.id}
+                    className={mark(teaching, lesson?.aim, "nigiri-grab", "btn")}
                     type="button"
-                    className={mark(teaching, lesson?.aim, `rps-${c.id}`, `rps-pick${myRpsThrow === c.id ? " on" : ""}`)}
-                    disabled={rpsLocked}
-                    onClick={() => act({ type: "rps", throw: c.id })}
+                    onClick={() => act({ type: "grab", count: grabN })}
                   >
-                    <HandShape kind={c.id} />
-                    <b>{c.label}</b>
+                    Grab
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : null}
+              {state.phase === "nigiri" && iGuess && grabbed && !reveal ? (
+                <div className="rps-row">
+                  {(["odd", "even"] as Parity[]).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={mark(teaching, lesson?.aim, `nigiri-${p}`, "rps-pick")}
+                      onClick={() => act({ type: "guess", parity: p })}
+                    >
+                      <b>{p === "odd" ? "Odd" : "Even"}</b>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {state.phase === "pick" && iPick ? (
+                <div className="rps-row">
+                  <button
+                    type="button"
+                    className={mark(teaching, lesson?.aim, "nigiri-black", "rps-pick")}
+                    onClick={() => act({ type: "pick", stone: 1 })}
+                  >
+                    <span className="gomoku-stone black" />
+                    <b>Black</b>
+                  </button>
+                  <button
+                    type="button"
+                    className="rps-pick"
+                    onClick={() => act({ type: "pick", stone: 2 })}
+                  >
+                    <span className="gomoku-stone white" />
+                    <b>White</b>
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="kaiji-board-wrap">

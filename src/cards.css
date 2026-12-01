@@ -1226,6 +1226,39 @@
   text-align: center;
 }
 
+.nigiri-pile {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: min(280px, 100%);
+  margin: 8px auto 12px;
+  min-height: 36px;
+}
+
+.nigiri-pile.is-hidden .nigiri-dot {
+  opacity: 0.35;
+  filter: blur(1px);
+}
+
+.nigiri-dot {
+  width: 18px !important;
+  height: 18px !important;
+  position: relative;
+}
+
+.nigiri-count {
+  margin: 0 0 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.nigiri-deal .rps-pick .gomoku-stone {
+  width: 22px;
+  height: 22px;
+  margin: 0 auto 6px;
+}
+
 .table-coda .coda-burst {
   z-index: 12;
 }

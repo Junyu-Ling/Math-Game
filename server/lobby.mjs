@@ -1,7 +1,7 @@
 import Redis from "ioredis";
 import { loadMods } from "./game-mods.mjs";
 import { rapfiAvailable, rapfiSuggest } from "./rapfi.mjs";
-import { SOLO_GAMES, WORLD_GAMES, applyForfeit, isLiveMatchState, isLobbyState, withForfeitView } from "./forfeit.mjs";
+import { SOLO_GAMES, WORLD_GAMES, applyForfeit, isLiveMatchState, isLobbyState, isMatchOver, withForfeitView } from "./forfeit.mjs";
 
 const SNAKE_WORLD_ID = "snake-world";
 
@@ -888,7 +888,8 @@ export async function peekRoomRecord(roomId) {
   return getRoomRecord(roomId);
 }
 
-function tapePhase(state) {
+function tapePhase(game, state) {
+  if (isMatchOver(game, state)) return "over";
   return String(state?.phase || state?.street || "");
 }
 
@@ -905,10 +906,10 @@ function thinTape(tape, max) {
   return out;
 }
 
-/** One frame per change, capped, so a spectator can scrub without storing every snake tick. */
+/** One frame per seq change. Snake is sampled; other tables keep every ply so Watch is complete. */
 function noteTape(room) {
   if (!room?.state) return;
-  const phase = tapePhase(room.state);
+  const phase = tapePhase(room.game, room.state);
   const now = Date.now();
   const tape = Array.isArray(room.tape) ? room.tape : [];
   const last = tape[tape.length - 1];
@@ -923,7 +924,7 @@ function noteTape(room) {
   }
   if (!room.tapeId) room.tapeId = `${room.id}:${now}`;
   tape.push({ t: now, seq: room.seq || 0, phase, state });
-  room.tape = thinTape(tape, 100);
+  room.tape = thinTape(tape, room.game === "snake" ? 240 : 8000);
 }
 
 const HIST_UI = 100;
@@ -1006,9 +1007,23 @@ async function persistCareerHist(userId, entry) {
 
 async function archiveIfOver(room) {
   if (!room?.id || room.archived) return;
-  if (tapePhase(room.state) !== "over") return;
+  if (tapePhase(room.game, room.state) !== "over") return;
   room.archived = true;
-  const frames = Array.isArray(room.tape) ? room.tape : [];
+  let frames = Array.isArray(room.tape) ? room.tape : [];
+  if (!frames.length) {
+    try {
+      frames = [
+        {
+          t: Date.now(),
+          seq: room.seq || 0,
+          phase: "over",
+          state: JSON.parse(JSON.stringify(room.state)),
+        },
+      ];
+    } catch {
+      frames = [];
+    }
+  }
   if (!frames.length) return;
   const matchId = String(room.tapeId || room.id);
   const names = (room.faces || []).map((f) => f?.name).filter(Boolean);
@@ -1027,11 +1042,12 @@ async function archiveIfOver(room) {
       you: id,
     };
     try {
-      await kvSet(
-        `axiom:tape:${id}:${matchId}`,
-        { game: room.game, seats: room.seats, faces: room.faces || [], frames },
-        TAPE_TTL,
-      );
+      await kvSet(`axiom:tape:${id}:${matchId}`, {
+        game: room.game,
+        seats: room.seats,
+        faces: room.faces || [],
+        frames,
+      });
       await persistCareerHist(id, entry);
     } catch {
       /* a missed recording must not stop the table */
@@ -1367,8 +1383,8 @@ async function expireArrangeCore(room, force = false) {
     }
   } else if (room.game === "ecard" && room.state.rpsReveal && room.mods.ecard.finishEcardRps) {
     room.state = room.mods.ecard.finishEcardRps(room.state);
-  } else if (room.game === "gomoku" && room.state.rpsReveal && room.mods.gomoku.finishGomokuRps) {
-    room.state = room.mods.gomoku.finishGomokuRps(room.state);
+  } else if (room.game === "gomoku" && room.state.nigiriReveal && room.state.phase === "nigiri" && room.mods.gomoku.finishGomokuNigiri) {
+    room.state = room.mods.gomoku.finishGomokuNigiri(room.state);
   } else if (room.game === "snake") {
     const humans = (room.state.players || []).filter((p) => p.human !== false);
     if (!humans.length) {
@@ -1690,9 +1706,18 @@ function cpuIsToAct(room) {
     return Boolean(isCpuPlayer(cur) && !cur.out);
   }
   if (room.game === "gomoku") {
-    if (s.rpsReveal) return false;
-    if (s.phase === "rps") {
-      return s.players.some((p) => isCpuPlayer(p) && !s.rpsThrows?.[p.id]);
+    if (s.nigiriReveal && s.phase === "nigiri") return false;
+    if (s.phase === "nigiri") {
+      if (s.grabCount == null) {
+        const grabber = s.players.find((p) => p.id === s.grabberId);
+        return Boolean(grabber && isCpuPlayer(grabber));
+      }
+      const guesser = s.players.find((p) => p.id === s.guesserId);
+      return Boolean(!s.guessParity && guesser && isCpuPlayer(guesser));
+    }
+    if (s.phase === "pick") {
+      const chooser = s.players.find((p) => p.id === s.chooserId);
+      return Boolean(chooser && isCpuPlayer(chooser));
     }
     if (s.phase !== "play") return false;
     const cur = s.players[s.turn];
@@ -1885,8 +1910,20 @@ async function playOneCpuTurn(room) {
   }
 
   if (room.game === "gomoku") {
-    if (s.phase === "rps" && !s.rpsReveal) {
-      const cpu = s.players.find((p) => isCpuPlayer(p) && !s.rpsThrows?.[p.id]);
+    if (s.phase === "nigiri" && !s.nigiriReveal) {
+      const cpu =
+        s.grabCount == null
+          ? s.players.find((p) => p.id === s.grabberId && isCpuPlayer(p))
+          : s.players.find((p) => p.id === s.guesserId && isCpuPlayer(p) && !s.guessParity);
+      if (!cpu) return false;
+      room.state = mods.gomoku.applyGomokuAction(s, cpu.id, mods.gomoku.aiGomoku(s));
+      if (room.state.nigiriReveal && !s.nigiriReveal) {
+        room.endsAt = Date.now() + (mods.gomoku.NIGIRI_REVEAL_MS || mods.gomoku.RPS_REVEAL_MS || 2400);
+      }
+      return true;
+    }
+    if (s.phase === "pick") {
+      const cpu = s.players.find((p) => p.id === s.chooserId && isCpuPlayer(p));
       if (!cpu) return false;
       room.state = mods.gomoku.applyGomokuAction(s, cpu.id, mods.gomoku.aiGomoku(s));
       return true;
@@ -2126,8 +2163,8 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
     }
   } else if (room.game === "gomoku") {
     room.state = mods.gomoku.applyGomokuAction(room.state, user.id, action);
-    if (room.state.rpsReveal && !before.rpsReveal) {
-      room.endsAt = Date.now() + (mods.gomoku.RPS_REVEAL_MS || 2800);
+    if (room.state.nigiriReveal && !before.nigiriReveal) {
+      room.endsAt = Date.now() + (mods.gomoku.NIGIRI_REVEAL_MS || mods.gomoku.RPS_REVEAL_MS || 2400);
     }
   } else if (room.game === "ttt") {
     room.state = mods.ttt.applyTttAction(room.state, user.id, action);
@@ -3049,8 +3086,8 @@ function autoStartMatched(room, mods) {
   if (room.game === "ecard" && room.state.rpsReveal && !before.rpsReveal) {
     room.endsAt = Date.now() + (mods.ecard.RPS_REVEAL_MS || 2800);
   }
-  if (room.game === "gomoku" && room.state.rpsReveal && !before.rpsReveal) {
-    room.endsAt = Date.now() + (mods.gomoku.RPS_REVEAL_MS || 2800);
+  if (room.game === "gomoku" && room.state.nigiriReveal && !before.nigiriReveal) {
+    room.endsAt = Date.now() + (mods.gomoku.NIGIRI_REVEAL_MS || mods.gomoku.RPS_REVEAL_MS || 2400);
   }
   if (room.game === "snake" && room.state.phase === "countdown" && before.phase !== "countdown") {
     room.endsAt = Date.now() + (mods.snake.COUNTDOWN_MS || 3000);

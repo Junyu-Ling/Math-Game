@@ -335,8 +335,12 @@ function humanAction(game, s, id) {
       if (s.street === "showdown") return id === s.players[0]?.id ? { type: "next" } : null;
       return mineTurn && s.street !== "lobby" ? M.holdem.holdemBotAct(s, id) : null;
     case "gomoku": {
-      if (s.rpsReveal) return null;
-      if (s.phase === "rps") return s.rpsThrows?.[id] ? null : M.gomoku.aiGomoku(s);
+      if (s.nigiriReveal && s.phase === "nigiri") return null;
+      if (s.phase === "nigiri") {
+        if (s.grabCount == null) return s.grabberId === id ? M.gomoku.aiGomoku(s) : null;
+        return s.guesserId === id && !s.guessParity ? M.gomoku.aiGomoku(s) : null;
+      }
+      if (s.phase === "pick") return s.chooserId === id ? M.gomoku.aiGomoku(s) : null;
       return mineTurn && s.phase === "play" ? M.gomoku.aiGomoku(s) : null;
     }
     case "ttt":
@@ -415,7 +419,7 @@ async function playGeneric(game, humans, cpus, label, cap) {
     }
     idle++;
     assert.ok(idle < 40, `${label}: stalled in ${s.phase ?? s.street} (turn ${s.turn}) at seq ${views[0].seq}`);
-    advance(game === "m24" ? 8200 : s.rpsReveal || s.endsAt ? 3200 : 450);
+    advance(game === "m24" ? 8200 : s.rpsReveal || s.nigiriReveal || s.endsAt ? 3200 : 450);
     await Promise.all(humans.map((h) => L.watchLobby(h, -1, -1, "", 50)));
   }
   return { steps: cap, errors, unfinished: true };

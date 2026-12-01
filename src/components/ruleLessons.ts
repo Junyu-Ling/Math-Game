@@ -154,12 +154,23 @@ export function lessonGomoku(state: GState | null): Lesson {
   if (!state || state.phase === "lobby") {
     return wait("Five in a row", "Black and white take turns. Exactly five connected stones wins. Six or more in a row is not a win for Black.", "Black also loses for two live threes or two live fours. A line that is already blocked at one end is not live.");
   }
-  if (state.phase === "rps") {
+  if (state.phase === "nigiri") {
+    const grabbed = state.grabCount != null;
     return {
-      title: "Throw for the first stone",
-      body: "Rock-paper-scissors decides who places first. Any of the three throws is legal. The arrow marks Rock so you can see the control. After the throws show, the winner's color goes down.",
-      veteran: "First move is an advantage on an empty board, but the color still matters: only Black can foul.",
-      aim: "rps-rock",
+      title: grabbed ? "Guess odd or even" : "Grab white stones",
+      body: grabbed
+        ? "The handful is closed. Call odd or even. If you hit, you pick black or white. If you miss, the grabber picks."
+        : "One player grabs any number of white stones. The other will guess odd or even. The arrow marks Grab.",
+      veteran: "Black moves first but can foul. White has no fouls. The color choice is the real prize.",
+      aim: grabbed ? "nigiri-odd" : "nigiri-grab",
+    };
+  }
+  if (state.phase === "pick") {
+    return {
+      title: "Pick a color",
+      body: "The guess decided who chooses. Black places first. White has no fouls. The arrow marks Black.",
+      veteran: "Taking white is rare but legal — usually you take black.",
+      aim: "nigiri-black",
     };
   }
   if (state.phase === "over") {

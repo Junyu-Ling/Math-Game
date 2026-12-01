@@ -213,7 +213,10 @@ function computeGomokuMove(state) {
 
 // src/games/gomoku/engine.ts
 var SIZE = 15;
-var RPS_REVEAL_MS = 2800;
+var NIGIRI_REVEAL_MS = 2400;
+var RPS_REVEAL_MS = NIGIRI_REVEAL_MS;
+var GRAB_MIN = 1;
+var GRAB_MAX = 180;
 var DIRS2 = [
   [0, 1],
   [1, 0],
@@ -225,7 +228,6 @@ var FOUL_LABEL = {
   "double-four": "double live four",
   overline: "overline"
 };
-var RPS_LABEL = { rock: "rock", paper: "paper", scissors: "scissors" };
 function foulLabel(kind) {
   return FOUL_LABEL[kind];
 }
@@ -238,6 +240,16 @@ function inBoard2(r, c) {
 function seat(p) {
   return { id: p.id, name: p.name, human: p.human !== false, stone: null };
 }
+function emptyNigiri() {
+  return {
+    grabberId: null,
+    guesserId: null,
+    grabCount: null,
+    guessParity: null,
+    nigiriReveal: null,
+    chooserId: null
+  };
+}
 function startGomokuLobby(people) {
   const players = people.slice(0, 2).map(seat);
   return {
@@ -245,8 +257,7 @@ function startGomokuLobby(people) {
     players,
     turn: 0,
     phase: "lobby",
-    rpsThrows: {},
-    rpsReveal: null,
+    ...emptyNigiri(),
     winnerId: null,
     foul: null,
     winLine: null,
@@ -254,7 +265,7 @@ function startGomokuLobby(people) {
     log: [
       {
         id: uid("l"),
-        text: `Table ${players.length}/2. Open table, add a CPU or invite, then start. RPS winner plays black.`
+        text: `Table ${players.length}/2. Open table, add a CPU or invite, then start. Nigiri: one player grabs white stones, the other guesses odd or even.`
       }
     ]
   };
@@ -267,13 +278,20 @@ function startGomokuPractice() {
 }
 function beginGomokuMatch(people) {
   const players = people.slice(0, 2).map(seat);
+  const grabAt = Math.random() < 0.5 ? 0 : 1;
+  const grabber = players[grabAt];
+  const guesser = players[1 - grabAt];
   return {
     board: emptyBoard(),
     players,
     turn: 0,
-    phase: "rps",
-    rpsThrows: {},
-    rpsReveal: null,
+    phase: "nigiri",
+    grabberId: grabber.id,
+    guesserId: guesser.id,
+    grabCount: null,
+    guessParity: null,
+    nigiriReveal: null,
+    chooserId: null,
     winnerId: null,
     foul: null,
     winLine: null,
@@ -281,19 +299,9 @@ function beginGomokuMatch(people) {
     log: [
       {
         id: uid("l"),
-        text: `Rock-paper-scissors. Winner plays black. Five in a row wins. Black fouls: double live three, double live four, overline.`
+        text: `${grabber.name} grabs a handful of white stones. ${guesser.name} guesses odd or even. Correct guess: guesser picks black or white. Miss: grabber picks.`
       }
     ]
-  };
-}
-function rpsWins(a, b) {
-  return a === "rock" && b === "scissors" || a === "paper" && b === "rock" || a === "scissors" && b === "paper";
-}
-function beginRpsReveal(state, aId, a, bId, b) {
-  return {
-    ...state,
-    rpsThrows: { [aId]: a, [bId]: b },
-    rpsReveal: { aId, a, bId, b }
   };
 }
 function assignBlack(state, blackId, note) {
@@ -309,8 +317,7 @@ function assignBlack(state, blackId, note) {
     players,
     turn: turn < 0 ? 0 : turn,
     phase: "play",
-    rpsThrows: {},
-    rpsReveal: null,
+    chooserId: null,
     log: [
       ...state.log,
       { id: uid("l"), text: note },
@@ -321,27 +328,26 @@ function assignBlack(state, blackId, note) {
     ]
   };
 }
-function finishGomokuRps(state) {
+function finishGomokuNigiri(state) {
   state = normalizeGomoku(state);
-  if (state.phase !== "rps" || !state.rpsReveal) return state;
-  const { aId, a, bId, b } = state.rpsReveal;
-  if (a === b) {
-    return {
-      ...state,
-      rpsThrows: {},
-      rpsReveal: null,
-      log: [...state.log, { id: uid("l"), text: `Tie, both ${RPS_LABEL[a]}. Throw again.` }]
-    };
-  }
-  const winnerId = rpsWins(a, b) ? aId : bId;
-  const winner = state.players.find((p) => p.id === winnerId);
-  const aName = state.players.find((p) => p.id === aId)?.name;
-  const bName = state.players.find((p) => p.id === bId)?.name;
-  return assignBlack(
-    state,
-    winnerId,
-    `${aName} ${RPS_LABEL[a]} vs ${bName} ${RPS_LABEL[b]}. ${winner?.name || "Winner"} takes black.`
-  );
+  if (state.phase !== "nigiri" || !state.nigiriReveal || !state.chooserId) return state;
+  const chooser = state.players.find((p) => p.id === state.chooserId);
+  const count = state.nigiriReveal.count;
+  const parity = state.nigiriReveal.odd ? "odd" : "even";
+  return {
+    ...state,
+    phase: "pick",
+    log: [
+      ...state.log,
+      {
+        id: uid("l"),
+        text: `${count} white stone${count === 1 ? "" : "s"} \u2014 ${parity}. ${chooser?.name || "Chooser"} picks black or white.`
+      }
+    ]
+  };
+}
+function finishGomokuRps(state) {
+  return finishGomokuNigiri(state);
 }
 function normalizeGomoku(state) {
   if (!state) return state;
@@ -351,17 +357,28 @@ function normalizeGomoku(state) {
   }));
   const hasColors = players.every((p) => p.stone === 1 || p.stone === 2);
   let phase = state.phase;
-  if (phase !== "lobby" && phase !== "rps" && phase !== "play" && phase !== "over") {
-    phase = hasColors ? "play" : "rps";
+  if (phase === "rps") phase = hasColors ? "play" : "nigiri";
+  if (phase !== "lobby" && phase !== "nigiri" && phase !== "pick" && phase !== "play" && phase !== "over") {
+    phase = hasColors ? "play" : "nigiri";
   } else if (phase === "play" && !hasColors) {
-    phase = "rps";
+    phase = state.chooserId ? "pick" : "nigiri";
+  }
+  let grabberId = state.grabberId || null;
+  let guesserId = state.guesserId || null;
+  if (phase === "nigiri" && players.length >= 2 && (!grabberId || !guesserId)) {
+    grabberId = players[0].id;
+    guesserId = players[1].id;
   }
   return {
     ...state,
     players,
     phase,
-    rpsThrows: state.rpsThrows || {},
-    rpsReveal: state.rpsReveal ?? null,
+    grabberId,
+    guesserId,
+    grabCount: Number.isFinite(state.grabCount) ? Number(state.grabCount) : null,
+    guessParity: state.guessParity === "odd" || state.guessParity === "even" ? state.guessParity : null,
+    nigiriReveal: state.nigiriReveal ?? null,
+    chooserId: state.chooserId || null,
     foul: state.foul ?? null,
     winLine: state.winLine ?? null,
     last: state.last ?? null,
@@ -371,27 +388,46 @@ function normalizeGomoku(state) {
     turn: Number.isFinite(state.turn) ? state.turn : 0
   };
 }
-function playRps(state, actorId, you) {
-  state = normalizeGomoku(state);
-  if (state.phase !== "rps" || state.rpsReveal) return state;
+function clampGrab(n) {
+  const x = Math.floor(Number(n));
+  if (!Number.isFinite(x)) return GRAB_MIN;
+  return Math.max(GRAB_MIN, Math.min(GRAB_MAX, x));
+}
+function playGrab(state, actorId, count) {
+  if (state.phase !== "nigiri" || state.nigiriReveal || state.grabCount != null) return state;
+  if (actorId !== state.grabberId) return state;
   const me = state.players.find((p) => p.id === actorId);
-  const foe = state.players.find((p) => p.id !== actorId);
-  if (!me || !foe) return state;
-  const throws = state.rpsThrows || {};
-  if (throws[me.id]) return state;
-  if (!foe.human) {
-    const ai = ["rock", "paper", "scissors"][Math.floor(Math.random() * 3)];
-    return beginRpsReveal(state, me.id, you, foe.id, ai);
-  }
-  const theirs = throws[foe.id];
-  if (!theirs) {
-    return {
-      ...state,
-      rpsThrows: { ...throws, [me.id]: you },
-      log: [...state.log, { id: uid("l"), text: `${me.name} is ready. Waiting for the other hand.` }]
-    };
-  }
-  return beginRpsReveal({ ...state, rpsThrows: { ...throws, [me.id]: you } }, me.id, you, foe.id, theirs);
+  if (!me) return state;
+  const n = clampGrab(count);
+  return {
+    ...state,
+    grabCount: n,
+    log: [...state.log, { id: uid("l"), text: `${me.name} grabbed a handful. Guess odd or even.` }]
+  };
+}
+function playGuess(state, actorId, parity) {
+  if (state.phase !== "nigiri" || state.nigiriReveal || state.grabCount == null) return state;
+  if (actorId !== state.guesserId) return state;
+  if (parity !== "odd" && parity !== "even") return state;
+  const count = state.grabCount;
+  const odd = count % 2 === 1;
+  const correct = parity === "odd" === odd;
+  const chooserId = correct ? state.guesserId : state.grabberId;
+  return {
+    ...state,
+    guessParity: parity,
+    nigiriReveal: { count, guess: parity, odd, correct },
+    chooserId
+  };
+}
+function playPick(state, actorId, stone) {
+  if (state.phase !== "pick") return state;
+  if (actorId !== state.chooserId) return state;
+  if (stone !== 1 && stone !== 2) return state;
+  const me = state.players.find((p) => p.id === actorId);
+  const blackId = stone === 1 ? actorId : state.players.find((p) => p.id !== actorId)?.id;
+  if (!blackId) return state;
+  return assignBlack(state, blackId, `${me?.name || "Chooser"} takes ${stone === 1 ? "black" : "white"}.`);
 }
 function lineLen(board, r, c, dr, dc, stone) {
   let n = 0;
@@ -533,8 +569,13 @@ function applyGomokuAction(state, actorId, action) {
     }
     return state;
   }
-  if (state.phase === "rps") {
-    if (action.type === "rps") return playRps(state, actorId, action.throw);
+  if (state.phase === "nigiri") {
+    if (action.type === "grab") return playGrab(state, actorId, action.count);
+    if (action.type === "guess") return playGuess(state, actorId, action.parity);
+    return state;
+  }
+  if (state.phase === "pick") {
+    if (action.type === "pick") return playPick(state, actorId, action.stone);
     return state;
   }
   if (state.phase !== "play" || action.type !== "place") return state;
@@ -605,27 +646,37 @@ function applyGomokuAction(state, actorId, action) {
 }
 function viewGomoku(state, viewerId) {
   const s = normalizeGomoku(state);
-  const throws = s.rpsThrows || {};
   const id = String(viewerId || "");
+  const showCount = Boolean(
+    s.nigiriReveal || s.phase === "pick" || s.phase === "play" || s.phase === "over" || id === s.grabberId
+  );
   return {
     ...s,
-    rpsThrows: s.rpsReveal ? { [s.rpsReveal.aId]: s.rpsReveal.a, [s.rpsReveal.bId]: s.rpsReveal.b } : throws[id] ? { [id]: throws[id] } : {},
-    rpsReveal: s.rpsReveal
+    grabCount: showCount ? s.grabCount : s.grabCount != null ? -1 : null
   };
 }
 function aiGomoku(state) {
-  if (state.phase === "rps") {
-    const hand = ["rock", "paper", "scissors"][Math.floor(Math.random() * 3)];
-    return { type: "rps", throw: hand };
+  const s = normalizeGomoku(state);
+  if (s.phase === "nigiri") {
+    if (s.grabCount == null) {
+      const n = GRAB_MIN + Math.floor(Math.random() * 24);
+      return { type: "grab", count: n };
+    }
+    return { type: "guess", parity: Math.random() < 0.5 ? "odd" : "even" };
   }
-  return computeGomokuMove(state);
+  if (s.phase === "pick") return { type: "pick", stone: 1 };
+  return computeGomokuMove(s);
 }
 export {
+  GRAB_MAX,
+  GRAB_MIN,
+  NIGIRI_REVEAL_MS,
   RPS_REVEAL_MS,
   SIZE,
   aiGomoku,
   applyGomokuAction,
   blackFoulAt,
+  finishGomokuNigiri,
   finishGomokuRps,
   foulLabel,
   normalizeGomoku,
