@@ -91,7 +91,7 @@ export function Account() {
           saved && typeof saved === "object"
             ? Object.values(saved).reduce((sum, row) => sum + (Number(row?.played) || 0), 0)
             : 0;
-        setStats(savedPlayed > 0 ? saved : tallyStats(nextRows));
+        setStats(saved && savedPlayed > 0 ? saved : tallyStats(nextRows));
       })
       .catch((err: Error) => {
         if (!stop) setHistErr(err.message);
