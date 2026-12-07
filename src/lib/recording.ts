@@ -35,21 +35,34 @@ function paint() {
   return new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
 }
 
-function fileName(game: string, matchId: string) {
-  const safeGame = (game || "game").replace(/[^\w.-]+/g, "") || "game";
-  const safeId = matchId.replace(/^replay:/, "").replace(/[^\w.-]+/g, "").slice(0, 24) || "match";
-  return `bitefun-${safeGame}-${safeId}.mp4`;
+function fileName(game: string) {
+  const safeGame = (game || "game").toLowerCase().replace(/[^\w.-]+/g, "") || "game";
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `${safeGame}-${stamp}.mp4`;
 }
 
-function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
+/** Puts a real MP4 (ftyp + video/mp4) into the user's downloads. */
+function downloadMp4(bytes: Uint8Array, name: string) {
+  const downloadName = name.toLowerCase().endsWith(".mp4") ? name : `${name}.mp4`;
+  if (bytes.byteLength < 12 || new TextDecoder().decode(bytes.subarray(4, 8)) !== "ftyp") {
+    throw new Error("Could not prepare the video");
+  }
+  const owned = new Uint8Array(bytes.byteLength);
+  owned.set(bytes);
+  const file = new File([owned], downloadName, { type: "video/mp4" });
+  const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.download = name;
+  link.download = downloadName;
+  link.rel = "noopener";
   document.body.appendChild(link);
   link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  window.setTimeout(() => {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, 120_000);
 }
 
 async function gameNode() {
@@ -184,75 +197,98 @@ export async function recordVisibleMatch(opts: {
     let failed: Error | null = null;
     let sps: Uint8Array | null = null;
     let pps: Uint8Array | null = null;
+    let description: Uint8Array | null = null;
     let configured = false;
-    const waiting: { data: Uint8Array; type: "key" | "delta"; timestamp: number; duration: number }[] = [];
+    type Sample = { data: Uint8Array; type: "key" | "delta"; timestamp: number; duration: number };
+    const waiting: Sample[] = [];
     const duration = Math.round(1_000_000 / FPS);
-    const writeSample = (sample: { data: Uint8Array; type: "key" | "delta"; timestamp: number; duration: number }, withConfig: boolean) => {
-      muxer.addVideoChunkRaw(
-        sample.data,
-        sample.type,
-        sample.timestamp,
-        sample.duration,
-        withConfig && sps && pps
-          ? { decoderConfig: { codec: "avc1.42001f", description: avcDecoderConfig(sps, pps), colorSpace: VIDEO_COLOR } }
-          : undefined,
-      );
+    const copySource = (source: AllowSharedBufferSource) => {
+      const view =
+        source instanceof ArrayBuffer || source instanceof SharedArrayBuffer
+          ? new Uint8Array(source)
+          : new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+      const copy = new Uint8Array(view.byteLength);
+      copy.set(view);
+      return copy;
+    };
+    const configMeta = () => {
+      const desc = description ?? (sps && pps ? avcDecoderConfig(sps, pps) : null);
+      if (!desc) return undefined;
+      return { decoderConfig: { codec: "avc1.42001f", description: desc, colorSpace: VIDEO_COLOR } };
+    };
+    const writeSample = (sample: Sample, withConfig: boolean) => {
+      const meta = withConfig ? configMeta() : undefined;
+      if (withConfig && !meta) throw new Error("Could not prepare the video");
+      muxer.addVideoChunkRaw(sample.data, sample.type, sample.timestamp, sample.duration, meta);
+    };
+    const noteFailure = (err: unknown) => {
+      failed = err instanceof Error ? err : new Error("Could not encode the video");
     };
     encoder = new VideoEncoder({
       output: (chunk, meta) => {
-        const raw = new Uint8Array(chunk.byteLength);
-        chunk.copyTo(raw);
-        const sampleDuration = chunk.duration && chunk.duration > 0 ? chunk.duration : duration;
-        if (isAnnexB(raw)) {
-          const nals = splitNals(raw);
-          for (const nal of nals) {
-            const kind = (nal[0] ?? 0) & 31;
-            if (kind === 7) sps = nal;
-            if (kind === 8) pps = nal;
+        try {
+          const browserDesc = meta?.decoderConfig?.description;
+          if (browserDesc && !description) description = copySource(browserDesc);
+          const raw = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(raw);
+          let data = raw;
+          if (isAnnexB(raw)) {
+            const nals = splitNals(raw);
+            for (const nal of nals) {
+              const kind = (nal[0] ?? 0) & 31;
+              if (kind === 7) sps = nal;
+              if (kind === 8) pps = nal;
+            }
+            const picture = nals.filter((nal) => {
+              const kind = (nal[0] ?? 0) & 31;
+              return kind !== 6 && kind !== 7 && kind !== 8 && kind !== 9;
+            });
+            if (!picture.length) return;
+            data = nalsToAvcc(picture);
           }
-          const data = nalsToAvcc(nals.filter((nal) => ((nal[0] ?? 0) & 31) !== 9));
-          waiting.push({ data, type: chunk.type, timestamp: chunk.timestamp, duration: sampleDuration });
-          if (sps && pps) {
-            for (const sample of waiting) writeSample(sample, !configured && sample === waiting[0]);
+          if (!data.byteLength) return;
+          const sample: Sample = {
+            data,
+            type: chunk.type,
+            timestamp: chunk.timestamp,
+            duration: chunk.duration && chunk.duration > 0 ? chunk.duration : duration,
+          };
+          if (!configMeta()) {
+            waiting.push(sample);
+            return;
+          }
+          if (!configured) {
+            const queued = waiting.splice(0, waiting.length);
+            const first = queued.shift() ?? sample;
+            writeSample(first, true);
             configured = true;
-            waiting.length = 0;
+            for (const extra of queued) writeSample(extra, false);
+            if (first !== sample) writeSample(sample, false);
+            return;
           }
-          return;
+          writeSample(sample, false);
+        } catch (err) {
+          noteFailure(err);
         }
-        const browser = meta?.decoderConfig;
-        if (browser?.description) {
-          muxer.addVideoChunk(chunk, {
-            decoderConfig: {
-              codec: browser.codec || "avc1.42001f",
-              description: browser.description,
-              colorSpace: browser.colorSpace ?? VIDEO_COLOR,
-            },
-          });
-          configured = true;
-          return;
-        }
-        waiting.push({ data: raw, type: chunk.type, timestamp: chunk.timestamp, duration: sampleDuration });
       },
-      error: (err) => {
-        failed = err instanceof Error ? err : new Error("Could not encode the video");
-      },
+      error: (err) => noteFailure(err),
     });
-    const support = await VideoEncoder.isConfigSupported({
+    const baseConfig: VideoEncoderConfig = {
       codec: "avc1.42001f",
       width: WIDTH,
       height: HEIGHT,
       bitrate: 2_800_000,
       framerate: FPS,
-    });
+      latencyMode: "quality",
+    };
+    let encodeConfig = { ...baseConfig, avc: { format: "avc" } } as VideoEncoderConfig;
+    let support = await VideoEncoder.isConfigSupported(encodeConfig);
+    if (!support.supported) {
+      encodeConfig = baseConfig;
+      support = await VideoEncoder.isConfigSupported(encodeConfig);
+    }
     if (!support.supported) throw new Error("This browser cannot save MP4");
-    encoder.configure({
-      codec: "avc1.42001f",
-      width: WIDTH,
-      height: HEIGHT,
-      bitrate: 2_800_000,
-      framerate: FPS,
-      latencyMode: "realtime",
-    });
+    encoder.configure(support.config ?? encodeConfig);
     const shots: (HTMLCanvasElement | null)[] = [];
     let lastShot: HTMLCanvasElement | null = null;
     const job = count + expected;
@@ -300,15 +336,23 @@ export async function recordVisibleMatch(opts: {
     }
     await encoder.flush();
     if (failed) throw failed;
-    if (waiting.length && sps && pps) {
-      for (const sample of waiting) writeSample(sample, !configured && sample === waiting[0]);
-      configured = true;
+    if (waiting.length && configMeta()) {
+      if (!configured) {
+        writeSample(waiting[0]!, true);
+        configured = true;
+        for (const sample of waiting.slice(1)) writeSample(sample, false);
+      } else {
+        for (const sample of waiting) writeSample(sample, false);
+      }
       waiting.length = 0;
     }
+    if (failed) throw failed;
     if (!configured) throw new Error("Could not prepare the video");
     muxer.finalize();
     if (!written) throw new Error("Could not capture the table");
-    downloadBlob(new Blob([target.buffer], { type: "video/mp4" }), fileName(opts.game, opts.matchId));
+    const packed = target.buffer;
+    if (!packed) throw new Error("Could not prepare the video");
+    downloadMp4(new Uint8Array(packed), fileName(opts.game));
   } finally {
     try {
       encoder?.close();
