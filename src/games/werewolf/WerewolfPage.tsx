@@ -18,6 +18,7 @@ import { MixedCpuBar, seatTag, TableReadyControls } from "../../components/Mixed
 import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -68,6 +69,7 @@ export function WerewolfPage() {
   const held = (!room && lobby.settlement?.game === "werewolf" ? lobby.settlement.view : null) as WState | null;
   const state = (room?.view as WState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("werewolf", practice ? local : null);
   const youId = practice ? "you" : user?.id;
   const me = state?.players.find((p) => p.id === youId);
   const waiting = Boolean(state?.phase === "lobby");

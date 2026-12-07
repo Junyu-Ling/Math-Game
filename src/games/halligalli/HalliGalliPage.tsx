@@ -22,6 +22,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { LobbyDecor } from "../../components/LobbyDecor";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -100,6 +101,7 @@ export function HalliGalliPage() {
   const held = (!room && lobby.settlement?.game === "halli" ? lobby.settlement.view : null) as HalliState | null;
   const state = (room?.view as HalliState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("halli", practice ? local : null);
   const youId = practice ? "you" : user?.id;
   const waiting = Boolean(state && state.phase === "lobby");
   const me = state ? state.players.find((p) => p.id === youId) ?? (waiting ? state.players[0] : null) : null;

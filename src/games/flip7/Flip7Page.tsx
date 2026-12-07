@@ -28,6 +28,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { LobbyDecor } from "../../components/LobbyDecor";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -151,6 +152,7 @@ export function Flip7Page() {
   const held = (!room && lobby.settlement?.game === "flip7" ? lobby.settlement.view : null) as FlipState | null;
   const state = (room?.view as FlipState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("flip7", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const waiting = Boolean(state && state.phase === "lobby");
   const me = state ? state.players.find((p) => String(p.id) === youId) ?? (waiting ? state.players[0] : currentFlip(state)) : null;

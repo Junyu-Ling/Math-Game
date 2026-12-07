@@ -188,9 +188,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <RotateGate />
       <main>
         <StageWatch>{children}</StageWatch>
+        <WatchBar />
       </main>
       <RuleDock notes={(game) => <GameRules game={game} />} />
-      <WatchBar />
     </div>
   );
 }

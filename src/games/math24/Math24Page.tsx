@@ -7,6 +7,7 @@ import { MixedCpuBar, seatTag, TableReadyControls } from "../../components/Mixed
 import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 
 const OPS = ["+", "-", "\u00d7", "\u00f7", "(", ")"];
 
@@ -18,6 +19,7 @@ export function Math24Page() {
   const held = (!room && lobby.settlement?.game === "m24" ? lobby.settlement.view : null) as M24DuelState | null;
   const state = (room?.view as M24DuelState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("m24", practice ? local : null);
   const [used, setUsed] = useState<boolean[]>([false, false, false, false]);
   const [expr, setExpr] = useState("");
   const youId = practice ? "you" : user?.id;

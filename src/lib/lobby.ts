@@ -251,6 +251,19 @@ export const lobbyApi = {
   tape(token: string, matchId: string) {
     return call(token, "/api/lobby", { method: "POST", body: JSON.stringify({ op: "tape", matchId }) });
   },
+  /** Logged-in practice quit. Lobby / finished games are ignored by the server. */
+  practiceLoss(token: string, game: string) {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+    void fetch(`${apiBase}/api/lobby`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ op: "practiceLoss", game }),
+      keepalive: true,
+    });
+  },
   leave(token: string, roomId?: string | null) {
     return call(token, "/api/lobby", {
       method: "POST",

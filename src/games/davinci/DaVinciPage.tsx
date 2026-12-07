@@ -36,6 +36,7 @@ import { DeckStack } from "../../components/PlayingCard";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { setPlayMeta } from "../../lib/playMeta";
 import { RulesButton } from "../../components/GameRules";
@@ -571,6 +572,7 @@ export function DaVinciPage() {
   const optimisticRef = useRef<Optimistic[]>([]);
   const prevLog = useRef(0);
   const online = Boolean(codaRoom);
+  usePracticeAbandon("coda", !online && state ? state : null);
   const matching = Boolean(user && lobby.invites.some((i) => i.game === "coda" && i.fromId === user.id));
 
   const waiting = Boolean(state?.phase === "lobby");

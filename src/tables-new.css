@@ -774,6 +774,17 @@
   view-transition-name: watch-table;
 }
 
+.shell.is-watching > main {
+  display: flex;
+  flex-direction: column;
+}
+
+.shell.is-watching .stage-frame {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
 ::view-transition-old(watch-table),
 ::view-transition-new(watch-table) {
   animation-duration: 0.32s;
@@ -781,16 +792,15 @@
 }
 
 .watch-bar {
-  position: fixed;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
+  position: relative;
+  flex: 0 0 auto;
   z-index: 90;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(760px, calc(100vw - 24px));
-  padding: 10px 12px;
+  gap: 6px;
+  width: min(760px, calc(100% - 24px));
+  margin: 8px auto 10px;
+  padding: 8px 12px 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #ffffff;
@@ -825,16 +835,31 @@
 }
 
 .watch-bar strong {
-  font-size: 13px;
+  flex: 0 0 auto;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.watch-scrub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .watch-range {
   flex: 1 1 auto;
-  min-width: 80px;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
 }
 
 .watch-count {
-  font-size: 12px;
+  flex: 0 0 auto;
+  min-width: 4.75em;
+  font-size: 11px;
+  line-height: 1;
+  text-align: right;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }

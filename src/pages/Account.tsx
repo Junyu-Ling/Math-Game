@@ -87,7 +87,11 @@ export function Account() {
         const nextRows = Array.isArray(rows) ? rows.slice(0, 100) : [];
         setHistory(nextRows);
         const saved = (res as { stats?: Record<string, GameStat> }).stats;
-        setStats(saved && typeof saved === "object" ? saved : tallyStats(nextRows));
+        const savedPlayed =
+          saved && typeof saved === "object"
+            ? Object.values(saved).reduce((sum, row) => sum + (Number(row?.played) || 0), 0)
+            : 0;
+        setStats(savedPlayed > 0 ? saved : tallyStats(nextRows));
       })
       .catch((err: Error) => {
         if (!stop) setHistErr(err.message);
@@ -280,7 +284,7 @@ export function Account() {
                 </li>
               </ul>
             </div>
-            <p className="account-note">From the first recorded game on this account. Every finished table match is stored; the count is the full career.</p>
+            <p className="account-note">Stored on this account, with your chips. Signing in on another browser keeps the same win rate.</p>
             <div className="rate-list">
               {rateRows.map(({ game, row, pct, losses }) => {
                 const winW = row.played ? (row.wins / row.played) * 100 : 0;

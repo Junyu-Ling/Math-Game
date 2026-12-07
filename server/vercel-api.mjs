@@ -25,6 +25,7 @@ import {
   joinSnakeWorld,
   leaveQueue,
   leaveRoom,
+  recordPracticeLoss,
   spectateUser,
   listHistory,
   listStats,
@@ -297,6 +298,10 @@ export async function handle(req, res, path) {
       }
       if (op === "leave") {
         send(res, 200, await leaveRoom(user.id, body?.roomId || null));
+        return;
+      }
+      if (op === "practiceLoss") {
+        send(res, 200, await recordPracticeLoss(user, String(body?.game || "")));
         return;
       }
       if (op === "spectate") {

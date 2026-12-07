@@ -703,6 +703,18 @@ async function mergeAccountInto(keepId, dropId) {
     chips: Math.max(Number(keep.chips) || 0, Number(drop.chips) || 0) || keep.chips,
     createdAt: keep.createdAt || drop.createdAt,
   };
+  const career = await combineCareers(keepId, dropId);
+  if (career?.ready) {
+    merged.stats = career.stats;
+    merged.statsReady = true;
+    merged.careerPending = null;
+  } else if (career?.pending?.length) {
+    merged.careerPending = career.pending;
+    if (keep.statsReady) {
+      merged.stats = career.stats;
+      merged.statsReady = true;
+    }
+  }
   await saveAccount(merged);
   await remapSeat(dropId, keepId);
   await kvSet(`axiom:acctalias:${dropId}`, keepId);
@@ -818,8 +830,11 @@ export async function updateAccountProfile(user, patch) {
     next.avatar = avatar;
   }
   if (body.name == null && body.gender == null && body.avatar == null) throw new Error("Nothing to save");
+  delete next.stats;
+  delete next.statsReady;
+  delete next.careerPending;
   await saveAccount(next);
-  return next;
+  return (await findAccountById(id)) || next;
 }
 
 export async function findAccountByEmail(email) {
@@ -1241,6 +1256,309 @@ function tallyStats(rows, userId) {
   return out;
 }
 
+function normalizeStats(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [game, row] of Object.entries(raw)) {
+    if (!game || WORLD_GAMES.has(game) || SOLO_GAMES.has(game)) continue;
+    const played = Math.max(0, Math.floor(Number(row?.played) || 0));
+    let wins = Math.max(0, Math.floor(Number(row?.wins) || 0));
+    let draws = Math.max(0, Math.floor(Number(row?.draws) || 0));
+    if (!played) continue;
+    wins = Math.min(wins, played);
+    draws = Math.min(draws, played - wins);
+    out[game] = { played, wins, draws };
+  }
+  return out;
+}
+
+function mergeStatMaps(a, b) {
+  const out = normalizeStats(a);
+  for (const [game, row] of Object.entries(normalizeStats(b))) {
+    const cur = out[game] || { played: 0, wins: 0, draws: 0 };
+    out[game] = {
+      played: cur.played + row.played,
+      wins: cur.wins + row.wins,
+      draws: cur.draws + row.draws,
+    };
+  }
+  return out;
+}
+
+function addOutcome(stats, game, result) {
+  const cur = { played: 0, wins: 0, draws: 0, ...(stats[game] || {}) };
+  cur.played += 1;
+  if (result === "win") cur.wins += 1;
+  else if (result === "draw") cur.draws += 1;
+  return { ...stats, [game]: cur };
+}
+
+async function lrangeChunked(key) {
+  const r = client();
+  if (!r) return { rows: memList(key), ok: true };
+  const out = [];
+  try {
+    const step = 250;
+    for (let start = 0; start < HIST_KEEP; start += step) {
+      const batch = await r.lrange(key, start, start + step - 1);
+      if (!Array.isArray(batch) || !batch.length) break;
+      out.push(...batch);
+      if (batch.length < step) break;
+    }
+    return { rows: out, ok: true };
+  } catch {
+    const mem = memList(key);
+    return { rows: mem.length ? mem : out, ok: false };
+  }
+}
+
+async function replaceHistList(userId, rowsNewestFirst) {
+  const key = `axiom:hist:${userId}`;
+  const slice = rowsNewestFirst.slice(0, HIST_KEEP).map((row) => (typeof row === "string" ? row : JSON.stringify(row)));
+  const r = client();
+  if (r) {
+    try {
+      await r.del(key);
+      for (let i = slice.length - 1; i >= 0; ) {
+        const pipe = r.pipeline();
+        const stop = Math.max(-1, i - 400);
+        for (; i > stop; i--) pipe.lpush(key, slice[i]);
+        await pipe.exec();
+      }
+      if (slice.length) await r.persist(key);
+      return;
+    } catch {
+      /* memory */
+    }
+  }
+  memListSave(key, slice, 0);
+}
+
+async function foldHist(fromId, toId) {
+  fromId = String(fromId || "");
+  toId = String(toId || "");
+  if (!fromId || !toId || fromId === toId) return;
+  const from = await lrangeChunked(`axiom:hist:${fromId}`);
+  if (!from.ok) return;
+  if (!from.rows.length) {
+    await kvDel(`axiom:hist:${fromId}`);
+    return;
+  }
+  const to = await lrangeChunked(`axiom:hist:${toId}`);
+  if (!to.ok) return;
+  const merged = parseHistRows([...from.rows, ...to.rows]).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+  await replaceHistList(toId, merged);
+  await kvDel(`axiom:hist:${fromId}`);
+}
+
+async function renameKey(from, to) {
+  const r = client();
+  if (r) {
+    try {
+      if (await r.exists(from)) {
+        if (await r.exists(to)) await r.del(from);
+        else await r.rename(from, to);
+      }
+      mem.delete(from);
+      return;
+    } catch {
+      /* memory */
+    }
+  }
+  const raw = memGet(from);
+  if (raw == null) return;
+  if (memGet(to) == null) memSet(to, raw, 0);
+  mem.delete(from);
+}
+
+async function moveTapes(fromId, toId) {
+  fromId = String(fromId || "");
+  toId = String(toId || "");
+  if (!fromId || fromId === toId) return;
+  const prefix = `axiom:tape:${fromId}:`;
+  const keys = await scanKeys(prefix);
+  for (const key of keys) {
+    const matchId = String(key).slice(prefix.length);
+    if (!matchId) continue;
+    await renameKey(key, `axiom:tape:${toId}:${matchId}`);
+  }
+}
+
+async function aliasedFrom(keepId) {
+  const want = String(keepId || "");
+  if (!want) return [];
+  const keys = await scanKeys("axiom:acctalias:");
+  const edges = [];
+  for (const key of keys) {
+    const to = String((await kvGet(key)) || "");
+    const from = String(key).slice("axiom:acctalias:".length);
+    if (from && to) edges.push([from, to]);
+  }
+  const ids = [];
+  const queue = [want];
+  const seen = new Set([want]);
+  while (queue.length) {
+    const cur = queue.pop();
+    for (const [from, to] of edges) {
+      if (to !== cur || seen.has(from)) continue;
+      seen.add(from);
+      ids.push(from);
+      queue.push(from);
+    }
+  }
+  return ids;
+}
+
+async function acquireStatLock(id) {
+  const key = `axiom:statlock:${id}`;
+  for (let i = 0; i < 25; i++) {
+    if (await kvSetNx(key, "1", 5)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  return false;
+}
+
+async function withStatLocks(ids, fn) {
+  const ordered = [...new Set(ids.map((id) => String(id || "")).filter(Boolean))].sort();
+  const got = [];
+  try {
+    for (const id of ordered) {
+      try {
+        if (await acquireStatLock(id)) got.push(id);
+      } catch {
+        return fn();
+      }
+    }
+    return await fn();
+  } finally {
+    for (const id of got.reverse()) await kvDel(`axiom:statlock:${id}`);
+  }
+}
+
+/** Career counters live on the account record, same place as chips. */
+async function writeCareer(id, stats, pending) {
+  const prev = (await readJson(`axiom:acct:${id}`)) || { id: String(id) };
+  const next = { ...prev, id: String(id), stats: normalizeStats(stats), statsReady: true };
+  if (pending?.length) next.careerPending = [...new Set(pending.map(String).filter(Boolean))];
+  else delete next.careerPending;
+  await kvSet(`axiom:acct:${id}`, next);
+  if (next.email) await kvSet(`axiom:acctemail:${String(next.email).toLowerCase()}`, String(id));
+  if (next.githubId) await kvSet(`axiom:acctgh:${String(next.githubId)}`, String(id));
+  if (next.googleId) await kvSet(`axiom:acctgg:${String(next.googleId)}`, String(id));
+  if (next.email || next.login || next.name) await rememberPlayer(next);
+}
+
+async function ensureCareerUnlocked(id, requestedId) {
+  const acct = (await readJson(`axiom:acct:${id}`)) || { id };
+  const pending = [...new Set((acct.careerPending || []).map(String).filter(Boolean))];
+  if (acct.statsReady) {
+    const stats = normalizeStats(acct.stats);
+    if (!pending.length) return { id, stats, ready: true };
+    let extra = {};
+    const left = [];
+    for (const hid of pending) {
+      const got = await lrangeChunked(`axiom:hist:${hid}`);
+      if (!got.ok) {
+        left.push(hid);
+        continue;
+      }
+      extra = mergeStatMaps(extra, tallyStats(parseHistRows(got.rows), hid));
+      await foldHist(hid, id);
+      await moveTapes(hid, id);
+    }
+    if (left.length === pending.length) return { id, stats, ready: false };
+    const summed = mergeStatMaps(stats, extra);
+    await writeCareer(id, summed, left);
+    return { id, stats: summed, ready: left.length === 0 };
+  }
+
+  const ids = new Set([String(id), String(requestedId || ""), ...pending]);
+  try {
+    for (const old of await aliasedFrom(id)) ids.add(String(old));
+  } catch {
+    /* the ids already in hand are enough for this pass */
+  }
+  ids.delete("");
+  let stats = {};
+  const left = [];
+  const folded = [];
+  for (const hid of ids) {
+    const got = await lrangeChunked(`axiom:hist:${hid}`);
+    if (!got.ok) {
+      if (hid !== String(id)) left.push(hid);
+      else return { id, stats: normalizeStats(acct.stats), ready: false };
+      continue;
+    }
+    stats = mergeStatMaps(stats, tallyStats(parseHistRows(got.rows), hid));
+    folded.push(hid);
+  }
+  for (const hid of folded) {
+    if (hid === String(id)) continue;
+    await foldHist(hid, id);
+    await moveTapes(hid, id);
+  }
+  await writeCareer(id, stats, left);
+  return { id, stats, ready: left.length === 0 };
+}
+
+async function ensureCareer(userId) {
+  const requested = String(userId || "");
+  const id = await canonicalId(requested);
+  if (!id) return { id: requested, stats: {}, ready: false };
+  return withStatLocks([id], () => ensureCareerUnlocked(id, requested));
+}
+
+async function bumpCareerStat(userId, entry) {
+  const requested = String(userId || "");
+  const id = await canonicalId(requested);
+  if (!id) return;
+  await withStatLocks([id], async () => {
+    const acct = (await readJson(`axiom:acct:${id}`)) || {};
+    if (!acct.statsReady || (acct.careerPending || []).length) {
+      await ensureCareerUnlocked(id, requested);
+      return;
+    }
+    const game = String(entry?.game || "");
+    if (!game || WORLD_GAMES.has(game) || SOLO_GAMES.has(game)) return;
+    const stats = addOutcome(normalizeStats(acct.stats), game, matchOutcome(entry, entry.you || requested));
+    await writeCareer(id, stats, []);
+  });
+}
+
+/** Pull the other login's matches onto the account we keep. */
+async function combineCareers(keepId, dropId) {
+  return withStatLocks([keepId, dropId], async () => {
+    const keepAcct = (await readJson(`axiom:acct:${keepId}`)) || {};
+    const dropAcct = (await readJson(`axiom:acct:${dropId}`)) || {};
+    const pending = [];
+    let stats = {};
+    let ready = true;
+    async function take(acct, id) {
+      if (acct.statsReady) {
+        stats = mergeStatMaps(stats, normalizeStats(acct.stats));
+        for (const extra of acct.careerPending || []) pending.push(String(extra));
+        return;
+      }
+      const got = await lrangeChunked(`axiom:hist:${id}`);
+      if (!got.ok) {
+        ready = false;
+        pending.push(String(id));
+        return;
+      }
+      stats = mergeStatMaps(stats, tallyStats(parseHistRows(got.rows), id));
+    }
+    await take(keepAcct, keepId);
+    await take(dropAcct, dropId);
+    const foldIds = [...new Set([String(dropId), ...pending.map(String)].filter((hid) => hid && hid !== String(keepId)))];
+    if (!ready) return { stats, ready: false, pending: foldIds };
+    for (const hid of foldIds) {
+      await foldHist(hid, keepId);
+      await moveTapes(hid, keepId);
+    }
+    return { stats, ready: true, pending: [] };
+  });
+}
+
 async function persistCareerHist(userId, entry) {
   const key = `axiom:hist:${userId}`;
   const raw = JSON.stringify(entry);
@@ -1304,6 +1622,7 @@ async function archiveIfOver(room) {
         frames,
       });
       await persistCareerHist(id, entry);
+      await bumpCareerStat(id, entry);
     } catch {
       /* a missed recording must not stop the table */
     }
@@ -2541,21 +2860,10 @@ async function forfeitIfAbsent(rec, exceptId) {
     // passed; a record younger than MATCH_ABSENT_MS means they are still at the table.
     // (A 20s lapse used to delete the record and forfeit the hand on the spot.)
     if (presence && now - Number(presence.seenAt || 0) <= MATCH_ABSENT_MS) continue;
-    const dropped = dropLeaver(rec, id);
-    if (dropped) {
-      rec.state = dropped;
-      rec.endsAt = null;
-      rec.cpuReadyAt = null;
-      await saveRoom(rec);
-      const view = publicRoom(rec, id)?.view ?? rec.state;
-      await kvSet(`axiom:result:${id}`, { game: rec.game, view: { ...view, message: "You left. You lose." } }, 60);
-      return releaseSeat(rec, id);
-    }
-    rec.state = applyForfeit(rec.state, rec.game, id);
-    rec.endsAt = null;
-    rec.cpuReadyAt = null;
+    const counted = await settleLiveLeave(rec, id);
+    if (!counted) continue;
     const view = publicRoom(rec, id)?.view ?? rec.state;
-    await kvSet(`axiom:result:${id}`, { game: rec.game, view }, 60);
+    await kvSet(`axiom:result:${id}`, { game: rec.game, view: { ...view, forfeit: true, forfeitId: id, message: "You left. You lose." } }, 60);
     return releaseSeat(rec, id);
   }
   return rec;
@@ -2624,6 +2932,89 @@ export async function joinSnakeWorld(user, hue) {
   // Prefer the seat we just wrote — a concurrent leave/forfeit poll must not blank the join reply.
   if (!snap.room && joined) return { ...snap, room: joined };
   return snap;
+}
+
+const QUIT_GAMES = new Set([
+  "coda",
+  "flip7",
+  "bj",
+  "holdem",
+  "uno",
+  "halli",
+  "ecard",
+  "gomoku",
+  "ttt",
+  "c4",
+  "m24",
+  "werewolf",
+  "ludo",
+  "animal",
+  "army",
+]);
+
+function quitEntry(game, userId, matchId, names) {
+  const id = String(userId);
+  return {
+    id: matchId,
+    game,
+    at: Date.now(),
+    names,
+    winnerId: null,
+    winnerIds: [],
+    forfeitId: id,
+    you: id,
+  };
+}
+
+/** A mid-match quit is a loss even when the table keeps playing. */
+async function noteQuit(room, userId) {
+  const id = await canonicalId(String(userId));
+  const game = String(room?.game || "");
+  if (!id || !QUIT_GAMES.has(game)) return;
+  const matchId = `quit:${room.id}:${id}`;
+  let claimed = true;
+  try {
+    claimed = await kvSetNx(`axiom:quitdone:${matchId}`, "1", TAPE_TTL);
+  } catch {
+    claimed = true;
+  }
+  if (!claimed) return;
+  const names = (room.faces || []).map((f) => f?.name).filter(Boolean);
+  const entry = quitEntry(game, id, matchId, names);
+  await persistCareerHist(id, entry);
+  await bumpCareerStat(id, entry);
+}
+
+/**
+ * Count a live leave, then save.
+ * If the leave ends the match, everyone still seated is archived (leaver = loss, awarded stayers = win).
+ * If the table continues, only the leaver is recorded, so they are not skipped when the room later closes.
+ */
+async function settleLiveLeave(rec, userId) {
+  const id = String(userId);
+  if (!rec || !isLiveMatchState(rec.game, rec.state) || !QUIT_GAMES.has(rec.game)) return false;
+  const dropped = dropLeaver(rec, id);
+  rec.state = dropped || applyForfeit(rec.state, rec.game, id);
+  rec.endsAt = null;
+  rec.cpuReadyAt = null;
+  if (isMatchOver(rec.game, rec.state)) await saveRoom(rec);
+  else {
+    await noteQuit(rec, id);
+    await saveRoom(rec);
+  }
+  return true;
+}
+
+/** Logged-in practice abandoned after the match started. Lobby resets do not count. */
+export async function recordPracticeLoss(user, game) {
+  const id = await canonicalId(String(user?.id || ""));
+  const g = String(game || "");
+  if (!id || !QUIT_GAMES.has(g)) return { ok: true };
+  const matchId = `practice:${id}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+  const entry = quitEntry(g, id, matchId, [playerName(user), "CPU"]);
+  await persistCareerHist(id, entry);
+  await bumpCareerStat(id, entry);
+  return { ok: true };
 }
 
 export async function leaveRoom(userId, expectedRoomId = null) {
@@ -2697,27 +3088,13 @@ export async function leaveRoom(userId, expectedRoomId = null) {
     return snapshot(userId);
   }
 
-  const dropped = dropLeaver(rec, String(userId));
-  if (dropped) {
-    rec.state = dropped;
-    rec.endsAt = null;
-    rec.cpuReadyAt = null;
-    await saveRoom(rec);
-    const view = publicRoom(rec, userId)?.view ?? rec.state;
-    const settled = { ...view, message: "You left. You lose." };
-    await kvSet(`axiom:result:${userId}`, { game: rec.game, view: settled }, 60);
-    await releaseSeat(rec, userId);
-    const snap = await snapshot(userId);
-    return { ...snap, settlement: { game: rec.game, view: settled } };
-  }
-
-  rec.state = applyForfeit(rec.state, rec.game, String(userId));
-  rec.endsAt = null;
-  rec.cpuReadyAt = null;
+  await settleLiveLeave(rec, String(userId));
   const view = publicRoom(rec, userId)?.view ?? rec.state;
+  const settled = { ...view, forfeit: true, forfeitId: String(userId), message: "You left. You lose." };
+  await kvSet(`axiom:result:${userId}`, { game: rec.game, view: settled }, 60);
   await releaseSeat(rec, userId);
   const snap = await snapshot(userId);
-  return { ...snap, settlement: { game: rec.game, view } };
+  return { ...snap, settlement: { game: rec.game, view: settled } };
 }
 
 function publicRoom(room, viewerId) {
@@ -2833,22 +3210,14 @@ export async function leaveWatch(userId) {
 }
 
 export async function listHistory(userId) {
-  const all = parseHistRows(await lrangeAll(`axiom:hist:${String(userId)}`));
-  return all.slice(0, HIST_UI);
+  const { id } = await ensureCareer(userId);
+  const got = await lrangeChunked(`axiom:hist:${id}`);
+  return parseHistRows(got.rows).slice(0, HIST_UI);
 }
 
 export async function listStats(userId) {
-  const id = String(userId);
-  const all = parseHistRows(await lrangeAll(`axiom:hist:${id}`));
-  const r = client();
-  if (r) {
-    try {
-      await r.persist(`axiom:hist:${id}`);
-    } catch {
-      /* keep reading even if persist fails */
-    }
-  }
-  return tallyStats(all, id);
+  const { stats } = await ensureCareer(userId);
+  return stats;
 }
 
 export async function loadHistoryTape(user, matchId) {

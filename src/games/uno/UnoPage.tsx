@@ -23,6 +23,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { LobbyDecor } from "../../components/LobbyDecor";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -195,6 +196,7 @@ export function UnoPage() {
   const held = (!room && lobby.settlement?.game === "uno" ? lobby.settlement.view : null) as UnoState | null;
   const state = (room?.view as UnoState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("uno", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const waiting = Boolean(state && state.phase === "lobby");
   const me = state ? state.players.find((p) => String(p.id) === youId) ?? (waiting ? state.players[0] : currentUno(state)) : null;

@@ -16,6 +16,7 @@ import { MixedCpuBar, seatTag, TableReadyControls } from "../../components/Mixed
 import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
 export function HoldemPage() {
@@ -26,6 +27,7 @@ export function HoldemPage() {
   const held = (!room && lobby.settlement?.game === "holdem" ? lobby.settlement.view : null) as HoldemState | null;
   const state = (room?.view as HoldemState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("holdem", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
   const rival = state?.players.find((p) => String(p.id) !== youId);

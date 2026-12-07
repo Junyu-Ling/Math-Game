@@ -30,6 +30,7 @@ import {
   joinSnakeWorld,
   leaveQueue,
   leaveRoom,
+  recordPracticeLoss,
   spectateUser,
   listHistory,
   listStats,
@@ -643,6 +644,9 @@ app.post("/api/lobby", auth, async (req, res) => {
     }
     if (op === "leave") {
       return res.json(await leaveRoom(req.user.id, req.body?.roomId || null));
+    }
+    if (op === "practiceLoss") {
+      return res.json(await recordPracticeLoss(req.user, String(req.body?.game || "")));
     }
     if (op === "spectate") {
       return res.json(await spectateUser(req.user, String(req.body.targetId || "")));

@@ -16,6 +16,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { ClickPop, RulesButton } from "../../components/GameRules";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
+import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -27,6 +28,7 @@ export function AnimalPage() {
   const held = (!room && lobby.settlement?.game === "animal" ? lobby.settlement.view : null) as AState | null;
   const state = (room?.view as AState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  usePracticeAbandon("animal", practice ? local : null);
   const youId = practice ? "you" : user?.id;
   const me = state?.players.find((p) => p.id === youId);
   const myTurn = Boolean(state && me && state.players[state.turn]?.id === me.id && state.phase === "play");

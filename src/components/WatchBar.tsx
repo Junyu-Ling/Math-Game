@@ -97,34 +97,34 @@ export function WatchBar() {
           Live
         </button>
       )}
-      <input
-        className="watch-range"
-        type="range"
-        min={0}
-        max={last}
-        value={Math.min(playback.index, last)}
-        aria-label="Match timeline"
-        disabled={Boolean(saving)}
-        onPointerDown={() => {
-          resumePlay.current = playback.playing;
-          if (playback.playing) watchPlay(false);
-        }}
-        onPointerUp={() => {
-          if (!resumePlay.current) return;
-          resumePlay.current = false;
-          watchPlay(true);
-        }}
-        onChange={(event) => watchScrub(Number(event.target.value))}
-      />
-      <span className="watch-count">
-        {saving || saveErr || `${Math.min(playback.index, last) + 1}/${playback.total}`}
-      </span>
       <button className="btn btn-ghost" type="button" disabled={Boolean(saving)} onClick={() => void saveVideo()}>
         {saving ? "Saving…" : "Save MP4"}
       </button>
       <button className="btn" type="button" onClick={() => void leave()} disabled={Boolean(saving)}>
         Exit
       </button>
+      </div>
+      <div className="watch-scrub">
+        <input
+          className="watch-range"
+          type="range"
+          min={0}
+          max={last}
+          value={Math.min(playback.index, last)}
+          aria-label="Match timeline"
+          disabled={Boolean(saving)}
+          onPointerDown={() => {
+            resumePlay.current = playback.playing;
+            if (playback.playing) watchPlay(false);
+          }}
+          onPointerUp={() => {
+            if (!resumePlay.current) return;
+            resumePlay.current = false;
+            watchPlay(true);
+          }}
+          onChange={(event) => watchScrub(Number(event.target.value))}
+        />
+        <span className="watch-count">{saving || saveErr || `${Math.min(playback.index, last) + 1}/${playback.total}`}</span>
       </div>
     </div>
   );
