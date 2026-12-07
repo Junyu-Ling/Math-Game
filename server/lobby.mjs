@@ -2306,6 +2306,10 @@ function cpuIsToAct(room) {
     return Boolean(isCpuPlayer(cur) && !cur.out);
   }
   if (room.game === "gomoku") {
+    if (s.undoRequest && s.phase === "play") {
+      const opp = (s.players || []).find((p) => String(p.id) !== String(s.undoRequest.by));
+      return Boolean(opp && isCpuPlayer(opp));
+    }
     if (s.nigiriReveal && s.phase === "nigiri") return false;
     if (s.phase === "nigiri") {
       if (s.grabCount == null) {
@@ -2395,8 +2399,17 @@ function armCpuThink(room) {
   }
   // RAPFI already spends wall-clock time thinking; don't add a full extra second.
   // Make 24 races humans �?give the CPU a few seconds like local practice.
+  const undoWait = room.mods?.gomoku?.UNDO_ANSWER_MS || 700;
   const delay =
-    room.game === "gomoku" && rapfiAvailable() ? 180 : room.game === "m24" ? 8000 : room.game === "snake" ? 80 : CPU_THINK_MS;
+    room.game === "gomoku" && room.state?.undoRequest
+      ? undoWait
+      : room.game === "gomoku" && rapfiAvailable()
+        ? 180
+        : room.game === "m24"
+          ? 8000
+          : room.game === "snake"
+            ? 80
+            : CPU_THINK_MS;
   room.cpuReadyAt = Date.now() + delay;
 }
 
@@ -2510,6 +2523,12 @@ async function playOneCpuTurn(room) {
   }
 
   if (room.game === "gomoku") {
+    if (s.undoRequest && s.phase === "play") {
+      const opp = (s.players || []).find((p) => String(p.id) !== String(s.undoRequest.by));
+      if (!opp || !isCpuPlayer(opp)) return false;
+      room.state = mods.gomoku.applyGomokuAction(s, opp.id, { type: "undo-answer", accept: true });
+      return true;
+    }
     if (s.phase === "nigiri" && !s.nigiriReveal) {
       const cpu =
         s.grabCount == null
@@ -2533,9 +2552,16 @@ async function playOneCpuTurn(room) {
     // Prefer RAPFI (Gomocup) when RAPFI_PATH / server/engines is configured.
     if (s.phase === "play" && rapfiAvailable()) {
       const move = await rapfiSuggest(s.board, cur.stone);
-      if (move) {
+      const forbidden =
+        Number(cur.stone) === 1 &&
+        move &&
+        typeof mods.gomoku.blackMoveFoul === "function" &&
+        mods.gomoku.blackMoveFoul(s.board, move.r, move.c);
+      if (move && !forbidden) {
         const next = mods.gomoku.applyGomokuAction(s, cur.id, { type: "place", r: move.r, c: move.c });
-        if (next.last?.r === move.r && next.last?.c === move.c) {
+        const played = next !== s && next.last?.r === move.r && next.last?.c === move.c && !next.foul;
+        const won = next !== s && next.phase === "over" && String(next.winnerId) === String(cur.id) && !next.foul;
+        if (played || won) {
           room.state = next;
           return true;
         }

@@ -4,15 +4,19 @@ import {
   GRAB_MIN,
   NIGIRI_REVEAL_MS,
   SIZE,
+  UNDO_ANSWER_MS,
   aiGomoku,
   applyGomokuAction,
+  blackMoveFoul,
   finishGomokuNigiri,
   foulLabel,
+  gomokuUndoPlan,
   startGomokuPractice,
   type GAction,
   type GState,
   type Parity,
 } from "./engine";
+import { confirmPlace, touchPlacement, type Cell } from "./placement";
 import { ClickPop, RulesButton } from "../../components/GameRules";
 import { lessonGomoku } from "../../components/ruleLessons";
 import { mark, useRule, useRuleLesson, useRulePractice } from "../../components/RuleSession";
@@ -107,6 +111,11 @@ export function GomokuPage() {
   const [local, setLocal] = useState<GState | null>(null);
   const [grabN, setGrabN] = useState(7);
   const [pendingGrab, setPendingGrab] = useState(false);
+  const [preview, setPreview] = useState<Cell | null>(null);
+  const [agreeNote, setAgreeNote] = useState<string | null>(null);
+  const [touchBoard, setTouchBoard] = useState(() => touchPlacement());
+  const previewRef = useRef<Cell | null>(null);
+  const lastTapRef = useRef(0);
   const prevGrabCount = useRef<number | null>(null);
   const held = (!room && lobby.settlement?.game === "gomoku" ? lobby.settlement.view : null) as GState | null;
   const state = (room?.view as GState | undefined) ?? held ?? local;
@@ -123,8 +132,30 @@ export function GomokuPage() {
   useRulePractice("gomoku", Boolean(room), () => setLocal(startGomokuPractice()));
 
   useEffect(() => {
-    if (room) setLocal(null);
+    const read = () => setTouchBoard(touchPlacement());
+    read();
+    const mq = window.matchMedia("(pointer: coarse)");
+    mq.addEventListener?.("change", read);
+    return () => mq.removeEventListener?.("change", read);
+  }, []);
+
+  useEffect(() => {
+    if (room) {
+      setLocal(null);
+      setAgreeNote(null);
+    }
   }, [room]);
+
+  useEffect(() => {
+    if (!local?.undoRequest) setAgreeNote(null);
+  }, [local?.undoRequest]);
+
+  useEffect(() => {
+    if (!myTurn || state?.phase !== "play" || state?.undoRequest) {
+      previewRef.current = null;
+      setPreview(null);
+    }
+  }, [myTurn, state?.phase, state?.undoRequest]);
 
   useEffect(() => {
     if (!practice || !local?.nigiriReveal || local.phase !== "nigiri") return;
@@ -158,21 +189,51 @@ export function GomokuPage() {
         });
         return;
       }
-      if (local.phase !== "play") return;
+      if (local.phase !== "play" || local.undoRequest) return;
       const actor = local.players[local.turn];
       if (!actor || actor.human) return;
       await wait(CPU_THINK_MS);
       if (stop) return;
       setLocal((s) => {
-        if (!s || s.phase !== "play") return s;
+        if (!s || s.phase !== "play" || s.undoRequest) return s;
         const cur = s.players[s.turn];
-        return cur && !cur.human ? applyGomokuAction(s, cur.id, aiGomoku(s)) : s;
+        if (!cur || cur.human) return s;
+        const action = aiGomoku(s);
+        if (action.type === "place" && Number(cur.stone) === 1 && blackMoveFoul(s.board, action.r, action.c)) {
+          return applyGomokuAction(s, cur.id, { type: "resign" });
+        }
+        return applyGomokuAction(s, cur.id, action);
       });
     })();
     return () => {
       stop = true;
     };
   }, [practice, local]);
+
+  useEffect(() => {
+    if (!practice || !local?.undoRequest || local.phase !== "play") return;
+    const cpu = local.players.find((p) => p.human === false);
+    if (!cpu || String(local.undoRequest.by) === String(cpu.id)) return;
+    const name = cpu.name || "CPU";
+    let stop = false;
+    void (async () => {
+      await wait(UNDO_ANSWER_MS);
+      if (stop) return;
+      setAgreeNote(`${name} agrees.`);
+      await wait(450);
+      if (stop) return;
+      setLocal((s) => {
+        if (!s?.undoRequest || s.phase !== "play") return s;
+        const opp = s.players.find((p) => String(p.id) !== String(s.undoRequest?.by));
+        if (!opp || opp.human !== false) return s;
+        return applyGomokuAction(s, opp.id, { type: "undo-answer", accept: true });
+      });
+      setAgreeNote(null);
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [practice, local?.undoRequest, local?.phase, local?.players]);
 
   function act(action: GAction) {
     if (room) {
@@ -185,6 +246,11 @@ export function GomokuPage() {
   const grabber = state?.players.find((p) => String(p.id) === String(state.grabberId));
   const guesser = state?.players.find((p) => String(p.id) === String(state.guesserId));
   const chooser = state?.players.find((p) => String(p.id) === String(state.chooserId));
+  const undoReq = state?.undoRequest ?? null;
+  const iAsked = Boolean(me && undoReq && String(undoReq.by) === String(me.id));
+  const iAnswer = Boolean(me && undoReq && !iAsked);
+  const canUndo = Boolean(state && me && state.phase === "play" && !undoReq && gomokuUndoPlan(state, me.id));
+  const askerName = state?.players.find((p) => String(p.id) === String(undoReq?.by))?.name || "The other player";
   const iGrab = Boolean(me && String(state?.grabberId) === String(me.id));
   const iGuess = Boolean(me && String(state?.guesserId) === String(me.id));
   const iPick = Boolean(me && String(state?.chooserId) === String(me.id));
@@ -375,10 +441,41 @@ export function GomokuPage() {
                       : state.winnerId
                         ? `${state.players.find((p) => p.id === state.winnerId)?.name} gets exactly five in a row and wins.`
                         : "Draw — the board filled with no five.")
-                  : myTurn
-                    ? `Your turn (${me.stone === 1 ? "black" : "white"}). Place one stone. First exact five in a row wins.${me.stone === 1 ? " Black cannot make two live threes, two live fours, or an overline (six+)." : " White has no fouls."}`
-                    : `Wait — ${state.players[state.turn]?.name} places a stone. You are ${me.stone === 1 ? "black" : "white"}.`}
+                  : undoReq && agreeNote
+                    ? agreeNote
+                    : iAsked
+                      ? `Takeback sent. Waiting for ${rival?.name || "the opponent"} to accept.`
+                      : iAnswer
+                        ? `${askerName} wants to take back their last move.`
+                        : myTurn
+                          ? `Your turn (${me.stone === 1 ? "black" : "white"}). ${touchBoard ? "Tap an intersection to preview, then tap it again to place." : "Place one stone."} First exact five in a row wins.${me.stone === 1 ? " Black cannot make two live threes, two live fours, or an overline (six+)." : " White has no fouls."}`
+                          : `Wait — ${state.players[state.turn]?.name} places a stone. You are ${me.stone === 1 ? "black" : "white"}.`}
               </p>
+              {state.phase === "play" && !undoReq && state.undoNotice ? (
+                <p className="status-line">{state.undoNotice}</p>
+              ) : null}
+              {state.phase === "play" && (canUndo || iAsked || iAnswer) ? (
+                <div className="row-actions" style={{ justifyContent: "center" }}>
+                  {iAnswer ? (
+                    <>
+                      <button className="btn" type="button" onClick={() => act({ type: "undo-answer", accept: true })}>
+                        Accept
+                      </button>
+                      <button className="btn btn-ghost" type="button" onClick={() => act({ type: "undo-answer", accept: false })}>
+                        Decline
+                      </button>
+                    </>
+                  ) : iAsked ? (
+                    <button className="btn btn-ghost" type="button" onClick={() => act({ type: "undo-cancel" })}>
+                      Cancel
+                    </button>
+                  ) : (
+                    <button className="btn btn-ghost" type="button" onClick={() => act({ type: "undo-request" })}>
+                      Take back
+                    </button>
+                  )}
+                </div>
+              ) : null}
               {state.foul ? (
                 <p className="gomoku-foul-tip" role="alert">
                   Foul loss: Black played <strong>{foulLabel(state.foul.kind)}</strong> at (
@@ -397,18 +494,27 @@ export function GomokuPage() {
                     const last = state.last?.r === r && state.last?.c === c;
                     const foulCell = state.foul?.r === r && state.foul?.c === c;
                     const onWin = Boolean(state.winLine?.some((p) => p.r === r && p.c === c));
+                    const marked = Boolean(preview && preview.r === r && preview.c === c && !v);
                     return (
                       <button
                         key={`${r}-${c}`}
                         type="button"
-                        className={mark(teaching, lesson?.aim, `g-${r}-${c}`, `gomoku-cell${hoshi ? " star" : ""}${v ? " filled" : ""}${last ? " last" : ""}${foulCell ? " foul" : ""}${onWin ? " win" : ""}${!myTurn && state.phase === "play" && !v ? " waiting" : ""}`)}
-                        disabled={Boolean(v) || state.phase !== "play"}
+                        aria-pressed={marked || undefined}
+                        className={mark(teaching, lesson?.aim, `g-${r}-${c}`, `gomoku-cell${hoshi ? " star" : ""}${v ? " filled" : ""}${last ? " last" : ""}${foulCell ? " foul" : ""}${onWin ? " win" : ""}${marked ? " preview" : ""}${!myTurn && state.phase === "play" && !v ? " waiting" : ""}`)}
+                        disabled={Boolean(v) || state.phase !== "play" || Boolean(state.undoRequest)}
                         onClick={() => {
-                          if (!myTurn) return;
+                          if (!myTurn || state.undoRequest || state.phase !== "play") return;
+                          const now = performance.now();
+                          const decision = confirmPlace(touchBoard, previewRef.current, { r, c }, now, lastTapRef.current);
+                          lastTapRef.current = decision.at;
+                          previewRef.current = decision.preview;
+                          setPreview(decision.preview);
+                          if (!decision.place) return;
                           act({ type: "place", r, c });
                         }}
                       >
                         {hoshi && !v ? <span className="gomoku-hoshi" /> : null}
+                        {marked ? <span className={`gomoku-preview ${me.stone === 1 ? "black" : "white"}`} /> : null}
                         {v ? <span className={`gomoku-stone ${v === 1 ? "black" : "white"}`} /> : null}
                       </button>
                     );

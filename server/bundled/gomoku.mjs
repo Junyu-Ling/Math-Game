@@ -33,10 +33,19 @@ function cloneBoard(board) {
 function isLegal(board, r, c, stone) {
   if (!inBoard(r, c) || board[r][c]) return false;
   if (stone !== 1) return true;
-  board[r][c] = 1;
-  const foul = blackFoulAt(board, r, c);
-  board[r][c] = 0;
-  return !foul;
+  return !blackMoveFoul(board, r, c);
+}
+function firstLegal(board, stone) {
+  let far = null;
+  const empty = !board.some((row) => row.some((cell) => cell !== 0));
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (!isLegal(board, r, c, stone)) continue;
+      if (empty || hasNeighbor(board, r, c, NEAR)) return { r, c };
+      if (!far) far = { r, c };
+    }
+  }
+  return far;
 }
 function ray(board, r, c, dr, dc, stone) {
   let n = 0;
@@ -161,6 +170,7 @@ function alphabeta(board, depth, alpha, beta, me, opp, maximizing) {
   if (maximizing) {
     let best2 = -Infinity;
     for (const m of moves) {
+      if (stone === 1 && !isLegal(board, m.r, m.c, 1)) continue;
       board[m.r][m.c] = stone;
       let val;
       if (winsAt(board, m.r, m.c)) val = WIN + depth;
@@ -170,7 +180,7 @@ function alphabeta(board, depth, alpha, beta, me, opp, maximizing) {
       if (best2 > alpha) alpha = best2;
       if (alpha >= beta) break;
     }
-    return best2;
+    return best2 === -Infinity ? evaluateBoard(board, me, opp) : best2;
   }
   let best = Infinity;
   for (const m of moves) {
@@ -191,12 +201,19 @@ function computeGomokuMove(state) {
   const myStone = me.stone ?? 1;
   const oppStone = myStone === 1 ? 2 : 1;
   const board = cloneBoard(state.board);
-  const root = candidates(board, myStone, oppStone, CANDIDATE_LIMIT);
-  if (!root.length) return { type: "place", r: 7, c: 7 };
-  if (root[0].h >= WIN * 0.85) return { type: "place", r: root[0].r, c: root[0].c };
+  const root = candidates(board, myStone, oppStone, CANDIDATE_LIMIT).filter(
+    (m) => isLegal(board, m.r, m.c, myStone)
+  );
+  const place = (m) => ({ type: "place", r: m.r, c: m.c });
+  if (!root.length) {
+    const fb = firstLegal(board, myStone);
+    return fb ? place(fb) : { type: "resign" };
+  }
+  if (root[0].h >= WIN * 0.85 && isLegal(board, root[0].r, root[0].c, myStone)) return place(root[0]);
   let bestMove = root[0];
   let bestScore = -Infinity;
   for (const m of root) {
+    if (!isLegal(board, m.r, m.c, myStone)) continue;
     board[m.r][m.c] = myStone;
     let score;
     if (winsAt(board, m.r, m.c)) score = WIN;
@@ -208,7 +225,11 @@ function computeGomokuMove(state) {
       bestMove = m;
     }
   }
-  return { type: "place", r: bestMove.r, c: bestMove.c };
+  if (!isLegal(board, bestMove.r, bestMove.c, myStone)) {
+    const alt = root.find((m) => isLegal(board, m.r, m.c, myStone)) ?? firstLegal(board, myStone);
+    return alt ? place(alt) : { type: "resign" };
+  }
+  return place(bestMove);
 }
 
 // src/games/gomoku/engine.ts
@@ -217,6 +238,7 @@ var NIGIRI_REVEAL_MS = 2400;
 var RPS_REVEAL_MS = NIGIRI_REVEAL_MS;
 var GRAB_MIN = 1;
 var GRAB_MAX = 36;
+var UNDO_ANSWER_MS = 700;
 var DIRS2 = [
   [0, 1],
   [1, 0],
@@ -262,6 +284,9 @@ function startGomokuLobby(people) {
     foul: null,
     winLine: null,
     last: null,
+    history: [],
+    undoRequest: null,
+    undoNotice: null,
     log: [
       {
         id: uid("l"),
@@ -296,6 +321,9 @@ function beginGomokuMatch(people) {
     foul: null,
     winLine: null,
     last: null,
+    history: [],
+    undoRequest: null,
+    undoNotice: null,
     log: [
       {
         id: uid("l"),
@@ -338,6 +366,26 @@ function finishGomokuNigiri(state) {
 function finishGomokuRps(state) {
   return finishGomokuNigiri(state);
 }
+function cleanHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item;
+    const r = Number(row.r);
+    const c = Number(row.c);
+    const stone = Number(row.stone);
+    if (!inBoard2(r, c) || stone !== 1 && stone !== 2 || row.id == null) continue;
+    out.push({ r, c, id: String(row.id), stone });
+  }
+  return out;
+}
+function cleanUndo(raw) {
+  if (!raw || raw.by == null) return null;
+  const keep = Number(raw.keep);
+  if (!Number.isInteger(keep) || keep < 0) return null;
+  return { by: String(raw.by), keep };
+}
 function normalizeGomoku(state) {
   if (!state) return state;
   const players = (state.players || []).map((p) => ({
@@ -371,6 +419,9 @@ function normalizeGomoku(state) {
     foul: state.foul ?? null,
     winLine: state.winLine ?? null,
     last: state.last ?? null,
+    history: cleanHistory(state.history),
+    undoRequest: cleanUndo(state.undoRequest),
+    undoNotice: typeof state.undoNotice === "string" && state.undoNotice ? state.undoNotice : null,
     winnerId: state.winnerId ?? null,
     board: state.board || emptyBoard(),
     log: state.log || [],
@@ -553,7 +604,7 @@ function countThrees(board, r, c, stone, depth = 0) {
   }
   return n;
 }
-function blackFoulAt(board, r, c) {
+function blackFoulOn(board, r, c) {
   if (board[r][c] !== 1) return null;
   if (winsAt(board, r, c)) return null;
   if (isOverline(board, r, c)) return "overline";
@@ -561,7 +612,159 @@ function blackFoulAt(board, r, c) {
   if (countThrees(board, r, c, 1) >= 2) return "double-three";
   return null;
 }
+function blackFoulAt(board, r, c) {
+  if (!board[r] || board[r][c] !== 1) return null;
+  const scratch = board.map((row) => row.slice());
+  return blackFoulOn(scratch, r, c);
+}
+function blackMoveFoul(board, r, c) {
+  if (!inBoard2(r, c) || board[r][c]) return false;
+  const scratch = board.map((row) => row.slice());
+  scratch[r][c] = 1;
+  return blackFoulOn(scratch, r, c) != null;
+}
+function gomokuUndoPlan(state, requesterId) {
+  if (!state || state.phase !== "play") return null;
+  const hist = Array.isArray(state.history) ? state.history : [];
+  let idx = -1;
+  for (let i = hist.length - 1; i >= 0; i--) {
+    if (sameSeat(hist[i]?.id, requesterId)) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx < 0) return null;
+  const last = hist.length - 1;
+  if (idx !== last && idx !== last - 1) return null;
+  return { keep: idx };
+}
+function judgeRestored(board, last, players) {
+  if (!last) return { phase: "play", winnerId: null, foul: null, winLine: null };
+  if (last.stone === 1) {
+    const foul = blackFoulAt(board, last.r, last.c);
+    if (foul) {
+      const opp = players.find((p) => !sameSeat(p.id, last.id));
+      return {
+        phase: "over",
+        winnerId: opp?.id ?? null,
+        foul: { kind: foul, r: last.r, c: last.c },
+        winLine: null
+      };
+    }
+  }
+  const line = winLineAt(board, last.r, last.c);
+  if (line) {
+    return { phase: "over", winnerId: last.id, foul: null, winLine: line };
+  }
+  return { phase: "play", winnerId: null, foul: null, winLine: null };
+}
+function historyMatches(board, history) {
+  let stones = 0;
+  for (const row of board) {
+    for (const cell of row) if (cell) stones += 1;
+  }
+  if (stones !== history.length) return false;
+  return history.every((m) => board[m.r][m.c] === m.stone);
+}
+function rewindGomoku(state, keep, note) {
+  const full = state.history || [];
+  const history = full.slice(0, keep);
+  const removed = full.slice(keep);
+  const board = state.board.map((row) => row.slice());
+  for (const m of removed) {
+    if (board[m.r][m.c] === m.stone) board[m.r][m.c] = 0;
+  }
+  const complete = historyMatches(board, history);
+  const last = history[history.length - 1] ?? null;
+  const judged = complete ? judgeRestored(board, last, state.players) : { phase: "play", winnerId: null, foul: null, winLine: null };
+  const mover = full[keep];
+  const turnFrom = mover ? state.players.findIndex((p) => sameSeat(p.id, mover.id)) : state.players.findIndex((p) => p.stone === 1);
+  return {
+    ...state,
+    board,
+    history,
+    phase: judged.phase,
+    winnerId: judged.winnerId,
+    foul: judged.foul,
+    winLine: judged.winLine,
+    last: last && board[last.r][last.c] === last.stone ? { r: last.r, c: last.c } : null,
+    turn: turnFrom < 0 ? 0 : turnFrom,
+    undoRequest: null,
+    undoNotice: note,
+    log: [...state.log, { id: uid("l"), text: note }]
+  };
+}
+function requestUndo(state, actorId) {
+  if (state.undoRequest) return state;
+  const plan = gomokuUndoPlan(state, actorId);
+  if (!plan) return state;
+  const me = state.players.find((p) => sameSeat(p.id, actorId));
+  const text = `${me?.name || "A player"} asks to take back their last move.`;
+  return {
+    ...state,
+    undoRequest: { by: String(actorId), keep: plan.keep },
+    undoNotice: null,
+    log: [...state.log, { id: uid("l"), text }]
+  };
+}
+function cancelUndo(state, actorId) {
+  const req = state.undoRequest;
+  if (!req || !sameSeat(req.by, actorId)) return state;
+  const me = state.players.find((p) => sameSeat(p.id, actorId));
+  const text = `${me?.name || "The player"} cancelled the takeback.`;
+  return {
+    ...state,
+    undoRequest: null,
+    undoNotice: "Takeback cancelled.",
+    log: [...state.log, { id: uid("l"), text }]
+  };
+}
+function answerUndo(state, actorId, accept) {
+  const req = state.undoRequest;
+  if (!req || state.phase !== "play") return state;
+  if (sameSeat(req.by, actorId)) return state;
+  const opp = state.players.find((p) => !sameSeat(p.id, req.by));
+  if (!opp || !sameSeat(opp.id, actorId)) return state;
+  if (!accept) {
+    const text = `${opp.name} declines. The board stays.`;
+    return {
+      ...state,
+      undoRequest: null,
+      undoNotice: text,
+      log: [...state.log, { id: uid("l"), text: `${opp.name} declines the takeback.` }]
+    };
+  }
+  const plan = gomokuUndoPlan(state, req.by);
+  if (!plan || plan.keep !== req.keep) {
+    const text = "Takeback expired. The board stays.";
+    return {
+      ...state,
+      undoRequest: null,
+      undoNotice: text,
+      log: [...state.log, { id: uid("l"), text }]
+    };
+  }
+  return rewindGomoku(state, plan.keep, `${opp.name} agrees. The move is taken back.`);
+}
+function resignTurn(state, actorId) {
+  const me = state.players[state.turn];
+  if (!me || !sameSeat(me.id, actorId) || me.human !== false) return state;
+  const opp = state.players.find((p) => !sameSeat(p.id, me.id));
+  if (!opp) return state;
+  const text = `${me.name} has no legal move. ${opp.name} wins.`;
+  return {
+    ...state,
+    phase: "over",
+    winnerId: opp.id,
+    foul: null,
+    winLine: null,
+    undoRequest: null,
+    undoNotice: null,
+    log: [...state.log, { id: uid("l"), text }]
+  };
+}
 function applyGomokuAction(state, actorId, action) {
+  const input = state;
   state = normalizeGomoku(state);
   if (state.phase === "over") return state;
   if (state.phase === "lobby") {
@@ -579,26 +782,40 @@ function applyGomokuAction(state, actorId, action) {
     if (action.type === "pick") return playPick(state, actorId, action.stone);
     return state;
   }
-  if (state.phase !== "play" || action.type !== "place") return state;
+  if (state.phase !== "play") return state;
+  if (action.type === "undo-request") return requestUndo(state, actorId);
+  if (action.type === "undo-cancel") return cancelUndo(state, actorId);
+  if (action.type === "undo-answer") return answerUndo(state, actorId, action.accept);
+  if (action.type === "resign") return resignTurn(state, actorId);
+  if (action.type !== "place") return state;
+  if (state.undoRequest) return state;
   const me = state.players[state.turn];
   if (!me || me.id !== actorId || !me.stone) return state;
   const { r, c } = action;
   if (r < 0 || r >= SIZE || c < 0 || c >= SIZE || state.board[r][c]) return state;
   const board = state.board.map((row) => row.slice());
   board[r][c] = me.stone;
-  if (me.stone === 1) {
+  const history = [
+    ...state.history || [],
+    { r, c, id: String(me.id), stone: me.stone }
+  ];
+  if (Number(me.stone) === 1) {
     const foul = blackFoulAt(board, r, c);
     if (foul) {
+      if (me.human === false) return input;
       const opp = state.players.find((p) => p.id !== me.id);
       const tip = FOUL_LABEL[foul];
       return {
         ...state,
         board,
+        history,
         phase: "over",
         winnerId: opp.id,
         foul: { kind: foul, r, c },
         winLine: null,
         last: { r, c },
+        undoRequest: null,
+        undoNotice: null,
         log: [
           ...state.log,
           {
@@ -614,11 +831,14 @@ function applyGomokuAction(state, actorId, action) {
     return {
       ...state,
       board,
+      history,
       phase: "over",
       winnerId: me.id,
       foul: null,
       winLine: line,
       last: { r, c },
+      undoRequest: null,
+      undoNotice: null,
       log: [...state.log, { id: uid("l"), text: `${me.name} wins with five in a row.` }]
     };
   }
@@ -627,21 +847,27 @@ function applyGomokuAction(state, actorId, action) {
     return {
       ...state,
       board,
+      history,
       phase: "over",
       winnerId: null,
       foul: null,
       winLine: null,
       last: { r, c },
+      undoRequest: null,
+      undoNotice: null,
       log: [...state.log, { id: uid("l"), text: "Draw \u2014 board full." }]
     };
   }
   return {
     ...state,
     board,
+    history,
     turn: (state.turn + 1) % 2,
     foul: null,
     winLine: null,
     last: { r, c },
+    undoRequest: null,
+    undoNotice: null,
     log: [...state.log, { id: uid("l"), text: `${me.name} plays (${r + 1},${c + 1}).` }]
   };
 }
@@ -674,12 +900,15 @@ export {
   NIGIRI_REVEAL_MS,
   RPS_REVEAL_MS,
   SIZE,
+  UNDO_ANSWER_MS,
   aiGomoku,
   applyGomokuAction,
   blackFoulAt,
+  blackMoveFoul,
   finishGomokuNigiri,
   finishGomokuRps,
   foulLabel,
+  gomokuUndoPlan,
   normalizeGomoku,
   startGomokuDuel,
   startGomokuLobby,

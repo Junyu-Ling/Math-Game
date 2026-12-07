@@ -1,4 +1,4 @@
-import { SIZE, blackFoulAt, winsAt, type GAction, type GState, type Stone } from "./engine";
+import { SIZE, blackMoveFoul, winsAt, type GAction, type GState, type Stone } from "./engine";
 
 /**
  * Pattern-based Gomoku AI with alpha-beta search.
@@ -39,10 +39,20 @@ function cloneBoard(board: Stone[][]): Stone[][] {
 function isLegal(board: Stone[][], r: number, c: number, stone: 1 | 2): boolean {
   if (!inBoard(r, c) || board[r]![c]) return false;
   if (stone !== 1) return true;
-  board[r]![c] = 1;
-  const foul = blackFoulAt(board, r, c);
-  board[r]![c] = 0;
-  return !foul;
+  return !blackMoveFoul(board, r, c);
+}
+
+function firstLegal(board: Stone[][], stone: 1 | 2): { r: number; c: number } | null {
+  let far: { r: number; c: number } | null = null;
+  const empty = !board.some((row) => row.some((cell) => cell !== 0));
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (!isLegal(board, r, c, stone)) continue;
+      if (empty || hasNeighbor(board, r, c, NEAR)) return { r, c };
+      if (!far) far = { r, c };
+    }
+  }
+  return far;
 }
 
 /** Count consecutive stones + whether the far side is open. */
@@ -201,6 +211,7 @@ function alphabeta(
   if (maximizing) {
     let best = -Infinity;
     for (const m of moves) {
+      if (stone === 1 && !isLegal(board, m.r, m.c, 1)) continue;
       board[m.r]![m.c] = stone;
       let val: number;
       if (winsAt(board, m.r, m.c)) val = WIN + depth;
@@ -210,7 +221,7 @@ function alphabeta(
       if (best > alpha) alpha = best;
       if (alpha >= beta) break;
     }
-    return best;
+    return best === -Infinity ? evaluateBoard(board, me, opp) : best;
   }
 
   let best = Infinity;
@@ -234,14 +245,21 @@ export function computeGomokuMove(state: GState): GAction {
   const oppStone = (myStone === 1 ? 2 : 1) as 1 | 2;
   const board = cloneBoard(state.board);
 
-  const root = candidates(board, myStone, oppStone, CANDIDATE_LIMIT);
-  if (!root.length) return { type: "place", r: 7, c: 7 };
-  if (root[0]!.h >= WIN * 0.85) return { type: "place", r: root[0]!.r, c: root[0]!.c };
+  const root = candidates(board, myStone, oppStone, CANDIDATE_LIMIT).filter((m) =>
+    isLegal(board, m.r, m.c, myStone),
+  );
+  const place = (m: { r: number; c: number }): GAction => ({ type: "place", r: m.r, c: m.c });
+  if (!root.length) {
+    const fb = firstLegal(board, myStone);
+    return fb ? place(fb) : { type: "resign" };
+  }
+  if (root[0]!.h >= WIN * 0.85 && isLegal(board, root[0]!.r, root[0]!.c, myStone)) return place(root[0]!);
 
   let bestMove = root[0]!;
   let bestScore = -Infinity;
 
   for (const m of root) {
+    if (!isLegal(board, m.r, m.c, myStone)) continue;
     board[m.r]![m.c] = myStone;
     let score: number;
     if (winsAt(board, m.r, m.c)) score = WIN;
@@ -255,5 +273,9 @@ export function computeGomokuMove(state: GState): GAction {
     }
   }
 
-  return { type: "place", r: bestMove.r, c: bestMove.c };
+  if (!isLegal(board, bestMove.r, bestMove.c, myStone)) {
+    const alt = root.find((m) => isLegal(board, m.r, m.c, myStone)) ?? firstLegal(board, myStone);
+    return alt ? place(alt) : { type: "resign" };
+  }
+  return place(bestMove);
 }

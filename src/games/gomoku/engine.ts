@@ -7,6 +7,8 @@ export const NIGIRI_REVEAL_MS = 2400;
 export const RPS_REVEAL_MS = NIGIRI_REVEAL_MS;
 export const GRAB_MIN = 1;
 export const GRAB_MAX = 36;
+/** How long a CPU opponent waits before agreeing to a takeback. */
+export const UNDO_ANSWER_MS = 700;
 
 export type Stone = 0 | 1 | 2; // 0 empty, 1 black, 2 white
 export type Parity = "odd" | "even";
@@ -40,8 +42,16 @@ export type GState = {
   /** Five stones that made the win (for the red line). */
   winLine: Array<{ r: number; c: number }> | null;
   last: { r: number; c: number } | null;
+  /** Stones in the order they were played. Rewinding this list is the board. */
+  history: GMove[];
+  /** One pending takeback. Nothing is removed until the opponent accepts. */
+  undoRequest: { by: string; keep: number } | null;
+  /** Shown after a takeback is accepted, declined, or cancelled. */
+  undoNotice: string | null;
   log: Array<{ id: string; text: string }>;
 };
+
+export type GMove = { r: number; c: number; id: string; stone: 1 | 2 };
 
 export type GAction =
   | { type: "start" }
@@ -49,7 +59,11 @@ export type GAction =
   | { type: "grab"; count: number }
   | { type: "guess"; parity: Parity }
   | { type: "pick"; stone: 1 | 2 }
-  | { type: "place"; r: number; c: number };
+  | { type: "place"; r: number; c: number }
+  | { type: "undo-request" }
+  | { type: "undo-cancel" }
+  | { type: "undo-answer"; accept: boolean }
+  | { type: "resign" };
 
 const DIRS: Array<[number, number]> = [
   [0, 1],
@@ -103,6 +117,9 @@ export function startGomokuLobby(people: Array<{ id: string; name: string; human
     foul: null,
     winLine: null,
     last: null,
+    history: [],
+    undoRequest: null,
+    undoNotice: null,
     log: [
       {
         id: uid("l"),
@@ -144,6 +161,9 @@ function beginGomokuMatch(people: Array<{ id: string; name: string; human?: bool
     foul: null,
     winLine: null,
     last: null,
+    history: [],
+    undoRequest: null,
+    undoNotice: null,
     log: [
       {
         id: uid("l"),
@@ -191,6 +211,28 @@ export function finishGomokuRps(state: GState): GState {
   return finishGomokuNigiri(state);
 }
 
+function cleanHistory(raw: unknown): GMove[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GMove[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as GMove;
+    const r = Number(row.r);
+    const c = Number(row.c);
+    const stone = Number(row.stone);
+    if (!inBoard(r, c) || (stone !== 1 && stone !== 2) || row.id == null) continue;
+    out.push({ r, c, id: String(row.id), stone: stone as 1 | 2 });
+  }
+  return out;
+}
+
+function cleanUndo(raw: GState["undoRequest"]): GState["undoRequest"] {
+  if (!raw || raw.by == null) return null;
+  const keep = Number(raw.keep);
+  if (!Number.isInteger(keep) || keep < 0) return null;
+  return { by: String(raw.by), keep };
+}
+
 /** Fill fields missing from older persisted rooms. */
 export function normalizeGomoku(state: GState): GState {
   if (!state) return state;
@@ -225,6 +267,9 @@ export function normalizeGomoku(state: GState): GState {
     foul: state.foul ?? null,
     winLine: state.winLine ?? null,
     last: state.last ?? null,
+    history: cleanHistory(state.history),
+    undoRequest: cleanUndo(state.undoRequest),
+    undoNotice: typeof state.undoNotice === "string" && state.undoNotice ? state.undoNotice : null,
     winnerId: state.winnerId ?? null,
     board: state.board || emptyBoard(),
     log: state.log || [],
@@ -485,7 +530,7 @@ function countThrees(board: Stone[][], r: number, c: number, stone: Stone, depth
  * overline (6+), double live four, double live three.
  * Exact five wins and beats any foul. White is never fouled here.
  */
-export function blackFoulAt(board: Stone[][], r: number, c: number): FoulKind | null {
+function blackFoulOn(board: Stone[][], r: number, c: number): FoulKind | null {
   if (board[r]![c] !== 1) return null;
   if (winsAt(board, r, c)) return null;
   if (isOverline(board, r, c)) return "overline";
@@ -494,7 +539,181 @@ export function blackFoulAt(board: Stone[][], r: number, c: number): FoulKind | 
   return null;
 }
 
+/** Black fouls. Copies the board first so the check cannot dirty the caller's grid. */
+export function blackFoulAt(board: Stone[][], r: number, c: number): FoulKind | null {
+  if (!board[r] || board[r]![c] !== 1) return null;
+  const scratch = board.map((row) => row.slice()) as Stone[][];
+  return blackFoulOn(scratch, r, c);
+}
+
+/** True when putting a black stone on an empty point is forbidden. White never fouls. */
+export function blackMoveFoul(board: Stone[][], r: number, c: number): boolean {
+  if (!inBoard(r, c) || board[r]![c]) return false;
+  const scratch = board.map((row) => row.slice()) as Stone[][];
+  scratch[r]![c] = 1;
+  return blackFoulOn(scratch, r, c) != null;
+}
+
+/**
+ * How far to rewind so `requesterId` takes back their own last stone.
+ * If the opponent has already answered that stone, both come off.
+ * Returns null when they have not played, or the game is not in progress.
+ */
+export function gomokuUndoPlan(state: GState, requesterId: string): { keep: number } | null {
+  if (!state || state.phase !== "play") return null;
+  const hist = Array.isArray(state.history) ? state.history : [];
+  let idx = -1;
+  for (let i = hist.length - 1; i >= 0; i--) {
+    if (sameSeat(hist[i]?.id, requesterId)) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx < 0) return null;
+  const last = hist.length - 1;
+  // Only the tail: their stone, or their stone plus the opponent's reply.
+  if (idx !== last && idx !== last - 1) return null;
+  return { keep: idx };
+}
+
+function judgeRestored(board: Stone[][], last: GMove | null, players: GPlayer[]) {
+  if (!last) return { phase: "play" as const, winnerId: null, foul: null, winLine: null };
+  if (last.stone === 1) {
+    const foul = blackFoulAt(board, last.r, last.c);
+    if (foul) {
+      const opp = players.find((p) => !sameSeat(p.id, last.id));
+      return {
+        phase: "over" as const,
+        winnerId: opp?.id ?? null,
+        foul: { kind: foul, r: last.r, c: last.c },
+        winLine: null,
+      };
+    }
+  }
+  const line = winLineAt(board, last.r, last.c);
+  if (line) {
+    return { phase: "over" as const, winnerId: last.id, foul: null, winLine: line };
+  }
+  return { phase: "play" as const, winnerId: null, foul: null, winLine: null };
+}
+
+function historyMatches(board: Stone[][], history: GMove[]): boolean {
+  let stones = 0;
+  for (const row of board) {
+    for (const cell of row) if (cell) stones += 1;
+  }
+  if (stones !== history.length) return false;
+  return history.every((m) => board[m.r]![m.c] === m.stone);
+}
+
+function rewindGomoku(state: GState, keep: number, note: string): GState {
+  const full = state.history || [];
+  const history = full.slice(0, keep);
+  const removed = full.slice(keep);
+  const board = state.board.map((row) => row.slice()) as Stone[][];
+  for (const m of removed) {
+    if (board[m.r]![m.c] === m.stone) board[m.r]![m.c] = 0;
+  }
+  const complete = historyMatches(board, history);
+  const last = history[history.length - 1] ?? null;
+  const judged = complete
+    ? judgeRestored(board, last, state.players)
+    : { phase: "play" as const, winnerId: null, foul: null, winLine: null };
+  const mover = full[keep];
+  const turnFrom = mover
+    ? state.players.findIndex((p) => sameSeat(p.id, mover.id))
+    : state.players.findIndex((p) => p.stone === 1);
+  return {
+    ...state,
+    board,
+    history,
+    phase: judged.phase,
+    winnerId: judged.winnerId,
+    foul: judged.foul,
+    winLine: judged.winLine,
+    last: last && board[last.r]![last.c] === last.stone ? { r: last.r, c: last.c } : null,
+    turn: turnFrom < 0 ? 0 : turnFrom,
+    undoRequest: null,
+    undoNotice: note,
+    log: [...state.log, { id: uid("l"), text: note }],
+  };
+}
+
+function requestUndo(state: GState, actorId: string): GState {
+  if (state.undoRequest) return state;
+  const plan = gomokuUndoPlan(state, actorId);
+  if (!plan) return state;
+  const me = state.players.find((p) => sameSeat(p.id, actorId));
+  const text = `${me?.name || "A player"} asks to take back their last move.`;
+  return {
+    ...state,
+    undoRequest: { by: String(actorId), keep: plan.keep },
+    undoNotice: null,
+    log: [...state.log, { id: uid("l"), text }],
+  };
+}
+
+function cancelUndo(state: GState, actorId: string): GState {
+  const req = state.undoRequest;
+  if (!req || !sameSeat(req.by, actorId)) return state;
+  const me = state.players.find((p) => sameSeat(p.id, actorId));
+  const text = `${me?.name || "The player"} cancelled the takeback.`;
+  return {
+    ...state,
+    undoRequest: null,
+    undoNotice: "Takeback cancelled.",
+    log: [...state.log, { id: uid("l"), text }],
+  };
+}
+
+function answerUndo(state: GState, actorId: string, accept: boolean): GState {
+  const req = state.undoRequest;
+  if (!req || state.phase !== "play") return state;
+  if (sameSeat(req.by, actorId)) return state;
+  const opp = state.players.find((p) => !sameSeat(p.id, req.by));
+  if (!opp || !sameSeat(opp.id, actorId)) return state;
+  if (!accept) {
+    const text = `${opp.name} declines. The board stays.`;
+    return {
+      ...state,
+      undoRequest: null,
+      undoNotice: text,
+      log: [...state.log, { id: uid("l"), text: `${opp.name} declines the takeback.` }],
+    };
+  }
+  const plan = gomokuUndoPlan(state, req.by);
+  if (!plan || plan.keep !== req.keep) {
+    const text = "Takeback expired. The board stays.";
+    return {
+      ...state,
+      undoRequest: null,
+      undoNotice: text,
+      log: [...state.log, { id: uid("l"), text }],
+    };
+  }
+  return rewindGomoku(state, plan.keep, `${opp.name} agrees. The move is taken back.`);
+}
+
+function resignTurn(state: GState, actorId: string): GState {
+  const me = state.players[state.turn];
+  if (!me || !sameSeat(me.id, actorId) || me.human !== false) return state;
+  const opp = state.players.find((p) => !sameSeat(p.id, me.id));
+  if (!opp) return state;
+  const text = `${me.name} has no legal move. ${opp.name} wins.`;
+  return {
+    ...state,
+    phase: "over",
+    winnerId: opp.id,
+    foul: null,
+    winLine: null,
+    undoRequest: null,
+    undoNotice: null,
+    log: [...state.log, { id: uid("l"), text }],
+  };
+}
+
 export function applyGomokuAction(state: GState, actorId: string, action: GAction): GState {
+  const input = state;
   state = normalizeGomoku(state);
   if (state.phase === "over") return state;
 
@@ -516,27 +735,43 @@ export function applyGomokuAction(state: GState, actorId: string, action: GActio
     return state;
   }
 
-  if (state.phase !== "play" || action.type !== "place") return state;
+  if (state.phase !== "play") return state;
+  if (action.type === "undo-request") return requestUndo(state, actorId);
+  if (action.type === "undo-cancel") return cancelUndo(state, actorId);
+  if (action.type === "undo-answer") return answerUndo(state, actorId, action.accept);
+  if (action.type === "resign") return resignTurn(state, actorId);
+  if (action.type !== "place") return state;
+  // A takeback is pending: the board does not change until it is answered.
+  if (state.undoRequest) return state;
   const me = state.players[state.turn];
   if (!me || me.id !== actorId || !me.stone) return state;
   const { r, c } = action;
   if (r < 0 || r >= SIZE || c < 0 || c >= SIZE || state.board[r]![c]) return state;
   const board = state.board.map((row) => row.slice()) as Stone[][];
   board[r]![c] = me.stone;
+  const history = [
+    ...(state.history || []),
+    { r, c, id: String(me.id), stone: me.stone },
+  ];
 
-  if (me.stone === 1) {
+  if (Number(me.stone) === 1) {
     const foul = blackFoulAt(board, r, c);
     if (foul) {
+      // The CPU must never play a forbidden point. Humans who do lose at once.
+      if (me.human === false) return input;
       const opp = state.players.find((p) => p.id !== me.id)!;
       const tip = FOUL_LABEL[foul];
       return {
         ...state,
         board,
+        history,
         phase: "over",
         winnerId: opp.id,
         foul: { kind: foul, r, c },
         winLine: null,
         last: { r, c },
+        undoRequest: null,
+        undoNotice: null,
         log: [
           ...state.log,
           {
@@ -553,11 +788,14 @@ export function applyGomokuAction(state: GState, actorId: string, action: GActio
     return {
       ...state,
       board,
+      history,
       phase: "over",
       winnerId: me.id,
       foul: null,
       winLine: line,
       last: { r, c },
+      undoRequest: null,
+      undoNotice: null,
       log: [...state.log, { id: uid("l"), text: `${me.name} wins with five in a row.` }],
     };
   }
@@ -566,21 +804,27 @@ export function applyGomokuAction(state: GState, actorId: string, action: GActio
     return {
       ...state,
       board,
+      history,
       phase: "over",
       winnerId: null,
       foul: null,
       winLine: null,
       last: { r, c },
+      undoRequest: null,
+      undoNotice: null,
       log: [...state.log, { id: uid("l"), text: "Draw — board full." }],
     };
   }
   return {
     ...state,
     board,
+    history,
     turn: (state.turn + 1) % 2,
     foul: null,
     winLine: null,
     last: { r, c },
+    undoRequest: null,
+    undoNotice: null,
     log: [...state.log, { id: uid("l"), text: `${me.name} plays (${r + 1},${c + 1}).` }],
   };
 }
