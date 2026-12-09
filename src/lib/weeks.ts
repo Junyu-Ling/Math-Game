@@ -42,7 +42,7 @@ export const MATH_WEEK = {
 export const CATALOG: CatalogGame[] = [
   {
     to: "/play/davinci",
-    idx: "01",
+    idx: "02",
     code: "CODA",
     name: "Da Vinci Code",
     blurb: "Black and white acrylic tiles. Choose a color to draw, then guess the numbers in your rival’s row.",
@@ -51,7 +51,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/uno",
-    idx: "02",
+    idx: "03",
     code: "UNO",
     name: "UNO",
     blurb: "Classic four-color ovals. Empty your hand to win.",
@@ -97,7 +97,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/c4",
-    idx: "12",
+    idx: "07",
     code: "C4",
     name: "Connect Four",
     blurb: "7×6 standing grid. Drop a disc; gravity fills from the bottom. Four in a row wins.",
@@ -106,7 +106,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/snake",
-    idx: "13",
+    idx: "08",
     code: "SNAKE",
     name: "Snake",
     blurb: "Shared twisting arena. Bend, eat, boost, respawn — one map for everyone online.",
@@ -125,7 +125,7 @@ export const CATALOG: CatalogGame[] = [
   // },
   {
     to: "/play/flip7",
-    idx: "07",
+    idx: "09",
     code: "FLIP7",
     name: "Flip 7",
     blurb: "Number wreaths. Seven distinct values score a bonus. First to 200 wins.",
@@ -134,7 +134,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/blackjack",
-    idx: "08",
+    idx: "10",
     code: "BJ21",
     name: "Blackjack",
     blurb: "Head-to-head poker. The rival hole card stays down until they stand.",
@@ -143,7 +143,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/holdem",
-    idx: "09",
+    idx: "11",
     code: "HOLD",
     name: "Texas Hold’em",
     blurb: "Limit heads-up Hold’em. Each bet or raise is a fixed 10, then 20 on the turn and river.",
@@ -152,7 +152,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/roulette",
-    idx: "10",
+    idx: "12",
     code: "ROULETTE",
     name: "European Roulette",
     blurb: "Single-zero wheel 0–36. One bet per spin; the house sets the payout from how many pockets you cover.",
@@ -161,7 +161,7 @@ export const CATALOG: CatalogGame[] = [
   },
   {
     to: "/play/slots",
-    idx: "11",
+    idx: "13",
     code: "SLOTS",
     name: "Slot Machine",
     blurb: "Three-reel practice slots. Pick a bet, spin, and check the paytable.",

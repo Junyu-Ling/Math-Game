@@ -247,6 +247,25 @@ function Preview({ kind }: { kind: CatalogPreview }) {
   );
 }
 
+function Pro2048Tile() {
+  return (
+    <a className="game-card" href="https://2048pro.online" target="_blank" rel="noopener noreferrer">
+      <div>
+        <div className="idx">01 / 2048</div>
+        <h2>2048 Pro</h2>
+        <p>A 2048 puzzle on 2048pro.online. Slide tiles and merge matching numbers.</p>
+        <div className="preview-row preview-2048" aria-hidden>
+          <span className="t2">2</span>
+          <span className="t4">4</span>
+          <span className="t8">8</span>
+          <span className="t16">16</span>
+        </div>
+      </div>
+      <div className="enter">Open →</div>
+    </a>
+  );
+}
+
 function GameTile({ game }: { game: CatalogGame }) {
   const open = isWeekOpen(game.week);
   const body = (
@@ -293,6 +312,12 @@ export function Home() {
           <FlipFace card={{ id: "h1", kind: "number", value: 12 }} />
           <MahjongTile hide={false} tile={{ color: "white", value: "joker", revealed: true }} />
           <UnoFace card={{ id: "h3", color: "black", kind: "wild4" }} />
+        </div>
+      </section>
+      <section className="game-section" aria-label="2048 Pro">
+        <p className="kicker">2048 Pro · 2048pro.online</p>
+        <div className="game-grid">
+          <Pro2048Tile />
         </div>
       </section>
       {WEEK_SECTIONS.map((section) => (

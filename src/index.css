@@ -2241,6 +2241,29 @@ h1 {
 .preview-row .fcard .idx { font-size: 10px; }
 .preview-row .fcard .center em { display: none; }
 
+.preview-2048 {
+  align-items: center;
+  gap: 6px;
+}
+
+.preview-2048 > span {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.04em;
+  color: #776e65;
+}
+
+.preview-2048 .t2 { background: #eee4da; }
+.preview-2048 .t4 { background: #ede0c8; }
+.preview-2048 .t8 { background: #f2b179; color: #f9f6f2; }
+.preview-2048 .t16 { background: #f59563; color: #f9f6f2; font-size: 14px; }
+
 .bust { color: var(--stop); }
 .safe { color: var(--ink); }
 
