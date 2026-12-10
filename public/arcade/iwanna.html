@@ -25,11 +25,11 @@
   canvas {
     flex: 0 0 auto;
     min-width: 0;
-    width: min(100%, calc((100vh - 108px) * 400 / 240));
-    width: min(100%, calc((100dvh - 108px) * 400 / 240));
+    width: min(100%, calc((100vh - 136px) * 400 / 240));
+    width: min(100%, calc((100dvh - 136px) * 400 / 240));
     max-width: 100%;
-    max-height: calc(100vh - 108px);
-    max-height: calc(100dvh - 108px);
+    max-height: calc(100vh - 136px);
+    max-height: calc(100dvh - 136px);
     height: auto;
     aspect-ratio: 400 / 240;
     background: #070910;
@@ -72,11 +72,33 @@
     border-radius: 8px;
     font: 13px ui-monospace, monospace;
   }
+  .brand {
+    position: fixed;
+    z-index: 5;
+    top: 8px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #f4f7ff;
+    text-decoration: none;
+  }
+  .brand strong { font: 600 18px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.04em; }
+  .brand span {
+    color: #9aa4b8;
+    font: 500 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border: 1px solid #334;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
 </style>
 </head>
 <body>
+<a class="brand" href="/"><strong>ByteGame</strong><span>Play</span></a>
 <canvas id="c" width="400" height="240"></canvas>
-<p class="hint">Arrows move · Shift / Space jump · Z shoot · R restart at the last save</p>
+<p class="hint">Arrows move · tap jump, tap again to double jump · Z shoot · R restart</p>
 <div class="touch">
   <button type="button" data-k="ArrowLeft">◀</button>
   <button type="button" data-k="ArrowRight">▶</button>
@@ -99,7 +121,7 @@ let solids = [], spikes = [], apples = [], saves = [], portals = [], decos = [],
 let plat = null, boss = null, safe = null, appleTick = 0, riding = false;
 const particles = [];
 const checkpoint = { room: 1, x: 24, y: 178 };
-const player = { x: 24, y: 178, w: 16, h: 22, vx: 0, vy: 0, grav: 1, grounded: false, jumps: 0, holding: false, hold: 0, face: 1, shoot: 0 };
+const player = { x: 24, y: 178, w: 16, h: 22, vx: 0, vy: 0, grav: 1, grounded: false, jumps: 0, holding: false, hold: 0, jumpKind: 0, coyote: 0, buffer: 0, face: 1, shoot: 0 };
 
 const UP = {
   A: ["01110", "10001", "10001", "11111", "10001", "10001", "00000"],
@@ -246,7 +268,7 @@ function build(id) {
     spikes.push({ x: 104, y: 196, w: 14, h: 16, dir: "up" });
     spikes.push({ x: 144, y: 196, w: 14, h: 16, dir: "up" });
     spikes.push({ x: 184, y: 196, w: 14, h: 16, dir: "up" });
-    spikes.push({ x: 40, y: 132, w: 190, h: 14, dir: "down" });
+    spikes.push({ x: 40, y: 106, w: 190, h: 14, dir: "down" });
     g(248, 188, 152, 52);
     spikes.push({ x: 224, y: 214, w: 24, h: 16, dir: "up" });
     saves.push({ x: 258, y: 156, w: 16, h: 32, on: false, sx: 252, sy: 166 });
@@ -256,7 +278,7 @@ function build(id) {
 }
 function enterRoom(id, x, y) {
   room = id; build(id);
-  player.x = x; player.y = y; player.vx = 0; player.vy = 0; player.grav = 1; player.grounded = false; player.jumps = 0; player.holding = false;
+  player.x = x; player.y = y; player.vx = 0; player.vy = 0; player.grav = 1; player.grounded = false; player.jumps = 0; player.holding = false; player.jumpKind = 0; player.coyote = 0; player.buffer = 0;
 }
 function fullReset() {
   cutDeath(); deaths = 0; time = 0; mode = "play";
@@ -288,50 +310,70 @@ function liveSolids() {
   return list;
 }
 function resolve(list, axis) {
+  const prevX = player.x - (axis === "x" ? player.vx : 0);
+  const prevY = player.y - (axis === "y" ? player.vy : 0);
   const hits = list.filter((s) => overlap(player, s));
   if (!hits.length) { if (axis === "y") player.grounded = false; return; }
   if (axis === "x") {
-    if (player.vx > 0) player.x = Math.min(...hits.map((s) => s.x)) - player.w;
-    else if (player.vx < 0) player.x = Math.max(...hits.map((s) => s.x + s.w));
+    const dir = player.vx > 0 ? 1 : player.vx < 0 ? -1 : 0;
+    if (!dir) return;
+    const walls = hits.filter((s) => !overlap({ x: prevX, y: player.y, w: player.w, h: player.h }, s));
+    if (!walls.length) return;
+    if (dir > 0) player.x = Math.min(...walls.map((s) => s.x)) - player.w;
+    else player.x = Math.max(...walls.map((s) => s.x + s.w));
     player.vx = 0;
     return;
   }
   const down = player.grav > 0;
-  const falling = down ? player.vy >= 0 : player.vy <= 0;
-  if (falling) {
-    if (down) player.y = Math.min(...hits.map((s) => s.y)) - player.h;
-    else player.y = Math.max(...hits.map((s) => s.y + s.h));
-    player.vy = 0; player.grounded = true; player.jumps = 0;
-    riding = hits.some((s) => s.plat);
-  } else {
-    if (down) player.y = Math.max(...hits.map((s) => s.y + s.h));
-    else player.y = Math.min(...hits.map((s) => s.y)) - player.h;
-    player.vy = 0;
+  const goingDown = down ? player.vy > 0 : player.vy < 0;
+  const goingUp = down ? player.vy < 0 : player.vy > 0;
+  const floors = goingDown ? hits.filter((s) => down ? prevY + player.h <= s.y + 1.5 : prevY >= s.y + s.h - 1.5) : [];
+  const ceils = goingUp ? hits.filter((s) => down ? prevY >= s.y + s.h - 1.5 : prevY + player.h <= s.y + 1.5) : [];
+  if (floors.length) {
+    if (down) player.y = Math.min(...floors.map((s) => s.y)) - player.h;
+    else player.y = Math.max(...floors.map((s) => s.y + s.h));
+    player.vy = 0; player.grounded = true; player.jumps = 0; player.holding = false; player.jumpKind = 0;
+    riding = floors.some((s) => s.plat);
+    return;
   }
+  if (ceils.length) {
+    if (down) player.y = Math.max(...ceils.map((s) => s.y + s.h));
+    else player.y = Math.min(...ceils.map((s) => s.y)) - player.h;
+    player.vy = 0; player.holding = false;
+    return;
+  }
+  player.grounded = false;
+}
+function launch(second) {
+  player.grounded = false;
+  player.coyote = 0;
+  player.holding = false;
+  player.jumpKind = second ? 2 : 1;
+  player.jumps = second ? 2 : 1;
+  player.vy = (second ? -4.55 : -5.15) * player.grav;
+  if (riding && plat) plat.boost = true;
+  sfxJump(second);
 }
 function updatePlayer() {
   const left = keys.ArrowLeft || keys.KeyA, right = keys.ArrowRight || keys.KeyD;
   const jump = keys.ShiftLeft || keys.ShiftRight || keys.Space || keys.ArrowUp || keys.KeyW;
+  if (player.coyote > 0) player.coyote--;
   if (left) { player.vx = Math.max(player.vx - 0.75, -2.25); player.face = -1; }
   else if (right) { player.vx = Math.min(player.vx + 0.75, 2.25); player.face = 1; }
   else player.vx *= 0.45;
   if (Math.abs(player.vx) < 0.12) player.vx = 0;
   const edge = jump && !wasJump; wasJump = !!jump;
-  if (edge && (player.grounded || player.jumps < 2)) {
-    const second = !player.grounded;
-    player.jumps = player.grounded ? 1 : 2;
-    player.grounded = false; player.holding = true; player.hold = 0;
-    player.vy = -1.02 * player.grav;
-    if (riding && plat) plat.boost = true;
-    sfxJump(second);
+  if (edge) player.buffer = 6;
+  const canGround = player.grounded || player.coyote > 0;
+  if (edge && canGround) {
+    launch(false);
+    player.buffer = 0;
+  } else if (edge && player.jumps < 2) {
+    launch(player.jumps >= 1);
   }
-  if (player.holding && jump && player.hold > 1 && player.hold < 16) {
-    player.vy += -(player.jumps === 2 ? 0.68 : 0.7) * player.grav;
-  }
-  if (player.holding && jump) player.hold++;
-  if (!jump) player.holding = false;
-  player.vy += 0.36 * player.grav;
-  if (player.vy * player.grav > 6.3) player.vy = 6.3 * player.grav;
+  if (player.buffer > 0) player.buffer--;
+  player.vy += 0.32 * player.grav;
+  if (player.vy * player.grav > 6.2) player.vy = 6.2 * player.grav;
   const zEdge = keys.KeyZ && !wasZ; wasZ = !!keys.KeyZ;
   if (zEdge && bullets.length < 2) {
     bullets.push({ x: player.face > 0 ? player.x + 14 : player.x - 8, y: player.y + 10, vx: player.face * 6.2, w: 6, h: 2, life: 40 });
@@ -339,8 +381,10 @@ function updatePlayer() {
   }
   if (player.shoot > 0) player.shoot--;
   riding = false;
+  const wasGrounded = player.grounded;
   player.x += player.vx; resolve(liveSolids(), "x");
   player.y += player.vy; resolve(liveSolids(), "y");
+  if (wasGrounded && !player.grounded && player.jumps === 0) player.coyote = 6;
   if (player.x < -8) player.x = -8;
   if (player.x > VW - 8) player.x = VW - 8;
 }

@@ -25,11 +25,11 @@
   canvas {
     flex: 0 0 auto;
     min-width: 0;
-    width: min(100%, calc((100vh - 108px) * 256 / 240));
-    width: min(100%, calc((100dvh - 108px) * 256 / 240));
+    width: min(100%, calc((100vh - 136px) * 256 / 240));
+    width: min(100%, calc((100dvh - 136px) * 256 / 240));
     max-width: 100%;
-    max-height: calc(100vh - 108px);
-    max-height: calc(100dvh - 108px);
+    max-height: calc(100vh - 136px);
+    max-height: calc(100dvh - 136px);
     height: auto;
     aspect-ratio: 256 / 240;
     background: #5C94FC;
@@ -73,9 +73,31 @@
     border-radius: 8px;
     font: 14px ui-monospace, monospace;
   }
+  .brand {
+    position: fixed;
+    z-index: 5;
+    top: 8px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #f4f7ff;
+    text-decoration: none;
+  }
+  .brand strong { font: 600 18px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.04em; }
+  .brand span {
+    color: #9aa4b8;
+    font: 500 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border: 1px solid #334;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
 </style>
 </head>
 <body>
+<a class="brand" href="/"><strong>ByteGame</strong><span>Play</span></a>
 <canvas id="c" width="256" height="240"></canvas>
 <p class="hint">Arrows / A D move · Z / Space jump · X / Shift run · C fire</p>
 <div class="touch">
@@ -541,22 +563,64 @@ function palette() {
   if (mario.star > 0) return [PAL, PAL_FIRE, PAL_A, PAL_B][(frame >> 2) & 3];
   return mario.form === "fire" ? PAL_FIRE : PAL;
 }
+function sideBox(a) { return { x: a.x + 2, y: a.y + 4, w: Math.max(1, a.w - 4), h: Math.max(1, a.h - 8) }; }
+function feetBox(a) { return { x: a.x + 3, y: a.y + a.h - 4, w: Math.max(1, a.w - 6), h: 4 }; }
+function headBox(a) { return { x: a.x + 3, y: a.y, w: Math.max(1, a.w - 6), h: 5 }; }
+function tileRect(h) { return { x: h.tx * TILE, y: h.ty * TILE, w: TILE, h: TILE }; }
+function freshHits(box, prev) {
+  return tileHits(box).filter((h) => !overlap(prev, tileRect(h)));
+}
+function resolveWalls(a) {
+  const box = sideBox(a);
+  const prev = { x: box.x - a.vx, y: box.y, w: box.w, h: box.h };
+  const hs = freshHits(box, prev);
+  if (!hs.length) return;
+  if (a.vx > 0) a.x = Math.min(...hs.map((h) => h.tx * TILE)) - a.w + 2;
+  else if (a.vx < 0) a.x = Math.max(...hs.map((h) => (h.tx + 1) * TILE)) - 2;
+  a.vx = 0;
+}
+function landOn(a, floorBounce) {
+  const feet = feetBox(a);
+  const prev = { x: feet.x, y: feet.y - a.vy, w: feet.w, h: feet.h };
+  const hs = tileHits(feet).filter((h) => prev.y + prev.h <= h.ty * TILE + 2);
+  if (!hs.length) return false;
+  a.y = Math.min(...hs.map((h) => h.ty * TILE)) - a.h;
+  a.vy = floorBounce ? -3.15 : 0;
+  return true;
+}
+function bonkHead(a) {
+  const head = headBox(a);
+  const prev = { x: head.x, y: head.y - a.vy, w: head.w, h: head.h };
+  const hs = tileHits(head).filter((h) => prev.y >= (h.ty + 1) * TILE - 2);
+  if (!hs.length) return null;
+  let best = hs[0], bestOv = -1;
+  for (const h of hs) {
+    const left = Math.max(head.x, h.tx * TILE);
+    const right = Math.min(head.x + head.w, (h.tx + 1) * TILE);
+    if (right - left > bestOv) { bestOv = right - left; best = h; }
+  }
+  a.y = (best.ty + 1) * TILE;
+  a.vy = 0;
+  return best;
+}
 function moveBody(a, grav, wallBounce, floorBounce) {
   a.vy += grav;
   if (a.vy > 5.2) a.vy = 5.2;
   const vx = a.vx;
   a.x += a.vx;
-  let hs = tileHits(a, 3);
-  if (hs.length) {
-    if (vx > 0) a.x = Math.min(...hs.map((h) => h.tx * TILE)) - a.w;
-    else if (vx < 0) a.x = Math.max(...hs.map((h) => (h.tx + 1) * TILE));
+  const box = sideBox(a);
+  const prev = { x: box.x - vx, y: box.y, w: box.w, h: box.h };
+  const walls = freshHits(box, prev);
+  if (walls.length) {
+    if (vx > 0) a.x = Math.min(...walls.map((h) => h.tx * TILE)) - a.w + 2;
+    else if (vx < 0) a.x = Math.max(...walls.map((h) => (h.tx + 1) * TILE)) - 2;
     a.vx = wallBounce ? -vx || a.vx : 0;
   }
   a.y += a.vy;
-  hs = tileHits(a, 0);
-  if (hs.length) {
-    if (a.vy > 0) { a.y = Math.min(...hs.map((h) => h.ty * TILE)) - a.h; a.vy = floorBounce ? -3.15 : 0; }
-    else if (a.vy < 0) { a.y = Math.max(...hs.map((h) => (h.ty + 1) * TILE)); a.vy = 0; }
+  if (a.vy > 0) landOn(a, floorBounce);
+  else if (a.vy < 0) {
+    const hit = bonkHead(a);
+    if (hit) a.vy = 0;
   }
   if (a.y > 340) a.alive = false;
 }
@@ -584,12 +648,7 @@ function updateMario() {
   }
   mario.x += mario.vx;
   if (mario.x < camX) { mario.x = camX; if (mario.vx < 0) mario.vx = 0; }
-  let hs = tileHits(mario, 3);
-  if (hs.length) {
-    if (mario.vx > 0) mario.x = Math.min(...hs.map((h) => h.tx * TILE)) - mario.w;
-    else if (mario.vx < 0) mario.x = Math.max(...hs.map((h) => (h.tx + 1) * TILE));
-    mario.vx = 0;
-  }
+  resolveWalls(mario);
   const g = mario.vy < 0 && mario.holdJump ? 0.155 : 0.42;
   mario.vy += g;
   if (!mario.holdJump && mario.vy < -2.15) mario.vy = -2.15;
@@ -597,21 +656,18 @@ function updateMario() {
   let hid = false;
   if (mario.vy < 0) {
     const ny = mario.y + mario.vy;
-    const ty = Math.floor(ny / TILE);
-    const x0 = Math.floor(mario.x / TILE), x1 = Math.floor((mario.x + mario.w - 0.01) / TILE);
+    const head = headBox({ x: mario.x, y: ny, w: mario.w, h: mario.h });
+    const x0 = Math.floor(head.x / TILE), x1 = Math.floor((head.x + head.w - 0.01) / TILE);
+    const ty = Math.floor(head.y / TILE);
     for (let tx = x0; tx <= x1; tx++) if (tileAt(tx, ty) === HIDDEN) { mario.y = (ty + 1) * TILE; mario.vy = 0; bump(tx, ty); hid = true; break; }
   }
   if (!hid) {
     mario.y += mario.vy;
-    hs = tileHits(mario);
-    if (hs.length) {
-      if (mario.vy > 0) { mario.y = Math.min(...hs.map((h) => h.ty * TILE)) - mario.h; mario.vy = 0; mario.grounded = true; }
-      else if (mario.vy < 0) {
-        const tx = Math.floor((mario.x + mario.w / 2) / TILE);
-        const ty = Math.min(...hs.map((h) => h.ty));
-        mario.y = Math.max(...hs.map((h) => (h.ty + 1) * TILE));
-        mario.vy = 0; bump(tx, ty);
-      }
+    if (mario.vy > 0) mario.grounded = landOn(mario, false);
+    else if (mario.vy < 0) {
+      const hit = bonkHead(mario);
+      if (hit) { bump(hit.tx, hit.ty); mario.grounded = false; }
+      else mario.grounded = false;
     } else mario.grounded = false;
   }
   const maxCam = COLS * TILE - VW;
@@ -623,7 +679,14 @@ function updateMario() {
   if (mario.x + mario.w > pole && mario.x < pole + 8 && mario.y < 208) grabFlag();
 }
 function stompCheck(e) {
-  return mario.vy > 0 && (mario.y + mario.h - mario.vy) <= e.y + 6 && overlap(mario, e);
+  if (mario.vy <= 0.2) return false;
+  const feet = mario.y + mario.h;
+  const prev = feet - mario.vy;
+  const overlapX = mario.x + 2 < e.x + e.w - 1 && mario.x + mario.w - 2 > e.x + 1;
+  return overlapX && prev <= e.y + 5 && feet >= e.y - 1 && feet <= e.y + e.h * 0.55;
+}
+function marioHurtbox() {
+  return { x: mario.x + 3, y: mario.y + 2, w: Math.max(1, mario.w - 6), h: Math.max(4, mario.h - 8) };
 }
 function updateEnemies() {
   for (const e of enemies) {
@@ -638,7 +701,7 @@ function updateEnemies() {
         if (overlap(e, o)) { o.flip = true; o.vy = -3; o.vx = Math.sign(e.vx) || 1; chainScore(); }
       }
     }
-    if (mode === "play" && overlap(mario, e) && mario.grow <= 0) {
+    if (mode === "play" && (stompCheck(e) || overlap(marioHurtbox(), e)) && mario.grow <= 0) {
       if (mario.star > 0) { flipKill(e); chainScore(); }
       else if (e.squash) continue;
       else if (stompCheck(e)) {

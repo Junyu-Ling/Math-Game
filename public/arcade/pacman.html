@@ -25,11 +25,11 @@
   canvas {
     flex: 0 0 auto;
     min-width: 0;
-    width: min(100%, calc((100vh - 108px) * 224 / 288));
-    width: min(100%, calc((100dvh - 108px) * 224 / 288));
+    width: min(100%, calc((100vh - 136px) * 224 / 288));
+    width: min(100%, calc((100dvh - 136px) * 224 / 288));
     max-width: 100%;
-    max-height: calc(100vh - 108px);
-    max-height: calc(100dvh - 108px);
+    max-height: calc(100vh - 136px);
+    max-height: calc(100dvh - 136px);
     height: auto;
     aspect-ratio: 224 / 288;
     background: #000;
@@ -72,9 +72,31 @@
     border-radius: 8px;
     font: 14px ui-monospace, monospace;
   }
+  .brand {
+    position: fixed;
+    z-index: 5;
+    top: 8px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #f4f7ff;
+    text-decoration: none;
+  }
+  .brand strong { font: 600 18px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.04em; }
+  .brand span {
+    color: #9aa4b8;
+    font: 500 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border: 1px solid #334;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
 </style>
 </head>
 <body>
+<a class="brand" href="/"><strong>ByteGame</strong><span>Play</span></a>
 <canvas id="c" width="224" height="288"></canvas>
 <p class="hint">Arrows / WASD · corner early · eat every dot</p>
 <div class="touch">
