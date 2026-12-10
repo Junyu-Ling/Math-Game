@@ -391,7 +391,7 @@ function ArcadeTile({
 
 export function Home() {
   return (
-    <div className="page home-page">
+    <div className="page">
       <section className="hero">
         <div>
           <h1>Play on a quiet table.</h1>

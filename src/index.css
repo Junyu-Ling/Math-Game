@@ -1,5 +1,5 @@
 :root {
-  --bg: #ffffff;
+  --bg: #f4f2ee;
   --bg-2: #ece8e2;
   --bg-3: #e4dfd7;
   --line: #e3ddd4;
@@ -93,7 +93,6 @@ button:disabled {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
 }
 
 .stage-frame:has(.arcade-frame),
@@ -109,7 +108,7 @@ button:disabled {
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
-  background: #ffffff;
+  background: #f4f2ee;
   display: flex;
 }
 
@@ -119,7 +118,7 @@ button:disabled {
   height: 100%;
   min-height: 0;
   border: 0;
-  background: #ffffff;
+  background: #f4f2ee;
 }
 
 .topbar {
@@ -1251,20 +1250,6 @@ h1 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
-}
-
-/* Home tiles match the reference card: about 490×425, three across on a wide screen. */
-.home-page {
-  width: min(1514px, calc(100% - 2 * var(--gutter)));
-}
-
-.home-page .game-grid {
-  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
-  gap: 22px;
-}
-
-.home-page .game-card {
-  min-height: 420px;
 }
 
 .section-note {
@@ -2718,9 +2703,7 @@ h1 {
     padding: 20px 18px 18px;
   }
   .account-grid,
-  .game-grid,
-  .home-page .game-grid { grid-template-columns: 1fr; }
-  .home-page .game-card { min-height: 0; }
+  .game-grid { grid-template-columns: 1fr; }
   .rate-hero-split { grid-template-columns: 1fr 1fr; }
   .foot span:last-child { display: none; }
 }
