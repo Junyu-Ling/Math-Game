@@ -216,9 +216,9 @@ function build(id) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
     apples.push({ x: 118, y: 118, w: 26, h: 26, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
     saves.push({ x: 258, y: 168, w: 16, h: 40, on: checkpoint.room === 1 && checkpoint.x > 180, sx: 200, sy: 154 });
-    spikes.push({ x: 248, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 202, phase: "wait", t: 0 });
-    spikes.push({ x: 264, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 196, phase: "wait", t: 0 });
-    spikes.push({ x: 280, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 200, phase: "wait", t: 0 });
+    spikes.push({ x: 248, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 248, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
+    spikes.push({ x: 264, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 264, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
+    spikes.push({ x: 280, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 280, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
     portals.push({ x: 352, y: 118, w: 22, h: 32, to: 2 });
   } else if (id === 2) {
     g(0, 0, 400, 16); g(0, 200, 150, 40); g(242, 188, 158, 52);
@@ -234,12 +234,12 @@ function build(id) {
     saves.push({ x: 358, y: 86, w: 16, h: 32, on: false, sx: 356, sy: 96 });
     portals.push({ x: 382, y: 86, w: 16, h: 32, to: 3 });
   } else if (id === 3) {
-    g(0, 200, 86, 40); g(120, 162, 70, 12); g(214, 200, 54, 16); g(306, 140, 48, 12); g(292, 176, 16, 64);
+    g(0, 200, 86, 40); g(120, 162, 70, 12); g(214, 200, 54, 16);
     spikes.push({ x: 86, y: 226, w: 314, h: 14, dir: "up" });
-    safe = { x: 300, y: 96, w: 60, h: 56 };
-    saves.push({ x: 314, y: 100, w: 16, h: 40, on: false, sx: 310, sy: 118 });
-    g(364, 108, 32, 12);
-    portals.push({ x: 372, y: 76, w: 16, h: 32, to: 4 });
+    safe = { x: 266, y: 46, w: 28, h: 40 };
+    saves.push({ x: 274, y: 52, w: 16, h: 28, on: false, sx: 270, sy: 64 });
+    g(348, 136, 52, 12);
+    portals.push({ x: 366, y: 104, w: 16, h: 32, to: 4 });
   } else {
     g(0, 188, 54, 52);
     const pads = [78, 118, 158, 198];
@@ -378,22 +378,53 @@ function updateWorld() {
     if (plat.x > plat.limit) { plat.x = plat.limit; plat.vx = 0; }
     plat.prev = before;
   }
-  const lure = room === 1 && player.x + player.w > 214 && player.x < 330;
-  for (const s of spikes) {
-    if (s.lure) {
-      if (s.phase === "wait") { if (lure) s.phase = "up"; }
-      else if (s.phase === "up") {
-        s.y = Math.max(s.peak, s.y - 4.2);
-        if (s.y <= s.peak) { s.phase = "hold"; s.t = 16; }
-      } else if (s.phase === "hold") {
-        if (--s.t <= 0) s.phase = "down";
-      } else if (s.phase === "down") {
-        s.y = Math.min(s.home, s.y + 2.4);
-        if (s.y >= s.home) { s.phase = "rest"; s.t = 32; }
-      } else if (s.phase === "rest") {
-        if (--s.t <= 0) s.phase = lure ? "up" : "wait";
+  const lures = spikes.filter((s) => s.lure);
+  if (lures.length) {
+    const lead = lures[0];
+    const near = player.x + player.w > 200 && player.x < 340;
+    if (lead.phase === "wait") {
+      if (near) lead.phase = "up";
+    } else if (lead.phase === "up") {
+      const y = Math.max(lead.peak, lead.y - 10);
+      for (const s of lures) s.y = y;
+      if (y <= lead.peak) { lead.phase = "hold"; lead.t = 12; }
+    } else if (lead.phase === "hold") {
+      if (--lead.t <= 0) {
+        lead.phase = "turn";
+        const mid = lures[1] ? lures[1].homeX : lead.homeX;
+        lead.shift = Math.max(-90, Math.min(70, player.x + 8 - mid));
       }
-    } else if (s.patrol) {
+    } else if (lead.phase === "turn") {
+      let done = true;
+      for (const s of lures) {
+        const target = s.homeX + lead.shift;
+        s.x += Math.sign(target - s.x) * Math.min(12, Math.abs(target - s.x));
+        if (Math.abs(s.x - target) > 1.5) done = false;
+      }
+      if (done) lead.phase = "slam";
+    } else if (lead.phase === "slam") {
+      const y = Math.min(lead.homeY, lead.y + 14);
+      for (const s of lures) s.y = y;
+      if (y >= lead.homeY) lead.phase = "back";
+    } else if (lead.phase === "back") {
+      let done = true;
+      for (const s of lures) {
+        s.x += Math.sign(s.homeX - s.x) * Math.min(10, Math.abs(s.homeX - s.x));
+        s.y = s.homeY;
+        if (Math.abs(s.x - s.homeX) > 1) done = false;
+      }
+      if (done) {
+        for (const s of lures) { s.x = s.homeX; s.y = s.homeY; }
+        lead.phase = "rest";
+        lead.t = 28;
+      }
+    } else if (lead.phase === "rest") {
+      if (--lead.t <= 0) lead.phase = near ? "up" : "wait";
+    }
+  }
+  for (const s of spikes) {
+    if (s.lure) continue;
+    else if (s.patrol) {
       if (s.pause > 0) s.pause--;
       else {
         s.x += s.vx;
