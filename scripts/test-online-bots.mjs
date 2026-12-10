@@ -322,6 +322,7 @@ function humanAction(game, s, id) {
     case "uno":
       return mineTurn ? M.uno.aiUno(s) : null;
     case "flip7": {
+      if (s.phase === "roundEnd") return { type: "continue" };
       if (!mineTurn) return null;
       if (s.phase === "target") return { type: "target", targetId: M.flip7.aiTarget(s) };
       if (s.phase === "action") return cur.pendingFlip3 > 0 ? { type: "hit" } : { type: M.flip7.aiDecide(s) };

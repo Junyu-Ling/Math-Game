@@ -39,8 +39,27 @@ return false
 `;
 
 const mem = new Map();
+/** Keys whose latest write is only in memory because Redis rejected the command. */
+const dirty = new Set();
+/** Keys deleted locally while Redis was unreachable, so a stale GET cannot bring them back. */
+const tombs = new Set();
 let redis = null;
 let redisTried = false;
+
+const REDIS_TRANSIENT = /ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|EAI_AGAIN|ENOTFOUND|NR_CLOSED|SocketClosed|Connection is closed|stream isn't writeable|Command timed out/i;
+
+if (!globalThis.__axiomRedisGuard) {
+  globalThis.__axiomRedisGuard = true;
+  process.on("unhandledRejection", (err) => {
+    console.error("[lobby] unhandledRejection", err);
+  });
+  process.on("uncaughtException", (err) => {
+    console.error("[lobby] uncaughtException", err);
+    if (REDIS_TRANSIENT.test(String(err?.message || err || ""))) return;
+    console.error("[lobby] fatal exception, exiting");
+    process.exit(1);
+  });
+}
 let modsCache = null;
 
 function uid(prefix) {
@@ -115,6 +134,16 @@ function noteRedisError(err) {
   redisDownReason = msg;
 }
 
+let lastRedisLog = 0;
+function noteRedisTransient(err) {
+  noteRedisError(err);
+  const msg = String(err?.message || err || "");
+  if (!REDIS_TRANSIENT.test(msg) && !REDIS_FATAL.test(msg)) return;
+  if (Date.now() - lastRedisLog < 5000) return;
+  lastRedisLog = Date.now();
+  console.warn(`[lobby] Redis command failed (${msg.slice(0, 160)}). Keeping the last room write.`);
+}
+
 export function redisHealthy() {
   return Boolean(process.env.REDIS_URL) && Date.now() >= redisDownUntil;
 }
@@ -135,18 +164,25 @@ function client() {
     redisTried = true;
     const tls = url.startsWith("rediss://") ? { rejectUnauthorized: true } : undefined;
     redis = new Redis(url, {
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: true,
+      maxRetriesPerRequest: 2,
+      // A queued command would replay after reconnect and could overwrite a newer room write.
+      enableOfflineQueue: false,
       connectTimeout: 4000,
       lazyConnect: false,
+      retryStrategy(times) {
+        return Math.min(2000, 200 * times);
+      },
+      reconnectOnError(err) {
+        return REDIS_TRANSIENT.test(String(err?.message || err || ""));
+      },
       tls,
     });
-    redis.on("error", (err) => noteRedisError(err));
+    redis.on("error", (err) => noteRedisTransient(err));
     // Command rejections (quota, auth…) never reach the 'error' event — watch them here.
     const send = redis.sendCommand.bind(redis);
     redis.sendCommand = (cmd, stream) => {
       const p = send(cmd, stream);
-      if (p && typeof p.catch === "function") p.catch(noteRedisError);
+      if (p && typeof p.catch === "function") p.catch((err) => noteRedisTransient(err));
       return p;
     };
   }
@@ -168,13 +204,19 @@ function memSet(key, raw, ttlSec) {
 }
 
 async function kvGet(key) {
+  if (tombs.has(key)) return null;
+  if (dirty.has(key)) {
+    const local = memGet(key);
+    if (local != null) return local;
+    dirty.delete(key);
+  }
   const r = client();
   if (r) {
     try {
       const v = await r.get(key);
       if (v != null) return v;
-    } catch {
-      /* memory */
+    } catch (err) {
+      noteRedisTransient(err);
     }
   }
   return memGet(key);
@@ -182,17 +224,18 @@ async function kvGet(key) {
 
 async function kvSet(key, value, ttlSec) {
   const raw = typeof value === "string" ? value : JSON.stringify(value);
-  const r = client();
-  if (r) {
-    try {
-      if (ttlSec) await r.set(key, raw, "EX", ttlSec);
-      else await r.set(key, raw);
-      return;
-    } catch {
-      /* memory */
-    }
-  }
+  tombs.delete(key);
   memSet(key, raw, ttlSec);
+  dirty.add(key);
+  const r = client();
+  if (!r) return;
+  try {
+    if (ttlSec) await r.set(key, raw, "EX", ttlSec);
+    else await r.set(key, raw);
+    dirty.delete(key);
+  } catch (err) {
+    noteRedisTransient(err);
+  }
 }
 
 async function kvSetNx(key, value, ttlSec) {
@@ -205,7 +248,7 @@ async function kvSetNx(key, value, ttlSec) {
     } catch (err) {
       // A failed lock must not succeed in this process's memory. Two instances would
       // both rewrite the room and the later save would throw the other player's move away.
-      noteRedisError(err);
+      noteRedisTransient(err);
       throw new Error("Lobby store unavailable");
     }
   }
@@ -318,15 +361,20 @@ export async function waitWake(userId, timeoutMs) {
 }
 
 async function kvDel(key) {
-  const r = client();
-  if (r) {
-    try {
-      await r.del(key);
-    } catch {
-      /* memory */
-    }
-  }
   mem.delete(key);
+  dirty.delete(key);
+  const r = client();
+  if (!r) {
+    tombs.delete(key);
+    return;
+  }
+  try {
+    await r.del(key);
+    tombs.delete(key);
+  } catch (err) {
+    noteRedisTransient(err);
+    tombs.add(key);
+  }
 }
 
 async function sadd(key, member, ttlSec) {
@@ -1654,21 +1702,39 @@ async function saveRoom(room, opts = {}) {
     tapeId: room.tapeId || "",
     watchers: Array.isArray(room.watchers) ? room.watchers.map(String) : [],
     archived: Boolean(room.archived),
+    actionIds: Array.isArray(room.actionIds) ? room.actionIds.slice(-48) : [],
   };
+  const roomKey = `axiom:room:${room.id}`;
+  const raw = JSON.stringify(rec);
   const r = client();
   if (r) {
     try {
       const pipe = r.pipeline();
-      pipe.set(`axiom:room:${room.id}`, JSON.stringify(rec), "EX", ROOM_SEC);
-      for (const id of humanSeatIds(room.seats)) pipe.set(`axiom:seat:${id}`, room.id, "EX", ROOM_SEC);
-      await pipe.exec();
-    } catch {
-      await kvSet(`axiom:room:${room.id}`, rec, ROOM_SEC);
-      for (const id of humanSeatIds(room.seats)) await kvSet(`axiom:seat:${id}`, room.id, ROOM_SEC);
+      pipe.set(roomKey, raw, "EX", ROOM_SEC);
+      for (const id of humans) pipe.set(`axiom:seat:${id}`, room.id, "EX", ROOM_SEC);
+      const rows = await pipe.exec();
+      if (!rows || rows.some((row) => row && row[0])) {
+        throw (rows && rows.find((row) => row && row[0])?.[0]) || new Error("Redis pipeline failed");
+      }
+      tombs.delete(roomKey);
+      memSet(roomKey, raw, ROOM_SEC);
+      dirty.delete(roomKey);
+      for (const id of humans) {
+        const seatKey = `axiom:seat:${id}`;
+        tombs.delete(seatKey);
+        memSet(seatKey, room.id, ROOM_SEC);
+        dirty.delete(seatKey);
+      }
+    } catch (err) {
+      // The room object already includes this action. A failed SET must not leave Redis's
+      // older copy as the next read, or the same hit is applied twice.
+      noteRedisTransient(err);
+      await kvSet(roomKey, rec, ROOM_SEC);
+      for (const id of humans) await kvSet(`axiom:seat:${id}`, room.id, ROOM_SEC);
     }
   } else {
-    await kvSet(`axiom:room:${room.id}`, rec, ROOM_SEC);
-    for (const id of humanSeatIds(room.seats)) await kvSet(`axiom:seat:${id}`, room.id, ROOM_SEC);
+    await kvSet(roomKey, rec, ROOM_SEC);
+    for (const id of humans) await kvSet(`axiom:seat:${id}`, room.id, ROOM_SEC);
   }
   if (!opts.skipRemember) await rememberSeats(room);
   const wake = [...new Set([...humanSeatIds(room.seats), ...(room.watchers || []).map(String)])];
@@ -1984,6 +2050,13 @@ async function expireArrangeCore(room, force = false) {
     room.state = room.mods.ecard.finishEcardRps(room.state);
   } else if (room.game === "gomoku" && room.state.nigiriReveal && room.state.phase === "nigiri" && room.mods.gomoku.finishGomokuNigiri) {
     room.state = room.mods.gomoku.finishGomokuNigiri(room.state);
+  } else if (room.game === "flip7" && room.state?.phase === "roundEnd" && room.mods?.flip?.continueFlipRound) {
+    room.state = room.mods.flip.continueFlipRound(room.state);
+    room.endsAt = null;
+    armCpuThink(room);
+    room.seq = (room.seq || 0) + 1;
+    await saveRoom(room);
+    return;
   } else if (room.game === "snake") {
     const humans = (room.state.players || []).filter((p) => p.human !== false);
     if (!humans.length) {
@@ -2262,6 +2335,16 @@ function mixCodaCpus(state, mods) {
 }
 
 const CPU_THINK_MS = 400;
+const FLIP_RESOLVE_MS = 900;
+
+function noteFlipResolve(room, beforePhase) {
+  if (room?.game !== "flip7") return;
+  if (room.state?.phase === "roundEnd" && beforePhase !== "roundEnd") {
+    room.endsAt = Date.now() + FLIP_RESOLVE_MS;
+  } else if (beforePhase === "roundEnd" && room.state?.phase !== "roundEnd") {
+    room.endsAt = null;
+  }
+}
 
 function cpuIsToAct(room) {
   const s = room?.state;
@@ -2491,19 +2574,29 @@ async function playOneCpuTurn(room) {
   }
 
   if (room.game === "flip7") {
+    const beforePhase = s.phase;
     const cur = s.players[s.turn];
+    if (s.phase === "roundEnd") {
+      room.state = mods.flip.continueFlipRound(s);
+      if (room.state === s) return false;
+      noteFlipResolve(room, beforePhase);
+      return true;
+    }
     if (s.phase === "target") {
       if (!isCpuPlayer(cur)) return false;
       room.state = mods.flip.applyFlipAction(s, cur.id, { type: "target", targetId: mods.flip.aiTarget(s) });
+      noteFlipResolve(room, beforePhase);
       return true;
     }
     if (s.phase === "action") {
       if (cur.pendingFlip3 > 0) {
         room.state = mods.flip.applyFlipAction(s, cur.id, { type: "hit" });
+        noteFlipResolve(room, beforePhase);
         return true;
       }
       if (!isCpuPlayer(cur)) return false;
       room.state = mods.flip.applyFlipAction(s, cur.id, { type: mods.flip.aiDecide(s) });
+      noteFlipResolve(room, beforePhase);
       return true;
     }
     return false;
@@ -2713,6 +2806,8 @@ const OPEN_TABLES = new Set([
   // "ludo",
 ]);
 
+const actionFlights = new Map();
+
 export async function applyRoomAction(user, roomId, action, mods) {
   void touchPresence(user);
   if (
@@ -2722,12 +2817,27 @@ export async function applyRoomAction(user, roomId, action, mods) {
   ) {
     return applySnakeControl(user, action);
   }
-  mods = mods || (await getMods());
-  const peek = await getRoomRecord(roomId);
-  if (!peek || !peek.seats.includes(user.id)) throw new Error("Game not found");
-  // Snake world keeps its own lock-free tick loop; every other table is serialised per room.
-  if (peek.game === "snake") return applyRoomActionLocked(user, roomId, action, mods);
-  return withRoomLock(roomId, () => applyRoomActionLocked(user, roomId, action, mods));
+  const actionId = action && action.actionId ? String(action.actionId) : "";
+  const flightKey = actionId ? `${roomId}:${user.id}:${actionId}` : "";
+  if (flightKey) {
+    const pending = actionFlights.get(flightKey);
+    if (pending) return pending;
+  }
+  const run = (async () => {
+    mods = mods || (await getMods());
+    const peek = await getRoomRecord(roomId);
+    if (!peek || !peek.seats.includes(user.id)) throw new Error("Game not found");
+    // Snake world keeps its own lock-free tick loop; every other table is serialised per room.
+    if (peek.game === "snake") return applyRoomActionLocked(user, roomId, action, mods);
+    return withRoomLock(roomId, () => applyRoomActionLocked(user, roomId, action, mods));
+  })();
+  if (flightKey) {
+    actionFlights.set(flightKey, run);
+    void run.finally(() => {
+      if (actionFlights.get(flightKey) === run) actionFlights.delete(flightKey);
+    });
+  }
+  return run;
 }
 
 async function applyRoomActionLocked(user, roomId, action, mods) {
@@ -2735,6 +2845,9 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
   if (!rec || !rec.seats.includes(user.id)) throw new Error("Game not found");
   const room = { ...rec, mods };
   await expireArrangeCore(room);
+  if (action?.actionId && (room.actionIds || []).map(String).includes(String(action.actionId))) {
+    return publicRoom(room, user.id);
+  }
   if (action && action.type === "tick") {
     await expireArrangeCore(room, true);
     return publicRoom(room, user.id);
@@ -2758,6 +2871,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
       room.readyIds = [];
       armCpuThink(room);
     }
+    if (action?.actionId) room.actionIds = [...(room.actionIds || []), String(action.actionId)].slice(-48);
     room.seq = (room.seq || 0) + 1;
     await saveRoom(room, { skipRemember: true });
     return publicRoom(room, user.id);
@@ -2772,6 +2886,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
     }
   } else if (room.game === "flip7") {
     room.state = mods.flip.applyFlipAction(room.state, user.id, action);
+    noteFlipResolve(room, before.phase);
   } else if (room.game === "bj") {
     room.state = mods.bj.applyBjDuelAction(room.state, user.id, action);
   } else if (room.game === "m24") {
@@ -2818,6 +2933,9 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
     room.state = mods.army.applyArmyAction(room.state, user.id, action);
   }
   armCpuThink(room);
+  if (action?.actionId && room.state !== before) {
+    room.actionIds = [...(room.actionIds || []), String(action.actionId)].slice(-48);
+  }
   room.seq = (room.seq || 0) + 1;
   await saveRoom(room, { skipRemember: true });
   return publicRoom(room, user.id);
@@ -3019,6 +3137,8 @@ async function noteQuit(room, userId) {
 async function settleLiveLeave(rec, userId) {
   const id = String(userId);
   if (!rec || !isLiveMatchState(rec.game, rec.state) || !QUIT_GAMES.has(rec.game)) return false;
+  const seat = (rec.state?.players || []).find((p) => String(p.id) === id);
+  if (seat?.status === "left") return false;
   const dropped = dropLeaver(rec, id);
   rec.state = dropped || applyForfeit(rec.state, rec.game, id);
   rec.endsAt = null;
@@ -3114,13 +3234,29 @@ export async function leaveRoom(userId, expectedRoomId = null) {
     return snapshot(userId);
   }
 
-  await settleLiveLeave(rec, String(userId));
-  const view = publicRoom(rec, userId)?.view ?? rec.state;
-  const settled = { ...view, forfeit: true, forfeitId: String(userId), message: "You left. You lose." };
-  await kvSet(`axiom:result:${userId}`, { game: rec.game, view: settled }, 60);
-  await releaseSeat(rec, userId);
+  const outcome = await withRoomLock(rid, async () => {
+    const fresh = (await attachMods(await getRoomRecord(rid))) || rec;
+    fresh.mods = rec.mods || fresh.mods;
+    if (!isLiveMatchState(fresh.game, fresh.state)) return { live: false };
+    const seat = (fresh.state?.players || []).find((p) => String(p.id) === String(userId));
+    if (seat?.status === "left") return { live: true, already: true };
+    const counted = await settleLiveLeave(fresh, String(userId));
+    if (!counted) return { live: true, already: true };
+    const view = publicRoom(fresh, userId)?.view ?? fresh.state;
+    const settled = { ...view, forfeit: true, forfeitId: String(userId), message: "You left. You lose." };
+    await kvSet(`axiom:result:${userId}`, { game: fresh.game, view: settled }, 60);
+    await releaseSeat(fresh, userId);
+    return { live: true, settled, game: fresh.game };
+  }, { exclusive: true });
+  if (outcome === false) throw new Error("Lobby store unavailable");
+  if (!outcome || outcome.live === false) {
+    const again = await attachMods(await getRoomRecord(rid));
+    if (again) await releaseSeat(again, userId);
+    return snapshot(userId);
+  }
   const snap = await snapshot(userId);
-  return { ...snap, settlement: { game: rec.game, view: settled } };
+  if (outcome.settled) return { ...snap, settlement: { game: outcome.game, view: outcome.settled } };
+  return snap;
 }
 
 function publicRoom(room, viewerId) {

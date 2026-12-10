@@ -62,6 +62,10 @@ export type FlipState = {
   winnerId: string | null;
   log: FlipLog[];
   goal: number;
+  /** Increments once per accepted hit / stay / target so a double submit can be ignored. */
+  ply?: number;
+  /** Recent client action ids. A retry of the same id must not draw again. */
+  recentActionIds?: string[];
   /** Turn indexes to restore after an immediate Flip Three sequence. */
   resume: number[];
   /** Present only in solo practice. */
@@ -153,6 +157,7 @@ export function startFlip7Lobby(people: Array<{ id: string; name: string; human?
     lastCard: null,
     winnerId: null,
     goal: 200,
+    ply: 0,
     resume: [],
     burst: null,
     log: [{ id: uid("l"), text: `Table ${players.length}. Add CPUs or invite, then start with 2+ players.` }],
@@ -174,6 +179,7 @@ export function startFlip7Table(people: Array<{ id: string; name: string; human?
     lastCard: null,
     winnerId: null,
     goal: 200,
+    ply: 0,
     resume: [],
     burst: null,
     log: [{ id: uid("l"), text: `${players.map((p) => p.name).join(" · ")}. Hit / Stay. First to 200.` }],
@@ -279,6 +285,15 @@ function solo(state: FlipState): boolean {
   return state.players.length === 1;
 }
 
+/** A row that already busted or made Flip 7 must not keep those cards and stay active. */
+function areaFault(area: FlipCard[]): "bust" | "flip7" | null {
+  const numbers = area.filter((c) => c.kind === "number").map((c) => c.value);
+  const unique = new Set(numbers);
+  if (numbers.length !== unique.size) return "bust";
+  if (unique.size >= 7) return "flip7";
+  return null;
+}
+
 function takeCard(state: FlipState): { state: FlipState; card: FlipCard } {
   let deck = state.deck;
   let discard = state.discard;
@@ -299,6 +314,9 @@ export function hit(state: FlipState): FlipState {
   if (state.phase !== "action") return state;
   const me = currentFlip(state);
   if (me.status !== "active") return handoff(state);
+  // A previous hit already put a bust or Flip 7 on the table and skipped the settle.
+  // Draw nothing else — finish that row first.
+  if (areaFault(me.area)) return afterHit(state, me.id);
   if (solo(state) && state.deck.length === 0) return stay(state);
   // Clear prior FX so a new bust boom can mount cleanly.
   const pulled = takeCard({ ...state, burst: null });
@@ -357,9 +375,25 @@ export function hit(state: FlipState): FlipState {
 function afterHit(state: FlipState, playerId: string): FlipState {
   const me = state.players.find((p) => p.id === playerId);
   if (!me) return state;
+  // Freeze-on-self has already stayed. Still hand the turn off; only an active row can bust or Flip 7.
+  const numbers = me.area.filter((c) => c.kind === "number").map((c) => c.value);
+  const unique = new Set(numbers);
+  if (me.status === "active" && numbers.length !== unique.size) {
+    const dupValue = numbers.find((n, i) => numbers.indexOf(n) !== i);
+    const dupCard =
+      [...me.area].reverse().find((c) => c.kind === "number" && c.value === dupValue) ?? me.area[me.area.length - 1]!;
+    const held = me.area.filter((c) => c.id !== dupCard.id);
+    const at = numberSum(held);
+    let next = withPlayer(state, me.id, (p) => ({ ...p, area: [], status: "bust", pendingFlip3: 0 }));
+    next = sealRecord(pushDraw(next, dupCard, "bust", at), "bust", 0);
+    next.discard = [...next.discard, ...me.area];
+    next.burst = { playerId: me.id, id: uid("boom"), kind: "bust", saveCard: dupCard, held };
+    next.log = [...next.log, { id: uid("l"), text: `${me.name} busts (duplicate ${dupCard.value}). Round scores 0.`, tone: "bad" }];
+    return handoff(next);
+  }
   const scored = areaScore(me.area);
   const idx = state.players.findIndex((p) => p.id === playerId);
-  if (scored.flip7) {
+  if (me.status === "active" && scored.flip7) {
     let next = withPlayer(state, me.id, (p) => ({
       ...p,
       status: "flip7" as const,
@@ -591,9 +625,22 @@ function clearSkip(state: FlipState, ids: string[]): FlipState {
   return { ...state, players: state.players.map((p) => (skip.has(p.id) ? { ...p, skipTurn: false } : p)) };
 }
 
+/** Hold bust / Flip 7 / stay on the table until something explicitly continues the round. */
+function beginRoundEnd(state: FlipState): FlipState {
+  if (state.phase === "over" || state.phase === "roundEnd") return state;
+  const won = awardIfGoal(state);
+  if (won) return won;
+  return { ...state, phase: "roundEnd", pendingAction: null };
+}
+
+export function continueFlipRound(state: FlipState): FlipState {
+  if (state.phase !== "roundEnd") return state;
+  return newRound({ ...state, phase: "action" });
+}
+
 export function advance(state: FlipState): FlipState {
   if (state.phase === "over") return state;
-  if (allSettled(state)) return newRound(state);
+  if (allSettled(state)) return beginRoundEnd(state);
   let i = state.turn;
   const skipped: string[] = [];
   for (let n = 0; n < state.players.length; n++) {
@@ -637,28 +684,73 @@ export function aiDecide(state: FlipState): "hit" | "stay" {
   return "hit";
 }
 
+type FlipStamp = {
+  /** Client id for this click. The same id must not draw a second card. */
+  actionId?: string;
+  atRound?: number;
+  atTurn?: number;
+  atPhase?: FlipPhase;
+  atPly?: number;
+};
+
 export type FlipAction =
-  | { type: "hit" }
-  | { type: "stay" }
-  | { type: "target"; targetId: string }
-  | { type: "start" }
-  | { type: "ready" };
+  | ({ type: "hit" } & FlipStamp)
+  | ({ type: "stay" } & FlipStamp)
+  | ({ type: "target"; targetId: string } & FlipStamp)
+  | ({ type: "start" } & FlipStamp)
+  | ({ type: "ready" } & FlipStamp)
+  | ({ type: "continue" } & FlipStamp);
+
+function snapshotOk(state: FlipState, action: FlipAction): boolean {
+  if (action.atRound != null && action.atRound !== state.round) return false;
+  if (action.atTurn != null && action.atTurn !== state.turn) return false;
+  if (action.atPhase != null && action.atPhase !== state.phase) return false;
+  if (action.atPly != null && action.atPly !== (state.ply ?? 0)) return false;
+  return true;
+}
+
+function remember(next: FlipState, prev: FlipState, action: FlipAction): FlipState {
+  if (next === prev) return prev;
+  let stamped = next;
+  if (action.type === "hit" || action.type === "stay" || action.type === "target") {
+    stamped = { ...stamped, ply: (prev.ply ?? 0) + 1 };
+  }
+  if (action.actionId) {
+    stamped = {
+      ...stamped,
+      recentActionIds: [...(prev.recentActionIds ?? []), action.actionId].slice(-32),
+    };
+  }
+  return stamped;
+}
 
 export function applyFlipAction(state: FlipState, actorId: string, action: FlipAction): FlipState {
   if (!state.players.some((p) => p.id === actorId)) return state;
+  if (action.actionId && (state.recentActionIds ?? []).includes(action.actionId)) return state;
+  if (state.phase === "over") return state;
   if (state.phase === "lobby") {
     if (action.type === "start" && state.players[0]?.id === actorId && state.players.length >= 2) {
-      return startFlip7Table(state.players);
+      return remember(startFlip7Table(state.players), state, action);
     }
     return state;
   }
-  if (state.phase === "over") return state;
+  // A second hit while the bust / Flip 7 is still on the table must not draw the next round.
+  if (state.phase === "roundEnd") {
+    if (action.type === "continue") return remember(continueFlipRound(state), state, action);
+    return state;
+  }
+  if (action.type === "continue") return state;
+  if ((action.type === "hit" || action.type === "stay" || action.type === "target") && !snapshotOk(state, action)) {
+    return state;
+  }
   const cur = currentFlip(state);
   if (cur.id !== actorId) return state;
-  if (action.type === "hit") return hit(state);
-  if (action.type === "stay") return stay(state);
-  if (action.type === "target") return applyTarget(state, action.targetId);
-  return state;
+  let next = state;
+  if (action.type === "hit") next = hit(state);
+  else if (action.type === "stay") next = stay(state);
+  else if (action.type === "target") next = applyTarget(state, action.targetId);
+  else return state;
+  return remember(next, state, action);
 }
 
 export function aiTarget(state: FlipState): string {

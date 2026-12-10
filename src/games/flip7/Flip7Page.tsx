@@ -30,7 +30,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
-import { CPU_THINK_MS, wait } from "../../lib/shuffle";
+import { CPU_THINK_MS, uid, wait } from "../../lib/shuffle";
 
 function aroundYou<T extends { id: string }>(players: T[], youId: string) {
   const i = Math.max(0, players.findIndex((p) => String(p.id) === youId));
@@ -253,25 +253,41 @@ export function Flip7Page() {
     ? [...state.players].sort((a, b) => liveTotal(b) - liveTotal(a) || a.name.localeCompare(b.name))[0]?.id ?? null
     : null;
 
+  const actLock = useRef("");
+  useEffect(() => {
+    actLock.current = "";
+  }, [state?.round, state?.turn, state?.phase, state?.ply]);
+
   useEffect(() => {
     if (!practice || !local || local.phase === "over" || local.phase === "lobby") return;
-    const actor = currentFlip(local);
-    const forced = local.phase === "action" && actor.pendingFlip3 > 0;
-    if (actor.human && !forced) return;
     let stop = false;
-    void (async () => {
-      await wait(
-        local.burst?.kind === "save"
-          ? 1550
+    const hold =
+      local.phase === "roundEnd"
+        ? local.burst?.kind === "bust"
+          ? 1700
           : local.burst?.kind === "freeze" || local.burst?.kind === "flip7"
             ? 1650
-            : local.burst?.kind === "bust"
-              ? 1700
-              : CPU_THINK_MS,
+            : 700
+        : 0;
+    const actor = currentFlip(local);
+    const forced = local.phase === "action" && actor.pendingFlip3 > 0;
+    if (local.phase !== "roundEnd" && actor.human && !forced) return;
+    void (async () => {
+      await wait(
+        local.phase === "roundEnd"
+          ? hold
+          : local.burst?.kind === "save"
+            ? 1550
+            : local.burst?.kind === "freeze" || local.burst?.kind === "flip7"
+              ? 1650
+              : local.burst?.kind === "bust"
+                ? 1700
+                : CPU_THINK_MS,
       );
       if (stop) return;
       setLocal((s) => {
         if (!s || s.phase === "lobby" || s.phase === "over") return s;
+        if (s.phase === "roundEnd") return applyFlipAction(s, currentFlip(s).id, { type: "continue" });
         const cur = currentFlip(s);
         if (s.phase === "target") {
           if (cur.human) return s;
@@ -288,14 +304,32 @@ export function Flip7Page() {
   }, [practice, local]);
 
   function act(action: FlipAction) {
+    const stamped: FlipAction = {
+      ...action,
+      actionId: uid("act"),
+      atRound: state?.round,
+      atTurn: state?.turn,
+      atPhase: state?.phase,
+      atPly: state?.ply ?? 0,
+    };
+    if (action.type === "hit" || action.type === "stay" || action.type === "target") {
+      const key = `${stamped.atRound}|${stamped.atTurn}|${stamped.atPhase}|${stamped.atPly}|${action.type}|${
+        action.type === "target" ? action.targetId : ""
+      }`;
+      if (myTurn && actLock.current === key) return;
+      if (myTurn) actLock.current = key;
+    }
     if (room) {
-      void lobby.sendAction(action);
+      void lobby.sendAction(stamped).catch(() => {
+        actLock.current = "";
+      });
       return;
     }
     setLocal((s) => {
       if (!s || !me) return s;
-      const id = action.type === "start" || action.type === "ready" ? me.id : currentFlip(s).id;
-      return applyFlipAction(s, id, action);
+      // Always the seated human. Using whoever the turn just moved to dealt a second card
+      // and wiped the bust / Flip 7 the first click had already earned.
+      return applyFlipAction(s, me.id, stamped);
     });
   }
 
@@ -307,6 +341,12 @@ export function Flip7Page() {
 
   const statusText = (() => {
     if (!state || !me) return "";
+    if (state.phase === "roundEnd") {
+      if (flip7Fx || state.burst?.kind === "flip7") return "Flip 7! +15";
+      if (state.burst?.kind === "bust") return "Bust.";
+      if (freezeFx || state.burst?.kind === "freeze") return "Frozen!";
+      return "Round settled.";
+    }
     if (state.phase === "over") {
       return (
         forfeitText(state) ||

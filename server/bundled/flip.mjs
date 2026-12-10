@@ -85,6 +85,7 @@ function startFlip7Lobby(people) {
     lastCard: null,
     winnerId: null,
     goal: 200,
+    ply: 0,
     resume: [],
     burst: null,
     log: [{ id: uid("l"), text: `Table ${players.length}. Add CPUs or invite, then start with 2+ players.` }]
@@ -105,6 +106,7 @@ function startFlip7Table(people) {
     lastCard: null,
     winnerId: null,
     goal: 200,
+    ply: 0,
     resume: [],
     burst: null,
     log: [{ id: uid("l"), text: `${players.map((p) => p.name).join(" \xB7 ")}. Hit / Stay. First to 200.` }]
@@ -190,6 +192,13 @@ function hasSecondChance(area) {
 function solo(state) {
   return state.players.length === 1;
 }
+function areaFault(area) {
+  const numbers = area.filter((c) => c.kind === "number").map((c) => c.value);
+  const unique = new Set(numbers);
+  if (numbers.length !== unique.size) return "bust";
+  if (unique.size >= 7) return "flip7";
+  return null;
+}
 function takeCard(state) {
   let deck = state.deck;
   let discard = state.discard;
@@ -208,6 +217,7 @@ function hit(state) {
   if (state.phase !== "action") return state;
   const me = currentFlip(state);
   if (me.status !== "active") return handoff(state);
+  if (areaFault(me.area)) return afterHit(state, me.id);
   if (solo(state) && state.deck.length === 0) return stay(state);
   const pulled = takeCard({ ...state, burst: null });
   const card = pulled.card;
@@ -260,9 +270,23 @@ function hit(state) {
 function afterHit(state, playerId) {
   const me = state.players.find((p) => p.id === playerId);
   if (!me) return state;
+  const numbers = me.area.filter((c) => c.kind === "number").map((c) => c.value);
+  const unique = new Set(numbers);
+  if (me.status === "active" && numbers.length !== unique.size) {
+    const dupValue = numbers.find((n, i) => numbers.indexOf(n) !== i);
+    const dupCard = [...me.area].reverse().find((c) => c.kind === "number" && c.value === dupValue) ?? me.area[me.area.length - 1];
+    const held = me.area.filter((c) => c.id !== dupCard.id);
+    const at = numberSum(held);
+    let next = withPlayer(state, me.id, (p) => ({ ...p, area: [], status: "bust", pendingFlip3: 0 }));
+    next = sealRecord(pushDraw(next, dupCard, "bust", at), "bust", 0);
+    next.discard = [...next.discard, ...me.area];
+    next.burst = { playerId: me.id, id: uid("boom"), kind: "bust", saveCard: dupCard, held };
+    next.log = [...next.log, { id: uid("l"), text: `${me.name} busts (duplicate ${dupCard.value}). Round scores 0.`, tone: "bad" }];
+    return handoff(next);
+  }
   const scored = areaScore(me.area);
   const idx = state.players.findIndex((p) => p.id === playerId);
-  if (scored.flip7) {
+  if (me.status === "active" && scored.flip7) {
     let next = withPlayer(state, me.id, (p) => ({
       ...p,
       status: "flip7",
@@ -476,9 +500,19 @@ function clearSkip(state, ids) {
   const skip = new Set(ids);
   return { ...state, players: state.players.map((p) => skip.has(p.id) ? { ...p, skipTurn: false } : p) };
 }
+function beginRoundEnd(state) {
+  if (state.phase === "over" || state.phase === "roundEnd") return state;
+  const won = awardIfGoal(state);
+  if (won) return won;
+  return { ...state, phase: "roundEnd", pendingAction: null };
+}
+function continueFlipRound(state) {
+  if (state.phase !== "roundEnd") return state;
+  return newRound({ ...state, phase: "action" });
+}
 function advance(state) {
   if (state.phase === "over") return state;
-  if (allSettled(state)) return newRound(state);
+  if (allSettled(state)) return beginRoundEnd(state);
   let i = state.turn;
   const skipped = [];
   for (let n = 0; n < state.players.length; n++) {
@@ -520,21 +554,53 @@ function aiDecide(state) {
   if (me.area.length === 0) return "hit";
   return "hit";
 }
+function snapshotOk(state, action) {
+  if (action.atRound != null && action.atRound !== state.round) return false;
+  if (action.atTurn != null && action.atTurn !== state.turn) return false;
+  if (action.atPhase != null && action.atPhase !== state.phase) return false;
+  if (action.atPly != null && action.atPly !== (state.ply ?? 0)) return false;
+  return true;
+}
+function remember(next, prev, action) {
+  if (next === prev) return prev;
+  let stamped = next;
+  if (action.type === "hit" || action.type === "stay" || action.type === "target") {
+    stamped = { ...stamped, ply: (prev.ply ?? 0) + 1 };
+  }
+  if (action.actionId) {
+    stamped = {
+      ...stamped,
+      recentActionIds: [...prev.recentActionIds ?? [], action.actionId].slice(-32)
+    };
+  }
+  return stamped;
+}
 function applyFlipAction(state, actorId, action) {
   if (!state.players.some((p) => p.id === actorId)) return state;
+  if (action.actionId && (state.recentActionIds ?? []).includes(action.actionId)) return state;
+  if (state.phase === "over") return state;
   if (state.phase === "lobby") {
     if (action.type === "start" && state.players[0]?.id === actorId && state.players.length >= 2) {
-      return startFlip7Table(state.players);
+      return remember(startFlip7Table(state.players), state, action);
     }
     return state;
   }
-  if (state.phase === "over") return state;
+  if (state.phase === "roundEnd") {
+    if (action.type === "continue") return remember(continueFlipRound(state), state, action);
+    return state;
+  }
+  if (action.type === "continue") return state;
+  if ((action.type === "hit" || action.type === "stay" || action.type === "target") && !snapshotOk(state, action)) {
+    return state;
+  }
   const cur = currentFlip(state);
   if (cur.id !== actorId) return state;
-  if (action.type === "hit") return hit(state);
-  if (action.type === "stay") return stay(state);
-  if (action.type === "target") return applyTarget(state, action.targetId);
-  return state;
+  let next = state;
+  if (action.type === "hit") next = hit(state);
+  else if (action.type === "stay") next = stay(state);
+  else if (action.type === "target") next = applyTarget(state, action.targetId);
+  else return state;
+  return remember(next, state, action);
 }
 function aiTarget(state) {
   const me = currentFlip(state);
@@ -566,6 +632,7 @@ export {
   applyTarget,
   areaScore,
   cardLabel,
+  continueFlipRound,
   currentFlip,
   hit,
   leaveFlip7,

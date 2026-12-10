@@ -721,7 +721,7 @@ function playUntil(start, step, cap, name) {
       continue;
     }
     if (s.phase === "roundEnd") {
-      s = flip.applyFlipAction(s, actor.id, { type: "hit" });
+      s = flip.continueFlipRound(s);
       continue;
     }
     const decide = flip.aiDecide(s);

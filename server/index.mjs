@@ -65,8 +65,13 @@ if (!fs.existsSync(DATA)) fs.writeFileSync(DATA, "[]");
 
 const redis = new Redis(process.env.REDIS_URL || "redis://127.0.0.1:6379", {
   maxRetriesPerRequest: 1,
+  enableOfflineQueue: false,
+  connectTimeout: 4000,
   retryStrategy(times) {
     return Math.min(4000, 400 * times);
+  },
+  reconnectOnError(err) {
+    return /ECONNRESET|ETIMEDOUT|EPIPE|ECONNREFUSED|NR_CLOSED/i.test(String(err?.message || ""));
   },
 });
 let redisReady = false;
@@ -82,8 +87,9 @@ redis.on("close", () => {
 });
 redis.on("error", (err) => {
   redisReady = false;
-  if (err.message.includes("ECONNREFUSED") || err.message.includes("ENOTFOUND")) return;
-  console.error("Redis：", err.message);
+  const msg = String(err?.message || err || "");
+  if (msg.includes("ECONNREFUSED") || msg.includes("ENOTFOUND")) return;
+  console.error("Redis：", msg);
 });
 
 function memSet(key, value, ttlSec) {
