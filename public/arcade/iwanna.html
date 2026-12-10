@@ -216,13 +216,13 @@ function build(id) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
     apples.push({ x: 118, y: 118, w: 26, h: 26, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
     saves.push({ x: 258, y: 168, w: 16, h: 40, on: checkpoint.room === 1 && checkpoint.x > 180, sx: 200, sy: 154 });
-    spikes.push({ x: 248, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 186, phase: "wait", t: 0 });
-    spikes.push({ x: 264, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 186, phase: "wait", t: 0 });
-    spikes.push({ x: 280, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 186, phase: "wait", t: 0 });
+    spikes.push({ x: 248, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 202, phase: "wait", t: 0 });
+    spikes.push({ x: 264, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 196, phase: "wait", t: 0 });
+    spikes.push({ x: 280, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 200, phase: "wait", t: 0 });
     portals.push({ x: 352, y: 118, w: 22, h: 32, to: 2 });
   } else if (id === 2) {
     g(0, 0, 400, 16); g(0, 200, 150, 40); g(242, 188, 158, 52);
-    spikes.push({ x: 150, y: 226, w: 92, h: 14, dir: "up", still: true });
+    spikes.push({ x: 158, y: 226, w: 56, h: 14, dir: "up", backstab: true, homeX: 158, homeY: 226, peak: 202, stabY: 174, phase: "rest", t: 20 });
     spikes.push({ x: 228, y: 148, w: 14, h: 50, dir: "left", patrol: true, minX: 156, maxX: 228, vx: -1.2, pause: 0 });
     plat = { x: 118, y: 188, w: 50, h: 12, vx: 0.8, boost: false, boostAt: 168, limit: 180, prev: 118 };
     decos.push({ x: 308, y: 16, w: 16, h: 172 });
@@ -234,12 +234,12 @@ function build(id) {
     saves.push({ x: 358, y: 86, w: 16, h: 32, on: false, sx: 356, sy: 96 });
     portals.push({ x: 382, y: 86, w: 16, h: 32, to: 3 });
   } else if (id === 3) {
-    g(0, 200, 86, 40); g(120, 162, 70, 12); g(214, 200, 54, 16); g(300, 140, 84, 12); g(292, 176, 16, 64);
+    g(0, 200, 86, 40); g(120, 162, 70, 12); g(214, 200, 54, 16); g(306, 140, 48, 12); g(292, 176, 16, 64);
     spikes.push({ x: 86, y: 226, w: 314, h: 14, dir: "up" });
-    safe = { x: 308, y: 152, w: 76, h: 80 };
-    saves.push({ x: 332, y: 176, w: 16, h: 32, on: false, sx: 314, sy: 154 });
-    g(336, 110, 56, 12);
-    portals.push({ x: 352, y: 78, w: 20, h: 32, to: 4 });
+    safe = { x: 300, y: 96, w: 60, h: 56 };
+    saves.push({ x: 314, y: 100, w: 16, h: 40, on: false, sx: 310, sy: 118 });
+    g(364, 108, 32, 12);
+    portals.push({ x: 372, y: 76, w: 16, h: 32, to: 4 });
   } else {
     g(0, 188, 54, 52);
     const pads = [78, 118, 158, 198];
@@ -404,6 +404,36 @@ function updateWorld() {
       const onRight = player.x > 258 && player.y > 145 && player.y < 190;
       if (onRight) s.go = true;
       if (s.go) s.x -= 3.3;
+    } else if (s.backstab) {
+      const overPit = !riding && player.x > 140 && player.x < 248 && player.y > 168 && player.y < 236;
+      const onRight = player.grounded && player.x > 248 && player.y > 140 && player.y < 190;
+      if (s.phase === "rest") {
+        if ((overPit || onRight) && --s.t <= 0) s.phase = "up";
+      } else if (s.phase === "up") {
+        s.y = Math.max(s.peak, s.y - 4);
+        if (s.y <= s.peak) { s.phase = "hold"; s.t = 8; }
+      } else if (s.phase === "hold") {
+        if (--s.t <= 0) s.phase = "down";
+      } else if (s.phase === "down") {
+        s.y = Math.min(s.homeY, s.y + 3.5);
+        if (s.y >= s.homeY) { s.phase = "bait"; s.t = 0; }
+      } else if (s.phase === "bait") {
+        const aim = Math.max(s.homeX, Math.min(260, player.x - 4));
+        s.x += Math.sign(aim - s.x) * Math.min(4.5, Math.abs(aim - s.x));
+        s.t++;
+        if (Math.abs(s.x - aim) < 3 || s.t > 28) s.phase = "up2";
+      } else if (s.phase === "up2") {
+        s.y = Math.max(s.stabY, s.y - 7);
+        if (s.y <= s.stabY) { s.phase = "hold2"; s.t = 12; }
+      } else if (s.phase === "hold2") {
+        if (--s.t <= 0) s.phase = "down2";
+      } else if (s.phase === "down2") {
+        s.y = Math.min(s.homeY, s.y + 4);
+        if (s.y >= s.homeY) s.phase = "return";
+      } else if (s.phase === "return") {
+        s.x += Math.sign(s.homeX - s.x) * Math.min(2.4, Math.abs(s.homeX - s.x));
+        if (Math.abs(s.x - s.homeX) < 1) { s.x = s.homeX; s.phase = "rest"; s.t = 48; }
+      }
     }
   }
   for (const a of apples) {
