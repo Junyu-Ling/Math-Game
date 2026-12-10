@@ -216,7 +216,7 @@ function build(id) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
     apples.push({ x: 118, y: 118, w: 26, h: 26, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
     saves.push({ x: 258, y: 168, w: 16, h: 40, on: checkpoint.room === 1 && checkpoint.x > 180, sx: 200, sy: 154 });
-    spikes.push({ x: 248, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 248, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
+    spikes.push({ x: 248, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 248, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0, strikes: 0 });
     spikes.push({ x: 264, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 264, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
     spikes.push({ x: 280, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 280, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
     portals.push({ x: 352, y: 118, w: 22, h: 32, to: 2 });
@@ -383,7 +383,13 @@ function updateWorld() {
     const lead = lures[0];
     const near = player.x + player.w > 200 && player.x < 340;
     if (lead.phase === "wait") {
-      if (near) lead.phase = "up";
+      if (near) lead.phase = lead.strikes ? "rise" : "up";
+    } else if (lead.phase === "rise") {
+      const y = Math.max(lead.peak, lead.y - 16);
+      for (const s of lures) s.y = y;
+      if (y <= lead.peak) lead.phase = "stay";
+    } else if (lead.phase === "stay") {
+      /* second pass stays at the ceiling */
     } else if (lead.phase === "up") {
       const y = Math.max(lead.peak, lead.y - 10);
       for (const s of lures) s.y = y;
@@ -415,11 +421,12 @@ function updateWorld() {
       }
       if (done) {
         for (const s of lures) { s.x = s.homeX; s.y = s.homeY; }
+        lead.strikes = 1;
         lead.phase = "rest";
         lead.t = 28;
       }
     } else if (lead.phase === "rest") {
-      if (--lead.t <= 0) lead.phase = near ? "up" : "wait";
+      if (--lead.t <= 0) lead.phase = near ? "rise" : "wait";
     }
   }
   for (const s of spikes) {
