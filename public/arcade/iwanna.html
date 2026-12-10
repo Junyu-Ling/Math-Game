@@ -111,6 +111,7 @@ const UP = {
   G: ["01110", "10000", "10011", "10001", "10001", "01110", "00000"],
   H: ["10001", "10001", "11111", "10001", "10001", "10001", "00000"],
   I: ["11111", "00100", "00100", "00100", "00100", "11111", "00000"],
+  L: ["10000", "10000", "10000", "10000", "10000", "11111", "00000"],
   M: ["10001", "11011", "10101", "10001", "10001", "10001", "00000"],
   O: ["01110", "10001", "10001", "10001", "10001", "01110", "00000"],
   P: ["11110", "10001", "10001", "11110", "10000", "10000", "00000"],
@@ -174,18 +175,26 @@ function sfxBlip() { if (!AC) return; tone("square", 660, 0.08, AC.currentTime, 
 function sfxDeath() {
   if (!AC) return;
   if (bgmG) bgmG.setValueAtTime(0, AC.currentTime);
-  const n = Math.floor(AC.sampleRate * 0.28);
+  const n = Math.floor(AC.sampleRate * 0.22);
   const buf = AC.createBuffer(1, n, AC.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) * (1 - i / n);
   const src = AC.createBufferSource(); src.buffer = buf;
-  const g = AC.createGain(); g.gain.value = 0.35;
+  const g = AC.createGain(); g.gain.value = 0.45;
   src.connect(g); g.connect(sfxBus); src.start();
   deathNodes.push(src);
-  [440, 415, 349, 294].forEach((f, i) => {
-    const o = tone("square", f, 0.16, AC.currentTime + 0.12 + i * 0.14, 0.09);
-    if (o) deathNodes.push(o);
+  const o = tone("square", 880, 0.55, AC.currentTime, 0.12, sfxBus, 70);
+  if (o) deathNodes.push(o);
+  [784, 659, 523, 392, 262].forEach((f, i) => {
+    const n2 = tone("square", f, 0.08, AC.currentTime + 0.02 + i * 0.07, 0.08);
+    if (n2) deathNodes.push(n2);
   });
+}
+function sfxClear() {
+  if (!AC) return;
+  if (bgmG) bgmG.setValueAtTime(0, AC.currentTime);
+  [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone("square", f, 0.16, AC.currentTime + i * 0.11, 0.1));
+  tone("triangle", 262, 0.7, AC.currentTime, 0.07);
 }
 const LEAD = [293.66, 349.23, 329.63, 293.66, 220, 0, 261.63, 293.66, 349.23, 329.63, 246.94, 220, 0, 196, 220, 293.66];
 const BASS = [146.83, 0, 146.83, 0, 110, 0, 110, 0, 130.81, 0, 98, 0, 146.83, 0, 110, 0];
@@ -387,9 +396,13 @@ function updateWorld() {
     } else if (lead.phase === "rise") {
       const y = Math.max(lead.peak, lead.y - 16);
       for (const s of lures) s.y = y;
-      if (y <= lead.peak) lead.phase = "stay";
-    } else if (lead.phase === "stay") {
-      /* second pass stays at the ceiling */
+      if (y <= lead.peak) lead.phase = "perch";
+    } else if (lead.phase === "perch") {
+      if (near) lead.phase = "lastdrop";
+    } else if (lead.phase === "lastdrop") {
+      const y = Math.min(lead.homeY, lead.y + 16);
+      for (const s of lures) s.y = y;
+      if (y >= lead.homeY) lead.phase = "done";
     } else if (lead.phase === "up") {
       const y = Math.max(lead.peak, lead.y - 10);
       for (const s of lures) s.y = y;
@@ -540,7 +553,7 @@ function updateWorld() {
   for (const portal of portals) {
     if (!overlap(player, portal)) continue;
     if (portal.needsBoss && boss && boss.hp > 0) continue;
-    if (portal.to === 0) { mode = "clear"; return; }
+    if (portal.to === 0) { mode = "clear"; music.on = false; sfxClear(); return; }
     const starts = { 2: [28, 178], 3: [20, 178], 4: [16, 166] };
     const st = starts[portal.to];
     enterRoom(portal.to, st[0], st[1]);
@@ -576,6 +589,18 @@ function update() {
   musicTick();
 }
 
+function textWidth(s, scale) {
+  let w = 0;
+  for (const ch of s) {
+    if (ch === " ") { w += 4 * scale; continue; }
+    const g = UP[ch] || LO[ch];
+    w += ((g ? g[0].length : 3) + 1) * scale;
+  }
+  return w;
+}
+function centerPix(s, y, scale, color) {
+  pix(s, Math.max(2, Math.round((VW - textWidth(s, scale)) / 2)), y, scale, color);
+}
 function pix(s, x, y, scale, color) {
   ctx.fillStyle = color;
   let cx = x;
@@ -643,21 +668,34 @@ function drawKid() {
   if (mode === "dead" || mode === "clear") return;
   const px = Math.round(player.x), py = Math.round(player.y);
   const flip = player.face < 0, flipG = player.grav < 0;
-  const pose = player.shoot > 0 ? "shoot" : !player.grounded ? (player.vy * player.grav < 0 ? "jump" : "fall") : Math.abs(player.vx) > 0.3 ? "run" : "idle";
-  const leg = (frame >> 2) % 3;
+  const pose = !player.grounded ? (player.vy * player.grav < 0 ? "jump" : "fall") : Math.abs(player.vx) > 0.3 ? "run" : "idle";
+  const leg = (frame >> 2) & 1;
   const dots = [];
   const put = (x, y, c) => dots.push([x, y, c]);
   const rect = (x, y, w, h, c) => { for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) put(x + xx, y + yy, c); };
-  rect(4, 1, 8, 4, "#6B3A1F"); rect(5, 0, 6, 2, "#8A5328");
-  rect(5, 5, 6, 5, "#F0C2A0"); put(6, 7, "#1A1A1A"); put(9, 7, "#1A1A1A");
-  rect(4, 10, 8, 6, "#2F5BD6"); rect(5, 11, 6, 2, "#7FA2FF");
-  rect(2, 10, 3, 8, "#D42020"); rect(1, 12, 2, 7, "#8E1010");
-  if (pose === "shoot") rect(12, 11, 4, 2, "#F4F7FF");
-  if (pose === "jump") { rect(5, 16, 3, 4, "#1A1A2E"); rect(9, 16, 3, 4, "#1A1A2E"); rect(5, 19, 3, 2, "#111"); rect(9, 19, 3, 2, "#111"); }
-  else if (pose === "fall") { rect(4, 16, 3, 5, "#1A1A2E"); rect(9, 16, 3, 5, "#1A1A2E"); rect(4, 20, 3, 2, "#111"); rect(9, 20, 3, 2, "#111"); }
-  else if (pose === "run" && leg === 0) { rect(4, 16, 3, 5, "#1A1A2E"); rect(9, 16, 3, 4, "#1A1A2E"); rect(3, 20, 3, 2, "#111"); rect(10, 19, 3, 2, "#111"); }
-  else if (pose === "run" && leg === 2) { rect(5, 16, 3, 4, "#1A1A2E"); rect(8, 16, 3, 5, "#1A1A2E"); rect(4, 19, 3, 2, "#111"); rect(8, 20, 3, 2, "#111"); }
-  else { rect(5, 16, 3, 5, "#1A1A2E"); rect(9, 16, 3, 5, "#1A1A2E"); rect(5, 20, 3, 2, "#111"); rect(9, 20, 3, 2, "#111"); }
+  rect(4, 0, 8, 2, "#6B3A1F"); rect(3, 1, 10, 2, "#6B3A1F"); rect(5, 0, 4, 1, "#8A5328");
+  rect(4, 3, 7, 5, "#F0C2A0");
+  put(5, 5, "#1A1A1A"); put(8, 5, "#1A1A1A");
+  put(6, 7, "#A05040"); put(7, 7, "#A05040");
+  rect(1, 7, 3, 8, "#D42020"); rect(0, 9, 2, 6, "#8E1010");
+  rect(4, 8, 7, 5, "#2F5BD6"); rect(5, 9, 5, 2, "#7FA2FF");
+  rect(11, 9, 5, 2, "#1A1A1A"); rect(15, 8, 2, 2, "#2A2A2A");
+  if (pose === "jump") {
+    rect(4, 13, 3, 4, "#1A1A2E"); rect(8, 13, 3, 3, "#1A1A2E");
+    rect(4, 17, 3, 2, "#111"); rect(8, 16, 3, 2, "#111");
+  } else if (pose === "fall") {
+    rect(4, 13, 3, 5, "#1A1A2E"); rect(8, 14, 3, 5, "#1A1A2E");
+    rect(3, 18, 3, 2, "#111"); rect(9, 19, 3, 2, "#111");
+  } else if (pose === "run" && leg === 0) {
+    rect(4, 13, 3, 6, "#1A1A2E"); rect(8, 13, 3, 4, "#1A1A2E");
+    rect(3, 19, 4, 2, "#111"); rect(9, 17, 3, 2, "#111");
+  } else if (pose === "run") {
+    rect(5, 13, 3, 4, "#1A1A2E"); rect(8, 13, 3, 6, "#1A1A2E");
+    rect(5, 17, 3, 2, "#111"); rect(8, 19, 4, 2, "#111");
+  } else {
+    rect(4, 13, 3, 6, "#1A1A2E"); rect(8, 13, 3, 6, "#1A1A2E");
+    rect(4, 19, 3, 2, "#111"); rect(8, 19, 3, 2, "#111");
+  }
   for (const [x, y, c] of dots) {
     const dx = flip ? 15 - x : x;
     const dy = flipG ? 21 - y : y;
@@ -668,6 +706,7 @@ function drawSave(sv) {
   ctx.fillStyle = "#6B4124"; ctx.fillRect(sv.x + 6, sv.y + 8, 4, sv.h - 8);
   ctx.fillStyle = sv.on ? "#3DDC5A" : "#C8C8C8"; ctx.fillRect(sv.x, sv.y, 14, 10);
   ctx.fillStyle = sv.on ? "#083018" : "#666"; ctx.fillRect(sv.x + 2, sv.y + 2, 8, 6);
+  if (!sv.on) pix("SHOOT", sv.x - 8, Math.max(2, sv.y - 10), 1, "#F4E27A");
   if (sv.on && savedT > 0 && checkpoint.room === room) pix("SAVED!", sv.x - 18, sv.y - 16, 1, "#3DDC5A");
 }
 function drawPortal(p) {
@@ -728,12 +767,12 @@ function draw() {
   pix("DEATHS", 8, 8, 1, "#F4F7FF"); num(deaths, 52, 8);
   pix("TIME", 250, 8, 1, "#F4F7FF"); drawClock(278, 8);
   if (mode === "dead") {
-    pix("GAME OVER", 64, 88, 4, "#FF1A1A");
-    pix("Press R to Restart", 64, 132, 2, "#FF1A1A");
+    centerPix("GAME OVER", 88, 4, "#FF1A1A");
+    centerPix("Press R to Restart", 132, 2, "#FF1A1A");
   }
   if (mode === "clear") {
-    pix("CLEAR", 118, 96, 4, "#7DDE55");
-    pix("Press R to Restart", 64, 140, 2, "#F4F7FF");
+    centerPix("CLEAR", 96, 4, "#7DDE55");
+    centerPix("Press R to Restart", 140, 2, "#F4F7FF");
   }
 }
 enterRoom(1, 24, 178);
