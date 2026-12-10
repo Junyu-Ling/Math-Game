@@ -1222,8 +1222,12 @@ h1 {
 
 .game-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.game-grid .game-card {
+  min-height: 0;
 }
 
 .section-note {
@@ -2682,14 +2686,14 @@ h1 {
   .foot span:last-child { display: none; }
 }
 
-/* iPad: keep a two-up catalog, slightly tighter table chrome. */
+/* iPad: one catalog column, slightly tighter table chrome. */
 @media (min-width: 641px) and (max-width: 1100px) {
   :root {
     --page-pad: clamp(22px, 4vw, 40px);
     --title: clamp(40px, 5.4vw, 56px);
   }
   .game-grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: 1fr;
   }
   .page-wide .game-head h1 {
     font-size: clamp(22px, 3.2vw, 30px);
@@ -2867,7 +2871,7 @@ h1 {
   55%, 100% { transform: rotate(90deg); }
 }
 
-/* Landscape phones: compact chrome, keep a two-up catalog, don’t force tall tables. */
+/* Landscape phones: compact chrome, one catalog column, don’t force tall tables. */
 @media (orientation: landscape) and (max-height: 500px) {
   :root {
     --page-pad: 16px;
@@ -2890,7 +2894,7 @@ h1 {
     justify-content: flex-end;
   }
   .game-grid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: 1fr;
   }
   .game-head {
     align-items: center;

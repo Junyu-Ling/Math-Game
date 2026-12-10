@@ -3,20 +3,32 @@ import { MahjongTile } from "../components/MahjongTile";
 import { FlipFace, MiniPoker, UnoFace } from "../components/PlayingCard";
 import { SlotGlyph } from "../games/slots/SlotsPage";
 import type { SymbolId } from "../games/slots/engine";
-import {
-  MATH_WEEK,
-  STEAM_WEEK,
-  gamesFor,
-  isWeekOpen,
-  type CatalogGame,
-  type CatalogPreview,
-} from "../lib/weeks";
+import { CATALOG, type CatalogGame, type CatalogPreview } from "../lib/weeks";
 
 const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "bell", "orange", "plum"];
 
-const WEEK_SECTIONS = [
-  { week: "steam" as const, title: `${STEAM_WEEK.label} · ${STEAM_WEEK.dates}` },
-  { week: "math" as const, title: `${MATH_WEEK.label} · ${MATH_WEEK.dates}` },
+const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "mario" | "pac" | "iwanna" }[] = [
+  {
+    href: "/arcade/mario.html",
+    code: "MARIO",
+    name: "Super Mario Bros.",
+    blurb: "World 1-1. Run, jump, stomp, and take the flagpole. Arrows, Z jump, X run, C fire.",
+    preview: "mario",
+  },
+  {
+    href: "/arcade/pacman.html",
+    code: "PAC",
+    name: "Pac-Man",
+    blurb: "Maze chase on a 28×31 board. Corner early, eat the dots, and read the four ghosts. Arrow keys.",
+    preview: "pac",
+  },
+  {
+    href: "/arcade/iwanna.html",
+    code: "IWANNA",
+    name: "I Wanna",
+    blurb: "Four needle rooms. Shift or Space jumps, Z shoots, R restarts at the last save.",
+    preview: "iwanna",
+  },
 ];
 
 function Preview({ kind }: { kind: CatalogPreview }) {
@@ -247,11 +259,80 @@ function Preview({ kind }: { kind: CatalogPreview }) {
   );
 }
 
-function Pro2048Tile() {
+function ArcadePreview({ kind }: { kind: "mario" | "pac" | "iwanna" }) {
+  if (kind === "mario") {
+    return (
+      <div className="preview-row preview-scene-row">
+        <div className="home-preview" aria-hidden>
+          <svg viewBox="0 0 120 78" className="home-preview-svg">
+            <rect width="120" height="78" fill="#5C94FC" />
+            <rect x="8" y="18" width="22" height="10" fill="#fff" />
+            <rect x="16" y="12" width="28" height="12" fill="#fff" />
+            <rect x="70" y="58" width="18" height="8" fill="#00A800" />
+            <rect x="78" y="50" width="22" height="16" fill="#00A800" />
+            <rect x="0" y="64" width="120" height="14" fill="#C84C0C" />
+            <rect x="0" y="64" width="120" height="2" fill="#000" />
+            <rect x="48" y="40" width="14" height="14" fill="#E89018" />
+            <rect x="51" y="44" width="8" height="2" fill="#FCE0A0" />
+            <rect x="54" y="46" width="2" height="4" fill="#FCE0A0" />
+            <rect x="92" y="48" width="12" height="16" fill="#00C800" />
+            <rect x="90" y="48" width="16" height="4" fill="#00E828" />
+            <rect x="18" y="48" width="10" height="10" fill="#E52521" />
+            <rect x="17" y="52" width="12" height="6" fill="#2038EC" />
+            <rect x="20" y="46" width="6" height="3" fill="#FCB5A0" />
+          </svg>
+        </div>
+      </div>
+    );
+  }
+  if (kind === "pac") {
+    return (
+      <div className="preview-row preview-scene-row">
+        <div className="home-preview" aria-hidden>
+          <svg viewBox="0 0 120 78" className="home-preview-svg">
+            <rect width="120" height="78" fill="#000" />
+            <path d="M8 10 H112 V68 H8 Z M20 20 H48 V32 H20 Z M72 20 H100 V32 H72 Z M20 44 H100 V58 H20 Z" fill="none" stroke="#2121DE" strokeWidth="2" />
+            <path d="M12 14 H108 V64 H12 Z M24 24 H44 V28 H24 Z M76 24 H96 V28 H76 Z M24 48 H96 V54 H24 Z" fill="none" stroke="#2121DE" strokeWidth="1" />
+            <circle cx="36" cy="40" r="7" fill="#FFE400" />
+            <path d="M36 40 L44 36 L44 44 Z" fill="#000" />
+            <circle cx="70" cy="38" r="6" fill="#FF0000" />
+            <circle cx="86" cy="38" r="6" fill="#FFB8FF" />
+            <circle cx="78" cy="52" r="6" fill="#00FFFF" />
+            <rect x="16" y="36" width="2" height="2" fill="#FFB897" />
+            <rect x="22" y="36" width="2" height="2" fill="#FFB897" />
+          </svg>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="preview-row preview-scene-row">
+      <div className="home-preview" aria-hidden>
+        <svg viewBox="0 0 120 78" className="home-preview-svg">
+          <rect width="120" height="78" fill="#0B1026" />
+          <circle cx="96" cy="16" r="8" fill="#F4E7B0" />
+          <rect x="0" y="58" width="120" height="20" fill="#3A6B2E" />
+          <rect x="0" y="58" width="120" height="4" fill="#7DDE55" />
+          <polygon points="18,58 22,46 26,58" fill="#ddd" />
+          <polygon points="30,58 34,44 38,58" fill="#eee" />
+          <polygon points="70,58 74,48 78,58" fill="#ddd" />
+          <rect x="46" y="40" width="8" height="18" fill="#6B4124" />
+          <rect x="44" y="40" width="12" height="6" fill="#3DDC5A" />
+          <rect x="40" y="36" width="6" height="10" fill="#D42020" />
+          <rect x="46" y="28" width="8" height="8" fill="#2F5BD6" />
+          <rect x="46" y="24" width="8" height="5" fill="#6B3A1F" />
+          <circle cx="88" cy="30" r="6" fill="#E02020" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function Pro2048Tile({ n }: { n: string }) {
   return (
     <a className="game-card" href="https://2048pro.online" target="_blank" rel="noopener noreferrer">
       <div>
-        <div className="idx">01 / 2048</div>
+        <div className="idx">{n} / 2048</div>
         <h2>2048 Pro</h2>
         <p>A 2048 puzzle on 2048pro.online. Slide tiles and merge matching numbers.</p>
         <div className="preview-row preview-2048" aria-hidden>
@@ -266,32 +347,45 @@ function Pro2048Tile() {
   );
 }
 
-function GameTile({ game }: { game: CatalogGame }) {
-  const open = isWeekOpen(game.week);
-  const body = (
-    <>
+function num(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+function GameTile({ game, n }: { game: CatalogGame; n: string }) {
+  return (
+    <Link to={game.to} className="game-card">
       <div>
         <div className="idx">
-          {game.idx} / {game.code}
+          {n} / {game.code}
         </div>
         <h2>{game.name}</h2>
         <p>{game.blurb}</p>
         <Preview kind={game.preview} />
       </div>
-      <div className="enter">{open ? "Open →" : "MATH WEEK →"}</div>
-    </>
-  );
-  if (!open) {
-    return (
-      <div className="game-card is-soon" aria-disabled="true">
-        {body}
-      </div>
-    );
-  }
-  return (
-    <Link to={game.to} className="game-card">
-      {body}
+      <div className="enter">Open →</div>
     </Link>
+  );
+}
+
+function ArcadeTile({
+  game,
+  n,
+}: {
+  game: (typeof ARCADE)[number];
+  n: string;
+}) {
+  return (
+    <a className="game-card" href={game.href}>
+      <div>
+        <div className="idx">
+          {n} / {game.code}
+        </div>
+        <h2>{game.name}</h2>
+        <p>{game.blurb}</p>
+        <ArcadePreview kind={game.preview} />
+      </div>
+      <div className="enter">Open →</div>
+    </a>
   );
 }
 
@@ -300,12 +394,9 @@ export function Home() {
     <div className="page">
       <section className="hero">
         <div>
-          <p className="kicker">
-            {STEAM_WEEK.label} · {STEAM_WEEK.dates}
-          </p>
           <h1>Play on a quiet table.</h1>
           <p className="lede">
-            Every table is open. STEAM Week and MATH Week stay in two lists so you can find them later.
+            Every game is open in one list. Sign in to invite someone, or practice vs CPU.
           </p>
         </div>
         <div className="hero-stage" aria-hidden>
@@ -314,26 +405,18 @@ export function Home() {
           <UnoFace card={{ id: "h3", color: "black", kind: "wild4" }} />
         </div>
       </section>
-      <section className="game-section" aria-label="2048 Pro">
-        <p className="kicker">2048 Pro · 2048pro.online</p>
+      <section className="game-section" aria-label="Games">
         <div className="game-grid">
-          <Pro2048Tile />
+          <Pro2048Tile n={num(1)} />
+          {CATALOG.map((g, i) => (
+            <GameTile key={g.code} game={g} n={num(i + 2)} />
+          ))}
+          {ARCADE.map((g, i) => (
+            <ArcadeTile key={g.code} game={g} n={num(i + 2 + CATALOG.length)} />
+          ))}
         </div>
       </section>
-      {WEEK_SECTIONS.map((section) => (
-        <section key={section.week} className="game-section" aria-label={section.title}>
-          <p className="kicker">{section.title}</p>
-          <div className="game-grid">
-            {gamesFor(section.week).map((g) => (
-              <GameTile key={g.code} game={g} />
-            ))}
-          </div>
-        </section>
-      ))}
-      <p className="section-note">
-        Every table is open. Sign in to invite someone, or practice vs CPU. STEAM Week and MATH Week stay listed
-        separately.
-      </p>
+      <p className="section-note">Sign in to invite someone, or practice vs CPU.</p>
     </div>
   );
 }

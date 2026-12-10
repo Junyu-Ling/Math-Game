@@ -325,8 +325,8 @@ function updatePlayer() {
     if (riding && plat) plat.boost = true;
     sfxJump(second);
   }
-  if (player.holding && jump && player.hold > 2 && player.hold < (player.jumps === 2 ? 9 : 12)) {
-    player.vy += -(player.jumps === 2 ? 0.56 : 0.66) * player.grav;
+  if (player.holding && jump && player.hold > 1 && player.hold < 16) {
+    player.vy += -(player.jumps === 2 ? 0.68 : 0.7) * player.grav;
   }
   if (player.holding && jump) player.hold++;
   if (!jump) player.holding = false;
