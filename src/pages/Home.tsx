@@ -9,21 +9,21 @@ const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "be
 
 const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "mario" | "pac" | "iwanna" }[] = [
   {
-    href: "/arcade/mario.html",
+    href: "/play/mario",
     code: "MARIO",
     name: "Super Mario Bros.",
     blurb: "World 1-1. Run, jump, stomp, and take the flagpole. Arrows, Z jump, X run, C fire.",
     preview: "mario",
   },
   {
-    href: "/arcade/pacman.html",
+    href: "/play/pacman",
     code: "PAC",
     name: "Pac-Man",
     blurb: "Maze chase on a 28×31 board. Corner early, eat the dots, and read the four ghosts. Arrow keys.",
     preview: "pac",
   },
   {
-    href: "/arcade/iwanna.html",
+    href: "/play/iwanna",
     code: "IWANNA",
     name: "I Wanna",
     blurb: "Four needle rooms. Shift or Space jumps, Z shoots, R restarts at the last save.",
@@ -375,7 +375,7 @@ function ArcadeTile({
   n: string;
 }) {
   return (
-    <a className="game-card" href={game.href}>
+    <Link to={game.href} className="game-card">
       <div>
         <div className="idx">
           {n} / {game.code}
@@ -385,13 +385,13 @@ function ArcadeTile({
         <ArcadePreview kind={game.preview} />
       </div>
       <div className="enter">Open →</div>
-    </a>
+    </Link>
   );
 }
 
 export function Home() {
   return (
-    <div className="page">
+    <div className="page home-page">
       <section className="hero">
         <div>
           <h1>Play on a quiet table.</h1>

@@ -8,28 +8,30 @@
   html, body {
     margin: 0;
     overflow: hidden;
-    height: 100vh;
-    height: 100dvh;
-    background: #070910;
-    color: #d7e4ff;
+    height: 100%;
+    background: #ffffff;
+    color: #374151;
   }
   body {
     display: flex;
     flex-direction: column;
     align-items: center;
     box-sizing: border-box;
-    padding: 4px 8px 6px;
+    padding: 4px 8px 16px;
     gap: 4px;
     font-family: ui-monospace, Consolas, monospace;
   }
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+  }
   canvas {
-    flex: 0 0 auto;
-    min-width: 0;
-    width: min(100%, calc((100vh - 136px) * 400 / 240));
-    width: min(100%, calc((100dvh - 136px) * 400 / 240));
-    max-width: 100%;
-    max-height: calc(100vh - 136px);
-    max-height: calc(100dvh - 136px);
+    width: min(100cqw, calc(100cqh * 400 / 240));
     height: auto;
     aspect-ratio: 400 / 240;
     background: #070910;
@@ -72,32 +74,10 @@
     border-radius: 8px;
     font: 13px ui-monospace, monospace;
   }
-  .brand {
-    position: fixed;
-    z-index: 5;
-    top: 8px;
-    left: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: #f4f7ff;
-    text-decoration: none;
-  }
-  .brand strong { font: 600 18px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.04em; }
-  .brand span {
-    color: #9aa4b8;
-    font: 500 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    border: 1px solid #334;
-    padding: 3px 8px;
-    border-radius: 999px;
-  }
 </style>
 </head>
 <body>
-<a class="brand" href="/"><strong>ByteGame</strong><span>Play</span></a>
-<canvas id="c" width="400" height="240"></canvas>
+<div class="stage"><canvas id="c" width="400" height="240"></canvas></div>
 <p class="hint">Arrows move · tap jump, tap again to double jump · Z shoot · R restart</p>
 <div class="touch">
   <button type="button" data-k="ArrowLeft">◀</button>
@@ -236,18 +216,18 @@ function build(id) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
     apples.push({ x: 118, y: 118, w: 26, h: 26, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
     saves.push({ x: 258, y: 168, w: 16, h: 40, on: checkpoint.room === 1 && checkpoint.x > 180, sx: 200, sy: 154 });
-    spikes.push({ x: 248, y: 220, w: 16, h: 16, dir: "up", rise: true, peak: 190 });
-    spikes.push({ x: 264, y: 220, w: 16, h: 16, dir: "up", rise: true, peak: 190 });
-    spikes.push({ x: 280, y: 220, w: 16, h: 16, dir: "up", rise: true, peak: 190 });
+    spikes.push({ x: 248, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 186, phase: "wait", t: 0 });
+    spikes.push({ x: 264, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 186, phase: "wait", t: 0 });
+    spikes.push({ x: 280, y: 224, w: 16, h: 16, dir: "up", lure: true, home: 224, peak: 186, phase: "wait", t: 0 });
     portals.push({ x: 352, y: 118, w: 22, h: 32, to: 2 });
   } else if (id === 2) {
     g(0, 0, 400, 16); g(0, 200, 150, 40); g(242, 188, 158, 52);
-    spikes.push({ x: 150, y: 226, w: 92, h: 14, dir: "up" });
-    spikes.push({ x: 228, y: 160, w: 14, h: 42, dir: "left" });
+    spikes.push({ x: 150, y: 226, w: 92, h: 14, dir: "up", still: true });
+    spikes.push({ x: 228, y: 148, w: 14, h: 50, dir: "left", patrol: true, minX: 156, maxX: 228, vx: -1.2, pause: 0 });
     plat = { x: 118, y: 188, w: 50, h: 12, vx: 0.8, boost: false, boostAt: 168, limit: 180, prev: 118 };
     decos.push({ x: 308, y: 16, w: 16, h: 172 });
     solids.push({ x: 308, y: 16, w: 16, h: 142 });
-    spikes.push({ x: 348, y: 176, w: 52, h: 14, dir: "up" });
+    spikes.push({ x: 348, y: 172, w: 52, h: 16, dir: "up", ambush: true, go: false });
     orbs.push({ x: 332, y: 160, cool: 0 });
     orbs.push({ x: 372, y: 28, cool: 0 });
     g(356, 118, 40, 12);
@@ -272,7 +252,7 @@ function build(id) {
     g(248, 188, 152, 52);
     spikes.push({ x: 224, y: 214, w: 24, h: 16, dir: "up" });
     saves.push({ x: 258, y: 156, w: 16, h: 32, on: false, sx: 252, sy: 166 });
-    boss = { x: 320, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, cool: 50, flash: 0 };
+    boss = { x: 320, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 50, flash: 0 };
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
   }
 }
@@ -376,7 +356,7 @@ function updatePlayer() {
   if (player.vy * player.grav > 6.2) player.vy = 6.2 * player.grav;
   const zEdge = keys.KeyZ && !wasZ; wasZ = !!keys.KeyZ;
   if (zEdge && bullets.length < 2) {
-    bullets.push({ x: player.face > 0 ? player.x + 14 : player.x - 8, y: player.y + 10, vx: player.face * 6.2, w: 6, h: 2, life: 40 });
+    bullets.push({ x: player.face > 0 ? player.x + 14 : player.x - 8, y: player.y + 10, vx: player.face * 5.4, w: 6, h: 2, life: 22 });
     player.shoot = 8; sfxPew();
   }
   if (player.shoot > 0) player.shoot--;
@@ -398,8 +378,33 @@ function updateWorld() {
     if (plat.x > plat.limit) { plat.x = plat.limit; plat.vx = 0; }
     plat.prev = before;
   }
-  if (room === 1 && player.x + player.w > 246) {
-    for (const s of spikes) if (s.rise) s.y = Math.max(s.peak, s.y - 3.2);
+  const lure = room === 1 && player.x + player.w > 214 && player.x < 330;
+  for (const s of spikes) {
+    if (s.lure) {
+      if (s.phase === "wait") { if (lure) s.phase = "up"; }
+      else if (s.phase === "up") {
+        s.y = Math.max(s.peak, s.y - 4.2);
+        if (s.y <= s.peak) { s.phase = "hold"; s.t = 16; }
+      } else if (s.phase === "hold") {
+        if (--s.t <= 0) s.phase = "down";
+      } else if (s.phase === "down") {
+        s.y = Math.min(s.home, s.y + 2.4);
+        if (s.y >= s.home) { s.phase = "rest"; s.t = 32; }
+      } else if (s.phase === "rest") {
+        if (--s.t <= 0) s.phase = lure ? "up" : "wait";
+      }
+    } else if (s.patrol) {
+      if (s.pause > 0) s.pause--;
+      else {
+        s.x += s.vx;
+        if (s.x <= s.minX) { s.x = s.minX; s.vx = Math.abs(s.vx); s.pause = 42; }
+        else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = 28; }
+      }
+    } else if (s.ambush) {
+      const onRight = player.x > 258 && player.y > 145 && player.y < 190;
+      if (onRight) s.go = true;
+      if (s.go) s.x -= 3.3;
+    }
   }
   for (const a of apples) {
     if (a.scripted && a.armed) {
@@ -639,7 +644,13 @@ function draw() {
   for (const s of spikes) drawSpike(s);
   for (const o of orbs) drawOrb(o);
   for (const a of apples) drawApple(a, false);
-  if (boss && boss.hp > 0) drawApple(boss, true);
+  if (boss && boss.hp > 0) {
+    drawApple(boss, true);
+    const bw = 40, bh = 4, bx = boss.x - 3, by = boss.y - 8;
+    ctx.fillStyle = "#2A0A0A"; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillStyle = "#5A1010"; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = "#FF2424"; ctx.fillRect(bx, by, Math.max(0, Math.round(bw * boss.hp / boss.maxHp)), bh);
+  }
   for (const s of seeds) { ctx.fillStyle = "#FF4040"; ctx.fillRect(s.x, s.y, s.w, s.h); }
   for (const sv of saves) drawSave(sv);
   for (const p of portals) drawPortal(p);

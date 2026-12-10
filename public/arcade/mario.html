@@ -8,28 +8,30 @@
   html, body {
     margin: 0;
     overflow: hidden;
-    height: 100vh;
-    height: 100dvh;
-    background: #000;
-    color: #d7e4ff;
+    height: 100%;
+    background: #ffffff;
+    color: #374151;
   }
   body {
     display: flex;
     flex-direction: column;
     align-items: center;
     box-sizing: border-box;
-    padding: 4px 8px 6px;
+    padding: 4px 8px 16px;
     gap: 4px;
     font-family: ui-monospace, Consolas, monospace;
   }
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+  }
   canvas {
-    flex: 0 0 auto;
-    min-width: 0;
-    width: min(100%, calc((100vh - 136px) * 256 / 240));
-    width: min(100%, calc((100dvh - 136px) * 256 / 240));
-    max-width: 100%;
-    max-height: calc(100vh - 136px);
-    max-height: calc(100dvh - 136px);
+    width: min(100cqw, calc(100cqh * 256 / 240));
     height: auto;
     aspect-ratio: 256 / 240;
     background: #5C94FC;
@@ -73,32 +75,10 @@
     border-radius: 8px;
     font: 14px ui-monospace, monospace;
   }
-  .brand {
-    position: fixed;
-    z-index: 5;
-    top: 8px;
-    left: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: #f4f7ff;
-    text-decoration: none;
-  }
-  .brand strong { font: 600 18px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.04em; }
-  .brand span {
-    color: #9aa4b8;
-    font: 500 11px/1 Inter, ui-sans-serif, system-ui, sans-serif;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    border: 1px solid #334;
-    padding: 3px 8px;
-    border-radius: 999px;
-  }
 </style>
 </head>
 <body>
-<a class="brand" href="/"><strong>ByteGame</strong><span>Play</span></a>
-<canvas id="c" width="256" height="240"></canvas>
+<div class="stage"><canvas id="c" width="256" height="240"></canvas></div>
 <p class="hint">Arrows / A D move · Z / Space jump · X / Shift run · C fire</p>
 <div class="touch">
   <button type="button" data-k="ArrowLeft">◀</button>
@@ -563,65 +543,65 @@ function palette() {
   if (mario.star > 0) return [PAL, PAL_FIRE, PAL_A, PAL_B][(frame >> 2) & 3];
   return mario.form === "fire" ? PAL_FIRE : PAL;
 }
-function sideBox(a) { return { x: a.x + 2, y: a.y + 4, w: Math.max(1, a.w - 4), h: Math.max(1, a.h - 8) }; }
-function feetBox(a) { return { x: a.x + 3, y: a.y + a.h - 4, w: Math.max(1, a.w - 6), h: 4 }; }
-function headBox(a) { return { x: a.x + 3, y: a.y, w: Math.max(1, a.w - 6), h: 5 }; }
-function tileRect(h) { return { x: h.tx * TILE, y: h.ty * TILE, w: TILE, h: TILE }; }
-function freshHits(box, prev) {
-  return tileHits(box).filter((h) => !overlap(prev, tileRect(h)));
+function bodyBox(a) {
+  return { x: a.x + 1, y: a.y + 3, w: Math.max(1, a.w - 2), h: Math.max(1, a.h - 6) };
 }
-function resolveWalls(a) {
-  const box = sideBox(a);
-  const prev = { x: box.x - a.vx, y: box.y, w: box.w, h: box.h };
-  const hs = freshHits(box, prev);
-  if (!hs.length) return;
-  if (a.vx > 0) a.x = Math.min(...hs.map((h) => h.tx * TILE)) - a.w + 2;
-  else if (a.vx < 0) a.x = Math.max(...hs.map((h) => (h.tx + 1) * TILE)) - 2;
-  a.vx = 0;
+function feetBox(a) {
+  return { x: a.x + 2, y: a.y + a.h - 1, w: Math.max(1, a.w - 4), h: 3 };
 }
-function landOn(a, floorBounce) {
-  const feet = feetBox(a);
-  const prev = { x: feet.x, y: feet.y - a.vy, w: feet.w, h: feet.h };
-  const hs = tileHits(feet).filter((h) => prev.y + prev.h <= h.ty * TILE + 2);
-  if (!hs.length) return false;
-  a.y = Math.min(...hs.map((h) => h.ty * TILE)) - a.h;
-  a.vy = floorBounce ? -3.15 : 0;
-  return true;
+function headBox(a) {
+  return { x: a.x + 2, y: a.y, w: Math.max(1, a.w - 4), h: 6 };
 }
-function bonkHead(a) {
-  const head = headBox(a);
-  const prev = { x: head.x, y: head.y - a.vy, w: head.w, h: head.h };
-  const hs = tileHits(head).filter((h) => prev.y >= (h.ty + 1) * TILE - 2);
-  if (!hs.length) return null;
+function bestHeadTile(head, hs) {
   let best = hs[0], bestOv = -1;
   for (const h of hs) {
     const left = Math.max(head.x, h.tx * TILE);
     const right = Math.min(head.x + head.w, (h.tx + 1) * TILE);
     if (right - left > bestOv) { bestOv = right - left; best = h; }
   }
-  a.y = (best.ty + 1) * TILE;
-  a.vy = 0;
   return best;
+}
+function moveX(a, bounce) {
+  const prev = a.x;
+  const vx = a.vx;
+  a.x += vx;
+  const box = bodyBox(a);
+  const hs = tileHits(box);
+  if (!hs.length) return;
+  if (vx > 0) {
+    const stop = hs.filter((h) => (h.tx + 1) * TILE > prev + a.w - 1);
+    if (stop.length) { a.x = Math.min(...stop.map((h) => h.tx * TILE)) - a.w; a.vx = bounce ? -Math.abs(vx) || -1 : 0; }
+  } else if (vx < 0) {
+    const stop = hs.filter((h) => h.tx * TILE < prev + 1);
+    if (stop.length) { a.x = Math.max(...stop.map((h) => (h.tx + 1) * TILE)); a.vx = bounce ? Math.abs(vx) || 1 : 0; }
+  }
+  if (tileHits(bodyBox(a)).length) { a.x = prev; a.vx = 0; }
+}
+function moveY(a, floorBounce) {
+  a.y += a.vy;
+  if (a.vy < 0) {
+    const head = headBox(a);
+    const hs = tileHits(head);
+    if (!hs.length) { a.grounded = false; return null; }
+    const hit = bestHeadTile(head, hs);
+    a.y = (hit.ty + 1) * TILE;
+    a.vy = 0;
+    a.grounded = false;
+    return hit;
+  }
+  const feet = feetBox(a);
+  const hs = tileHits(feet);
+  if (!hs.length) { a.grounded = false; return null; }
+  a.y = Math.min(...hs.map((h) => h.ty * TILE)) - a.h;
+  a.vy = floorBounce ? -3.15 : 0;
+  a.grounded = true;
+  return null;
 }
 function moveBody(a, grav, wallBounce, floorBounce) {
   a.vy += grav;
   if (a.vy > 5.2) a.vy = 5.2;
-  const vx = a.vx;
-  a.x += a.vx;
-  const box = sideBox(a);
-  const prev = { x: box.x - vx, y: box.y, w: box.w, h: box.h };
-  const walls = freshHits(box, prev);
-  if (walls.length) {
-    if (vx > 0) a.x = Math.min(...walls.map((h) => h.tx * TILE)) - a.w + 2;
-    else if (vx < 0) a.x = Math.max(...walls.map((h) => (h.tx + 1) * TILE)) - 2;
-    a.vx = wallBounce ? -vx || a.vx : 0;
-  }
-  a.y += a.vy;
-  if (a.vy > 0) landOn(a, floorBounce);
-  else if (a.vy < 0) {
-    const hit = bonkHead(a);
-    if (hit) a.vy = 0;
-  }
+  moveX(a, wallBounce);
+  moveY(a, floorBounce);
   if (a.y > 340) a.alive = false;
 }
 
@@ -646,9 +626,8 @@ function updateMario() {
     fireballs.push({ x: mario.x + (mario.face > 0 ? 8 : -4), y: mario.y + (mario.h > 16 ? 12 : 6), w: 8, h: 8, vx: mario.face * 3.3, vy: 1.1, alive: true, b: 0 });
     sfxFire();
   }
-  mario.x += mario.vx;
+  moveX(mario, false);
   if (mario.x < camX) { mario.x = camX; if (mario.vx < 0) mario.vx = 0; }
-  resolveWalls(mario);
   const g = mario.vy < 0 && mario.holdJump ? 0.155 : 0.42;
   mario.vy += g;
   if (!mario.holdJump && mario.vy < -2.15) mario.vy = -2.15;
@@ -662,13 +641,8 @@ function updateMario() {
     for (let tx = x0; tx <= x1; tx++) if (tileAt(tx, ty) === HIDDEN) { mario.y = (ty + 1) * TILE; mario.vy = 0; bump(tx, ty); hid = true; break; }
   }
   if (!hid) {
-    mario.y += mario.vy;
-    if (mario.vy > 0) mario.grounded = landOn(mario, false);
-    else if (mario.vy < 0) {
-      const hit = bonkHead(mario);
-      if (hit) { bump(hit.tx, hit.ty); mario.grounded = false; }
-      else mario.grounded = false;
-    } else mario.grounded = false;
+    const hit = moveY(mario, false);
+    if (hit && isSolid(tileAt(hit.tx, hit.ty))) bump(hit.tx, hit.ty);
   }
   const maxCam = COLS * TILE - VW;
   if (mario.x - 96 > camX) camX = mario.x - 96;
@@ -679,14 +653,14 @@ function updateMario() {
   if (mario.x + mario.w > pole && mario.x < pole + 8 && mario.y < 208) grabFlag();
 }
 function stompCheck(e) {
-  if (mario.vy <= 0.2) return false;
+  if (mario.vy < 0) return false;
   const feet = mario.y + mario.h;
-  const prev = feet - mario.vy;
-  const overlapX = mario.x + 2 < e.x + e.w - 1 && mario.x + mario.w - 2 > e.x + 1;
-  return overlapX && prev <= e.y + 5 && feet >= e.y - 1 && feet <= e.y + e.h * 0.55;
+  const prev = feet - Math.max(mario.vy, 0.5);
+  const overlapX = mario.x + 1 < e.x + e.w && mario.x + mario.w - 1 > e.x;
+  return overlapX && prev <= e.y + 6 && feet >= e.y - 2 && feet <= e.y + 10;
 }
 function marioHurtbox() {
-  return { x: mario.x + 3, y: mario.y + 2, w: Math.max(1, mario.w - 6), h: Math.max(4, mario.h - 8) };
+  return { x: mario.x + 2, y: mario.y + 1, w: Math.max(1, mario.w - 4), h: Math.max(4, mario.h - 8) };
 }
 function updateEnemies() {
   for (const e of enemies) {
@@ -733,10 +707,12 @@ function updateItems() {
   for (const f of fireballs) {
     if (!f.alive) continue;
     f.vy += 0.22; f.x += f.vx;
-    let hs = tileHits(f, 3);
-    if (hs.length) f.alive = false;
+    const side = { x: f.x, y: f.y + 3, w: f.w, h: Math.max(1, f.h - 6) };
+    if (tileHits(side).length) f.alive = false;
     else {
-      f.y += f.vy; hs = tileHits(f);
+      f.y += f.vy;
+      const feet = { x: f.x + 1, y: f.y + f.h - 2, w: Math.max(1, f.w - 2), h: 3 };
+      const hs = tileHits(feet);
       if (hs.length) { f.y = Math.min(...hs.map((h) => h.ty * TILE)) - f.h; f.vy = -2.7; f.b++; if (f.b > 5) f.alive = false; }
     }
     for (const e of enemies) {
