@@ -254,14 +254,14 @@ function build(id) {
     const pads = [78, 118, 170, 210];
     for (const x of pads) g(x, 188, 26, 12);
     spikes.push({ x: 56, y: 196, w: 18, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
-    spikes.push({ x: 106, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 1.4, t: 0 });
-    spikes.push({ x: 146, y: 196, w: 20, h: 16, dir: "up", bob: true, base: 196, amp: 14, phase: 2.6, t: 0 });
-    spikes.push({ x: 198, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 3.8, t: 0 });
+    spikes.push({ x: 106, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
+    spikes.push({ x: 146, y: 196, w: 20, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
+    spikes.push({ x: 198, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
     spikes.push({ x: 40, y: 106, w: 200, h: 14, dir: "down", bob: true, base: 106, amp: 6, phase: 0.4, t: 0 });
     g(256, 188, 144, 52);
-    spikes.push({ x: 234, y: 214, w: 20, h: 16, dir: "up", bob: true, base: 214, amp: 8, phase: 1, t: 0 });
+    spikes.push({ x: 234, y: 214, w: 20, h: 16, dir: "up", bob: true, base: 214, amp: 12, phase: 0, t: 0 });
     saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166 });
-    boss = { x: 320, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 50, flash: 0 };
+    boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 50, flash: 0 };
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
   }
 }
@@ -534,7 +534,7 @@ function updateWorld() {
   bullets = bullets.filter((b) => b.life > 0);
   if (boss && boss.hp > 0) {
     boss.x += boss.vx;
-    if (boss.x < 280 || boss.x > 360) boss.vx *= -1;
+    if (boss.x < 328 || boss.x > 362) boss.vx *= -1;
     boss.cool--; if (boss.flash > 0) boss.flash--;
     if (boss.cool <= 0) {
       boss.cool = 52;
