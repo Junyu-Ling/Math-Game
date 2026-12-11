@@ -232,7 +232,7 @@ function build(id) {
   } else if (id === 2) {
     g(0, 0, 400, 16); g(0, 200, 150, 40); g(242, 188, 158, 52);
     spikes.push({ x: 158, y: 226, w: 56, h: 14, dir: "up", backstab: true, homeX: 158, homeY: 226, peak: 202, stabY: 174, phase: "rest", t: 20 });
-    spikes.push({ x: 228, y: 148, w: 14, h: 50, dir: "left", patrol: true, minX: 156, maxX: 228, vx: -1.2, pause: 0 });
+    spikes.push({ x: 228, y: 148, w: 14, h: 50, dir: "left", patrol: true, minX: 156, maxX: 276, vx: -1.35, pause: 0 });
     plat = { x: 118, y: 188, w: 50, h: 12, vx: 0.8, boost: false, boostAt: 168, limit: 180, prev: 118 };
     decos.push({ x: 308, y: 16, w: 16, h: 172 });
     solids.push({ x: 308, y: 16, w: 16, h: 142 });
@@ -251,16 +251,16 @@ function build(id) {
     portals.push({ x: 366, y: 104, w: 16, h: 32, to: 4 });
   } else {
     g(0, 188, 54, 52);
-    const pads = [78, 118, 158, 198];
+    const pads = [78, 118, 170, 210];
     for (const x of pads) g(x, 188, 26, 12);
-    spikes.push({ x: 54, y: 196, w: 24, h: 16, dir: "up" });
-    spikes.push({ x: 104, y: 196, w: 14, h: 16, dir: "up" });
-    spikes.push({ x: 144, y: 196, w: 14, h: 16, dir: "up" });
-    spikes.push({ x: 184, y: 196, w: 14, h: 16, dir: "up" });
-    spikes.push({ x: 40, y: 106, w: 190, h: 14, dir: "down" });
-    g(248, 188, 152, 52);
-    spikes.push({ x: 224, y: 214, w: 24, h: 16, dir: "up" });
-    saves.push({ x: 258, y: 156, w: 16, h: 32, on: false, sx: 252, sy: 166 });
+    spikes.push({ x: 56, y: 196, w: 18, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
+    spikes.push({ x: 106, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 1.4, t: 0 });
+    spikes.push({ x: 146, y: 196, w: 20, h: 16, dir: "up", bob: true, base: 196, amp: 14, phase: 2.6, t: 0 });
+    spikes.push({ x: 198, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 3.8, t: 0 });
+    spikes.push({ x: 40, y: 106, w: 200, h: 14, dir: "down", bob: true, base: 106, amp: 6, phase: 0.4, t: 0 });
+    g(256, 188, 144, 52);
+    spikes.push({ x: 234, y: 214, w: 20, h: 16, dir: "up", bob: true, base: 214, amp: 8, phase: 1, t: 0 });
+    saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166 });
     boss = { x: 320, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 50, flash: 0 };
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
   }
@@ -448,13 +448,16 @@ function updateWorld() {
       if (s.pause > 0) s.pause--;
       else {
         s.x += s.vx;
-        if (s.x <= s.minX) { s.x = s.minX; s.vx = Math.abs(s.vx); s.pause = 42; }
-        else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = 28; }
+        if (s.x <= s.minX) { s.x = s.minX; s.vx = Math.abs(s.vx); s.pause = 54; }
+        else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = 16; }
       }
     } else if (s.ambush) {
       const onRight = player.x > 258 && player.y > 145 && player.y < 190;
       if (onRight) s.go = true;
       if (s.go) s.x -= 3.3;
+    } else if (s.bob) {
+      s.t += 0.07;
+      s.y = s.base + Math.sin(s.t + s.phase) * s.amp;
     } else if (s.backstab) {
       const overPit = !riding && player.x > 140 && player.x < 248 && player.y > 168 && player.y < 236;
       const onRight = player.grounded && player.x > 248 && player.y > 140 && player.y < 190;
