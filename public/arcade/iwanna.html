@@ -270,62 +270,54 @@ function build(id) {
 }
 function buildHard(id, g) {
   if (id === 1) {
-    g(0, 208, 100, 32);
-    apples.push({ x: 108, y: 148, w: 20, h: 20, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
-    spikes.push({ x: 112, y: 224, w: 16, h: 16, dir: "up" });
-    g(140, 208, 76, 32);
-    spikes.push({ x: 220, y: 224, w: 12, h: 16, dir: "up" });
-    g(236, 176, 56, 12);
-    g(250, 208, 150, 32);
-    saves.push({ x: 336, y: 168, w: 16, h: 40, on: false, sx: 316, sy: 186, touch: true });
-    portals.push({ x: 372, y: 176, w: 22, h: 32, to: 2, sx: 16, sy: 166 });
+    spikes.push({ x: 0, y: 226, w: 400, h: 14, dir: "up" });
+    g(12, 208, 68, 16);
+    g(106, 178, 40, 10);
+    g(172, 148, 40, 10);
+    g(238, 90, 44, 10);
+    g(300, 58, 100, 12);
+    saves.push({ x: 332, y: 26, w: 16, h: 32, on: false, sx: 318, sy: 36, touch: true });
+    portals.push({ x: 372, y: 26, w: 22, h: 32, to: 2, sx: 14, sy: 166 });
   } else if (id === 2) {
-    g(0, 0, 400, 16);
-    g(0, 188, 120, 52);
-    spikes.push({ x: 120, y: 222, w: 130, h: 18, dir: "up" });
-    g(250, 188, 150, 52);
-    spikes.push({ x: 268, y: 174, w: 14, h: 14, dir: "up" });
-    spikes.push({ x: 300, y: 174, w: 14, h: 14, dir: "up" });
-    spikes.push({ x: 332, y: 174, w: 14, h: 14, dir: "up" });
-    g(148, 156, 58, 12);
-    orbs.push({ x: 186, y: 136, cool: 0 });
-    spikes.push({ x: 230, y: 16, w: 16, h: 10, dir: "down" });
-    orbs.push({ x: 318, y: 72, cool: 0 });
-    saves.push({ x: 40, y: 156, w: 16, h: 32, on: false, sx: 16, sy: 166 });
-    portals.push({ x: 360, y: 16, w: 30, h: 46, to: 3, sx: 12, sy: 186 });
+    g(0, 188, 84, 52);
+    spikes.push({ x: 84, y: 220, w: 52, h: 20, dir: "up" });
+    g(136, 188, 64, 52);
+    spikes.push({ x: 96, y: 150, w: 10, h: 12, dir: "down", patrol: true, minX: 88, maxX: 156, vx: 2.2, pause: 10, pauseMin: 22, pauseMax: 64 });
+    spikes.push({ x: 200, y: 220, w: 48, h: 20, dir: "up" });
+    g(248, 188, 152, 52);
+    spikes.push({ x: 210, y: 150, w: 10, h: 12, dir: "down", patrol: true, minX: 202, maxX: 270, vx: 2.4, pause: 8, pauseMin: 16, pauseMax: 56 });
+    saves.push({ x: 310, y: 156, w: 16, h: 32, on: false, sx: 292, sy: 166 });
+    portals.push({ x: 364, y: 156, w: 22, h: 32, to: 3, sx: 16, sy: 166 });
   } else if (id === 3) {
-    g(0, 208, 96, 32);
-    saves.push({ x: 56, y: 176, w: 16, h: 32, on: false, sx: 16, sy: 186 });
-    spikes.push({ x: 100, y: 222, w: 20, h: 18, dir: "up" });
-    g(128, 208, 56, 32);
-    g(196, 176, 74, 12);
-    g(180, 208, 110, 32);
-    spikes.push({ x: 220, y: 214, w: 32, h: 16, dir: "up", ambush: true, go: false, armX: 184, armY0: 168, armY1: 214, popY: 190 });
-    g(304, 148, 96, 14);
-    saves.push({ x: 330, y: 116, w: 16, h: 32, on: false, sx: 312, sy: 126 });
-    portals.push({ x: 368, y: 116, w: 22, h: 32, to: 4, sx: 8, sy: 166 });
+    g(0, 188, 72, 52);
+    orbs.push({ x: 36, y: 170, cool: 0 });
+    g(0, 0, 72, 18);
+    g(128, 0, 24, 18);
+    g(188, 0, 24, 18);
+    g(252, 0, 148, 18);
+    orbs.push({ x: 156, y: 84, cool: 0 });
+    spikes.push({ x: 72, y: 224, w: 328, h: 16, dir: "up" });
+    orbs.push({ x: 320, y: 40, cool: 0 });
+    g(292, 168, 96, 14);
+    saves.push({ x: 330, y: 136, w: 16, h: 32, on: false, sx: 314, sy: 146 });
+    portals.push({ x: 368, y: 136, w: 22, h: 32, to: 4, sx: 28, sy: 166 });
   } else {
-    g(0, 188, 44, 52);
-    g(28, 86, 224, 10);
-    for (const x of [60, 112, 168, 220]) g(x, 188, 24, 12);
-    const xs = [40, 88, 144, 196, 248];
-    const kinds = xs.map(() => (Math.random() < 0.5 ? "shake" : "drop"));
-    if (kinds.every((k) => k === kinds[0])) kinds[0] = kinds[0] === "shake" ? "drop" : "shake";
-    xs.forEach((x, i) => {
-      spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 198, phase: "rest", t: 0 });
-    });
-    g(230, 188, 170, 52);
-    pits.push({ x0: 44, x1: 230, y: 180 });
-    saves.push({ x: 292, y: 156, w: 16, h: 32, on: false, sx: 278, sy: 166, touch: true });
-    boss = { x: 340, y: 148, w: 34, h: 34, vx: 1.1, hp: 8, maxHp: 8, cool: 70, flash: 0, awake: false, wakeX: 268, wakeY0: 150, wakeY1: 176, minX: 328, maxX: 362, coolTime: 64, seedV: 2.25 };
-    portals.push({ x: 374, y: 150, w: 20, h: 38, to: 0, needsBoss: true });
+    g(0, 0, 400, 14);
+    g(0, 0, 12, 240);
+    g(388, 0, 12, 240);
+    g(28, 188, 32, 52);
+    spikes.push({ x: 12, y: 216, w: 376, h: 14, dir: "up" });
+    spikes.push({ x: 36, y: 114, w: 14, h: 12, dir: "down" });
+    saves.push({ x: 36, y: 156, w: 16, h: 32, on: false, sx: 34, sy: 166, touch: true });
+    boss = { x: 118, y: 148, w: 34, h: 34, vx: 0.85, hp: 10, maxHp: 10, cool: 18, flash: 0, awake: true, minX: 112, maxX: 168, coolTime: 42, seedV: 2.4 };
+    portals.push({ x: 34, y: 150, w: 20, h: 40, to: 0, needsBoss: true });
   }
 }
 function enterRoom(id, x, y) {
   room = id; build(id);
   player.x = x; player.y = y; player.vx = 0; player.vy = 0; player.grav = 1; player.grounded = false; player.jumps = 0; player.holding = false; player.jumpKind = 0; player.coyote = 0; player.buffer = 0;
 }
-function startXY() { return edition === 2 ? [16, 186] : [24, 178]; }
+function startXY() { return edition === 2 ? [24, 186] : [24, 178]; }
 function beginEdition(n) {
   edition = n;
   deaths = 0; time = 0; savedT = 0; mode = "play";
@@ -529,8 +521,8 @@ function updateWorld() {
       if (s.pause > 0) s.pause--;
       else {
         s.x += s.vx;
-        if (s.x <= s.minX) { s.x = s.minX; s.vx = Math.abs(s.vx); s.pause = 54; }
-        else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = 16; }
+        if (s.x <= s.minX) { s.x = s.minX; s.vx = Math.abs(s.vx); s.pause = s.pauseMin ?? 54; }
+        else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = s.pauseMax ?? 16; }
       }
     } else if (s.ambush) {
       const onRight = player.x > (s.armX ?? 258) && player.y > (s.armY0 ?? 145) && player.y < (s.armY1 ?? 190);
@@ -882,7 +874,7 @@ function drawSky() {
 function drawPick() {
   drawSky();
   centerPix("CHOOSE", 22, 3, "#F4F7FF");
-  [{ t: "SAME", n: 1 }, { t: "HARDER", n: 2 }].forEach((card, i) => {
+  [{ t: "SAME", n: 1 }, { t: "HELL", n: 2 }].forEach((card, i) => {
     const x = 28 + i * 184, y = 78, w = 160, h = 108;
     ctx.fillStyle = i === pick ? "#F4E7B0" : "#1C2438";
     ctx.fillRect(x, y, w, h);
@@ -920,7 +912,7 @@ function draw() {
   for (const b of bullets) { ctx.fillStyle = "#F4F7FF"; ctx.fillRect(b.x, b.y, b.w, b.h); }
   drawKid();
   pix("DEATHS", 8, 8, 1, "#F4F7FF"); num(deaths, 52, 8);
-  if (edition === 2) pix("HARD", 8, 20, 1, "#FFB04A");
+  if (edition === 2) pix("HELL", 8, 20, 1, "#FFB04A");
   pix("TIME", 250, 8, 1, "#F4F7FF"); drawClock(278, 8);
   if (mode === "dead") {
     centerPix("GAME OVER", 88, 4, "#FF1A1A");
