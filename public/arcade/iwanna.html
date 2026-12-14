@@ -256,7 +256,7 @@ function build(id) {
     const kinds = [132, 164, 196, 226, 238].map((x) => (Math.random() < 0.5 ? "shake" : "drop"));
     if (kinds.every((k) => k === kinds[0])) kinds[0] = kinds[0] === "shake" ? "drop" : "shake";
     [132, 164, 196, 226, 238].forEach((x, i) => {
-      spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 180, phase: "rest", t: 0 });
+      spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 198, phase: "rest", t: 0 });
     });
     g(256, 188, 144, 52);
     saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166, touch: true });
@@ -581,7 +581,7 @@ function updateWorld() {
   if (savedT > 0) savedT--;
   const hb = hurtbox();
   if (mode !== "play") return;
-  for (const s of spikes) if (overlap(hb, spikeBox(s))) return die();
+  for (const s of spikes) if (!(s.tease && s.phase === "down") && overlap(hb, spikeBox(s))) return die();
   if (room === 4) {
     const mid = player.x + player.w / 2;
     if (player.y > 180 && mid > 54 && mid < 256) return die();
