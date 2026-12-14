@@ -7,14 +7,7 @@ import { CATALOG, type CatalogGame, type CatalogPreview } from "../lib/weeks";
 
 const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "bell", "orange", "plum"];
 
-const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "mario" | "pac" | "iwanna" }[] = [
-  {
-    href: "/play/mario",
-    code: "MARIO",
-    name: "Super Mario Bros.",
-    blurb: "World 1-1. Run, jump, stomp, and take the flagpole. Arrows, Z jump, X run, C fire.",
-    preview: "mario",
-  },
+const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "pac" | "iwanna" }[] = [
   {
     href: "/play/pacman",
     code: "PAC",
@@ -259,32 +252,7 @@ function Preview({ kind }: { kind: CatalogPreview }) {
   );
 }
 
-function ArcadePreview({ kind }: { kind: "mario" | "pac" | "iwanna" }) {
-  if (kind === "mario") {
-    return (
-      <div className="preview-row preview-scene-row">
-        <div className="home-preview" aria-hidden>
-          <svg viewBox="0 0 120 78" className="home-preview-svg">
-            <rect width="120" height="78" fill="#5C94FC" />
-            <rect x="8" y="18" width="22" height="10" fill="#fff" />
-            <rect x="16" y="12" width="28" height="12" fill="#fff" />
-            <rect x="70" y="58" width="18" height="8" fill="#00A800" />
-            <rect x="78" y="50" width="22" height="16" fill="#00A800" />
-            <rect x="0" y="64" width="120" height="14" fill="#C84C0C" />
-            <rect x="0" y="64" width="120" height="2" fill="#000" />
-            <rect x="48" y="40" width="14" height="14" fill="#E89018" />
-            <rect x="51" y="44" width="8" height="2" fill="#FCE0A0" />
-            <rect x="54" y="46" width="2" height="4" fill="#FCE0A0" />
-            <rect x="92" y="48" width="12" height="16" fill="#00C800" />
-            <rect x="90" y="48" width="16" height="4" fill="#00E828" />
-            <rect x="18" y="48" width="10" height="10" fill="#E52521" />
-            <rect x="17" y="52" width="12" height="6" fill="#2038EC" />
-            <rect x="20" y="46" width="6" height="3" fill="#FCB5A0" />
-          </svg>
-        </div>
-      </div>
-    );
-  }
+function ArcadePreview({ kind }: { kind: "pac" | "iwanna" }) {
   if (kind === "pac") {
     return (
       <div className="preview-row preview-scene-row">
