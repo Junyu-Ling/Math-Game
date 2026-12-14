@@ -256,7 +256,7 @@ function build(id) {
     const kinds = [132, 164, 196, 226, 238].map((x) => (Math.random() < 0.5 ? "shake" : "drop"));
     if (kinds.every((k) => k === kinds[0])) kinds[0] = kinds[0] === "shake" ? "drop" : "shake";
     [132, 164, 196, 226, 238].forEach((x, i) => {
-      spikes.push({ x, y: 96, w: 8, h: 10, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 168, phase: "rest", t: 0 });
+      spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 180, phase: "rest", t: 0 });
     });
     g(256, 188, 144, 52);
     saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166 });
@@ -674,7 +674,7 @@ function drawSpike(s) {
   for (let i = 0; i < n; i++) {
     if (s.dir === "up" || s.dir === "down") {
       const bx = s.x + i * 8;
-      for (let row = 0; row < Math.min(10, s.h); row++) {
+        for (let row = 0; row < (s.tease ? s.h : Math.min(10, s.h)); row++) {
         const k = s.dir === "up" ? row : s.h - 1 - row;
         const half = Math.min(3, (k / 2) | 0);
         ctx.fillStyle = row < 2 ? "#FFFFFF" : "#D0D0D0";
@@ -786,6 +786,7 @@ function draw() {
   for (const s of solids) if (s.on !== false && !s.air) drawBlock(s.x, s.y, s.w, s.h);
   if (plat) { ctx.fillStyle = "#8D6A43"; ctx.fillRect(plat.x, plat.y, plat.w, plat.h); ctx.fillStyle = "#C8A06A"; ctx.fillRect(plat.x, plat.y, plat.w, 3); }
   for (const s of spikes) drawSpike(s);
+  for (const s of solids) if (s.on !== false && !s.air) drawBlock(s.x, s.y, s.w, s.h);
   for (const o of orbs) drawOrb(o);
   for (const a of apples) drawApple(a, false);
   if (boss && boss.hp > 0) {
