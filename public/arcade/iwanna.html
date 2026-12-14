@@ -224,7 +224,7 @@ function build(id) {
   if (id === 1) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
     apples.push({ x: 118, y: 118, w: 26, h: 26, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
-    saves.push({ x: 258, y: 168, w: 16, h: 40, on: checkpoint.room === 1 && checkpoint.x > 180, sx: 200, sy: 154 });
+    saves.push({ x: 258, y: 168, w: 16, h: 40, on: checkpoint.room === 1 && checkpoint.x > 180, sx: 200, sy: 154, touch: true });
     spikes.push({ x: 248, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 248, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0, strikes: 0 });
     spikes.push({ x: 264, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 264, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
     spikes.push({ x: 280, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 280, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
@@ -259,7 +259,7 @@ function build(id) {
       spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 180, phase: "rest", t: 0 });
     });
     g(256, 188, 144, 52);
-    saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166 });
+    saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166, touch: true });
     boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 40, flash: 0, awake: false };
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
   }
@@ -557,6 +557,9 @@ function updateWorld() {
     if (boss && boss.hp > 0 && overlap(b, boss)) { boss.hp--; boss.flash = 8; b.life = 0; sfxPew(); }
     for (const a of apples) if (!a.scripted && overlap(b, a)) { a.y = 999; b.life = 0; }
   }
+  for (const sv of saves) if (sv.touch && !sv.on && overlap(player, sv)) {
+    sv.on = true; checkpoint.room = room; checkpoint.x = sv.sx; checkpoint.y = sv.sy; savedT = 90; sfxSave();
+  }
   bullets = bullets.filter((b) => b.life > 0);
   if (boss && boss.hp > 0) {
     if (!boss.awake && player.x >= 256 && player.y >= 150 && player.y <= 176) boss.awake = true;
@@ -743,7 +746,7 @@ function drawSave(sv) {
   ctx.fillStyle = "#6B4124"; ctx.fillRect(sv.x + 6, sv.y + 8, 4, sv.h - 8);
   ctx.fillStyle = sv.on ? "#3DDC5A" : "#C8C8C8"; ctx.fillRect(sv.x, sv.y, 14, 10);
   ctx.fillStyle = sv.on ? "#083018" : "#666"; ctx.fillRect(sv.x + 2, sv.y + 2, 8, 6);
-  if (!sv.on) pix("SHOOT", sv.x - 8, Math.max(2, sv.y - 10), 1, "#F4E27A");
+  if (!sv.on) pix(sv.touch ? "STEP" : "SHOOT", sv.x - (sv.touch ? 4 : 8), Math.max(2, sv.y - 10), 1, "#F4E27A");
   if (sv.on && savedT > 0 && checkpoint.room === room) pix("SAVED!", sv.x - 18, sv.y - 16, 1, "#3DDC5A");
 }
 function drawPortal(p) {
