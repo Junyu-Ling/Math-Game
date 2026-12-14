@@ -253,12 +253,14 @@ function build(id) {
     g(0, 188, 54, 52);
     g(70, 86, 180, 10);
     for (const x of [78, 118, 170, 210]) g(x, 188, 26, 12);
-    for (const x of [132, 164, 196, 226, 238]) {
-      spikes.push({ x, y: 96, w: 8, h: 10, dir: "down", tease: true, homeX: x, homeY: 96, strike: 168, phase: "rest", t: 0 });
-    }
+    const kinds = [132, 164, 196, 226, 238].map((x) => (Math.random() < 0.5 ? "shake" : "drop"));
+    if (kinds.every((k) => k === kinds[0])) kinds[0] = kinds[0] === "shake" ? "drop" : "shake";
+    [132, 164, 196, 226, 238].forEach((x, i) => {
+      spikes.push({ x, y: 96, w: 8, h: 10, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 168, phase: "rest", t: 0 });
+    });
     g(256, 188, 144, 52);
     saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166 });
-    boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 50, flash: 0 };
+    boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 40, flash: 0, awake: false };
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
   }
 }
@@ -453,31 +455,31 @@ function updateWorld() {
       if (onRight) s.go = true;
       if (s.go) s.x -= 3.3;
     } else if (s.tease) {
-      const under = player.y > s.homeY + 10 && player.x + player.w > s.homeX - 12 && player.x < s.homeX + s.w + 12;
-      if (s.phase === "rest") {
+      if (s.phase === "down") {
         s.x = s.homeX;
-        s.y = s.homeY;
-        if (under) {
-          if (Math.random() < 0.5) { s.phase = "shake"; s.t = 14 + ((Math.random() * 10) | 0); }
-          else s.phase = "drop";
+        s.y = s.strike;
+      } else {
+        const under = player.y > s.homeY + 10 && player.x + player.w > s.homeX - 12 && player.x < s.homeX + s.w + 12;
+        if (s.phase === "rest") {
+          s.x = s.homeX;
+          s.y = s.homeY;
+          if (under) {
+            if (s.kind === "drop") s.phase = "drop";
+            else { s.phase = "shake"; s.t = 16; }
+          }
+        } else if (s.phase === "shake") {
+          s.x = s.homeX + Math.sin(frame * 1.35 + s.homeX) * 4;
+          s.y = s.homeY;
+          if (--s.t <= 0) { s.x = s.homeX; s.phase = "cool"; s.t = 18; }
+        } else if (s.phase === "drop") {
+          s.x = s.homeX;
+          s.y = Math.min(s.strike, s.y + 6);
+          if (s.y >= s.strike) s.phase = "down";
+        } else if (s.phase === "cool") {
+          s.x = s.homeX;
+          s.y = s.homeY;
+          if (--s.t <= 0) s.phase = "rest";
         }
-      } else if (s.phase === "shake") {
-        s.x = s.homeX + Math.sin(frame * 1.35 + s.homeX) * 4;
-        s.y = s.homeY;
-        if (--s.t <= 0) { s.x = s.homeX; s.phase = "cool"; s.t = 20 + ((Math.random() * 18) | 0); }
-      } else if (s.phase === "drop") {
-        s.x = s.homeX;
-        s.y = Math.min(s.strike, s.y + 6);
-        if (s.y >= s.strike) { s.phase = "hold"; s.t = 8; }
-      } else if (s.phase === "hold") {
-        if (--s.t <= 0) s.phase = "rise";
-      } else if (s.phase === "rise") {
-        s.y = Math.max(s.homeY, s.y - 7);
-        if (s.y <= s.homeY) { s.y = s.homeY; s.x = s.homeX; s.phase = "cool"; s.t = 16 + ((Math.random() * 16) | 0); }
-      } else if (s.phase === "cool") {
-        s.x = s.homeX;
-        s.y = s.homeY;
-        if (--s.t <= 0) s.phase = "rest";
       }
     } else if (s.bob) {
       s.t += 0.07;
@@ -557,14 +559,18 @@ function updateWorld() {
   }
   bullets = bullets.filter((b) => b.life > 0);
   if (boss && boss.hp > 0) {
+    if (!boss.awake && player.x >= 256 && player.y >= 150 && player.y <= 176) boss.awake = true;
     boss.x += boss.vx;
     if (boss.x < 328 || boss.x > 362) boss.vx *= -1;
-    boss.cool--; if (boss.flash > 0) boss.flash--;
-    if (boss.cool <= 0) {
-      boss.cool = 52;
-      const dx = player.x - boss.x, dy = player.y - boss.y;
-      const m = Math.hypot(dx, dy) || 1;
-      seeds.push({ x: boss.x + 12, y: boss.y + 12, w: 6, h: 6, vx: dx / m * 2.15, vy: dy / m * 2.15 });
+    if (boss.flash > 0) boss.flash--;
+    if (boss.awake) {
+      boss.cool--;
+      if (boss.cool <= 0) {
+        boss.cool = 52;
+        const dx = player.x - boss.x, dy = player.y - boss.y;
+        const m = Math.hypot(dx, dy) || 1;
+        seeds.push({ x: boss.x + 12, y: boss.y + 12, w: 6, h: 6, vx: dx / m * 2.15, vy: dy / m * 2.15 });
+      }
     }
   }
   for (const s of seeds) { s.x += s.vx; s.y += s.vy; }
