@@ -78,7 +78,7 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="400" height="240"></canvas></div>
-<p class="hint">Arrows move · tap jump, tap again to double jump · Z shoot · R restart</p>
+<p class="hint">Choose a set · arrows move · tap jump, tap again to double jump · Z shoot · R restart</p>
 <div class="touch">
   <button type="button" data-k="ArrowLeft">◀</button>
   <button type="button" data-k="ArrowRight">▶</button>
@@ -96,8 +96,9 @@ const keys = Object.create(null);
 const stars = Array.from({ length: 48 }, (_, i) => ({ x: (i * 83) % 400, y: (i * 47) % 110, c: i % 4 ? "#F4F7FF" : "#9CC7FF" }));
 let AC, master, bgmG, musicBus, sfxBus, music = { on: false, step: 0, next: 0 };
 const deathNodes = [];
-let mode = "play", room = 1, frame = 0, deaths = 0, time = 0, savedT = 0, wasJump = false, wasZ = false, wasR = false;
-let solids = [], spikes = [], apples = [], saves = [], portals = [], decos = [], orbs = [], seeds = [], bullets = [];
+let mode = "pick", room = 1, frame = 0, deaths = 0, time = 0, savedT = 0, wasJump = false, wasZ = false, wasR = false;
+let edition = 1, pick = 0, rain = false, wasL = false, wasRgt = false, was1 = false, was2 = false;
+let solids = [], spikes = [], apples = [], saves = [], portals = [], decos = [], orbs = [], seeds = [], bullets = [], pits = [];
 let plat = null, boss = null, safe = null, appleTick = 0, riding = false;
 const particles = [];
 const checkpoint = { room: 1, x: 24, y: 178 };
@@ -219,8 +220,9 @@ function S(x, y, w, h) { return { x, y, w, h }; }
 
 function build(id) {
   solids = []; spikes = []; apples = []; saves = []; portals = []; decos = []; orbs = []; seeds = []; bullets = [];
-  plat = null; boss = null; safe = null; appleTick = 0; riding = false;
+  plat = null; boss = null; safe = null; appleTick = 0; riding = false; pits = []; rain = false;
   const g = (x, y, w, h) => solids.push({ x, y, w, h, grass: true });
+  if (edition === 2) { buildHard(id, g); return; }
   if (id === 1) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
     apples.push({ x: 118, y: 118, w: 26, h: 26, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
@@ -243,6 +245,7 @@ function build(id) {
     saves.push({ x: 358, y: 86, w: 16, h: 32, on: false, sx: 356, sy: 96 });
     portals.push({ x: 382, y: 86, w: 16, h: 32, to: 3 });
   } else if (id === 3) {
+    rain = true;
     g(0, 200, 86, 40); g(120, 162, 70, 12); g(214, 200, 54, 16);
     spikes.push({ x: 86, y: 226, w: 314, h: 14, dir: "up" });
     safe = { x: 266, y: 68, w: 32, h: 28 };
@@ -261,18 +264,97 @@ function build(id) {
     g(256, 188, 144, 52);
     saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166, touch: true });
     boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 40, flash: 0, awake: false };
+    pits.push({ x0: 54, x1: 256, y: 180 });
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
+  }
+}
+function buildHard(id, g) {
+  if (id === 1) {
+    g(0, 208, 100, 32);
+    apples.push({ x: 108, y: 148, w: 20, h: 20, vx: 0, vy: 0, armed: true, falling: false, scripted: true });
+    spikes.push({ x: 112, y: 224, w: 16, h: 16, dir: "up" });
+    g(140, 208, 76, 32);
+    spikes.push({ x: 220, y: 224, w: 12, h: 16, dir: "up" });
+    g(236, 176, 56, 12);
+    g(250, 208, 150, 32);
+    saves.push({ x: 336, y: 168, w: 16, h: 40, on: false, sx: 316, sy: 186, touch: true });
+    portals.push({ x: 372, y: 176, w: 22, h: 32, to: 2, sx: 16, sy: 166 });
+  } else if (id === 2) {
+    g(0, 0, 400, 16);
+    g(0, 188, 120, 52);
+    spikes.push({ x: 120, y: 222, w: 130, h: 18, dir: "up" });
+    g(250, 188, 150, 52);
+    spikes.push({ x: 268, y: 174, w: 14, h: 14, dir: "up" });
+    spikes.push({ x: 300, y: 174, w: 14, h: 14, dir: "up" });
+    spikes.push({ x: 332, y: 174, w: 14, h: 14, dir: "up" });
+    g(148, 156, 58, 12);
+    orbs.push({ x: 186, y: 136, cool: 0 });
+    spikes.push({ x: 230, y: 16, w: 16, h: 10, dir: "down" });
+    orbs.push({ x: 318, y: 72, cool: 0 });
+    saves.push({ x: 40, y: 156, w: 16, h: 32, on: false, sx: 16, sy: 166 });
+    portals.push({ x: 360, y: 16, w: 30, h: 46, to: 3, sx: 12, sy: 186 });
+  } else if (id === 3) {
+    g(0, 208, 96, 32);
+    saves.push({ x: 56, y: 176, w: 16, h: 32, on: false, sx: 16, sy: 186 });
+    spikes.push({ x: 100, y: 222, w: 20, h: 18, dir: "up" });
+    g(128, 208, 56, 32);
+    g(196, 176, 74, 12);
+    g(180, 208, 110, 32);
+    spikes.push({ x: 220, y: 214, w: 32, h: 16, dir: "up", ambush: true, go: false, armX: 184, armY0: 168, armY1: 214, popY: 190 });
+    g(304, 148, 96, 14);
+    saves.push({ x: 330, y: 116, w: 16, h: 32, on: false, sx: 312, sy: 126 });
+    portals.push({ x: 368, y: 116, w: 22, h: 32, to: 4, sx: 8, sy: 166 });
+  } else {
+    g(0, 188, 44, 52);
+    g(28, 86, 224, 10);
+    for (const x of [60, 112, 168, 220]) g(x, 188, 24, 12);
+    const xs = [40, 88, 144, 196, 248];
+    const kinds = xs.map(() => (Math.random() < 0.5 ? "shake" : "drop"));
+    if (kinds.every((k) => k === kinds[0])) kinds[0] = kinds[0] === "shake" ? "drop" : "shake";
+    xs.forEach((x, i) => {
+      spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 198, phase: "rest", t: 0 });
+    });
+    g(230, 188, 170, 52);
+    pits.push({ x0: 44, x1: 230, y: 180 });
+    saves.push({ x: 292, y: 156, w: 16, h: 32, on: false, sx: 278, sy: 166, touch: true });
+    boss = { x: 340, y: 148, w: 34, h: 34, vx: 1.1, hp: 8, maxHp: 8, cool: 70, flash: 0, awake: false, wakeX: 268, wakeY0: 150, wakeY1: 176, minX: 328, maxX: 362, coolTime: 64, seedV: 2.25 };
+    portals.push({ x: 374, y: 150, w: 20, h: 38, to: 0, needsBoss: true });
   }
 }
 function enterRoom(id, x, y) {
   room = id; build(id);
   player.x = x; player.y = y; player.vx = 0; player.vy = 0; player.grav = 1; player.grounded = false; player.jumps = 0; player.holding = false; player.jumpKind = 0; player.coyote = 0; player.buffer = 0;
 }
+function startXY() { return edition === 2 ? [16, 186] : [24, 178]; }
+function beginEdition(n) {
+  edition = n;
+  deaths = 0; time = 0; savedT = 0; mode = "play";
+  particles.length = 0;
+  const st = startXY();
+  checkpoint.room = 1; checkpoint.x = st[0]; checkpoint.y = st[1];
+  enterRoom(1, st[0], st[1]);
+  wasJump = true; wasZ = true;
+  if (AC) music.on = true;
+}
+function updatePick() {
+  const L = !!(keys.ArrowLeft || keys.KeyA);
+  const R = !!(keys.ArrowRight || keys.KeyD);
+  if (L && !wasL) pick = 0;
+  if (R && !wasRgt) pick = 1;
+  wasL = L; wasRgt = R;
+  const go = !!(keys.ShiftLeft || keys.ShiftRight || keys.Space || keys.ArrowUp || keys.KeyW || keys.KeyZ);
+  if (keys.Digit1 && !was1) beginEdition(1);
+  else if (keys.Digit2 && !was2) beginEdition(2);
+  else if (go && !wasJump) beginEdition(pick === 0 ? 1 : 2);
+  was1 = !!keys.Digit1; was2 = !!keys.Digit2;
+  wasJump = go; wasZ = !!keys.KeyZ;
+}
 function fullReset() {
   cutDeath(); deaths = 0; time = 0; mode = "play";
-  checkpoint.room = 1; checkpoint.x = 24; checkpoint.y = 178;
+  const st = startXY();
+  checkpoint.room = 1; checkpoint.x = st[0]; checkpoint.y = st[1];
   particles.length = 0;
-  enterRoom(1, 24, 178);
+  enterRoom(1, st[0], st[1]);
   if (AC) music.on = true;
 }
 function respawn() {
@@ -451,9 +533,12 @@ function updateWorld() {
         else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = 16; }
       }
     } else if (s.ambush) {
-      const onRight = player.x > 258 && player.y > 145 && player.y < 190;
+      const onRight = player.x > (s.armX ?? 258) && player.y > (s.armY0 ?? 145) && player.y < (s.armY1 ?? 190);
       if (onRight) s.go = true;
-      if (s.go) s.x -= 3.3;
+      if (s.go) {
+        s.x -= 3.3;
+        if (s.popY != null && s.y > s.popY) s.y = Math.max(s.popY, s.y - 6);
+      }
     } else if (s.tease) {
       if (s.phase === "down") {
         s.x = s.homeX;
@@ -530,7 +615,7 @@ function updateWorld() {
   }
   if (safe) apples = apples.filter((a) => a.scripted || !overlap(a, safe));
   apples = apples.filter((a) => a.scripted || (a.x > -40 && a.x < VW + 40 && a.y > -40 && a.y < VH + 40));
-  if (room === 3) {
+  if (rain) {
     appleTick++;
     if (appleTick % 34 === 0 && apples.length < 16) {
       const k = Math.random();
@@ -562,17 +647,19 @@ function updateWorld() {
   }
   bullets = bullets.filter((b) => b.life > 0);
   if (boss && boss.hp > 0) {
-    if (!boss.awake && player.x >= 256 && player.y >= 150 && player.y <= 176) boss.awake = true;
+    const wakeX = boss.wakeX ?? 256, wakeY0 = boss.wakeY0 ?? 150, wakeY1 = boss.wakeY1 ?? 176;
+    if (!boss.awake && player.x >= wakeX && player.y >= wakeY0 && player.y <= wakeY1) boss.awake = true;
     boss.x += boss.vx;
-    if (boss.x < 328 || boss.x > 362) boss.vx *= -1;
+    if (boss.x < (boss.minX ?? 328) || boss.x > (boss.maxX ?? 362)) boss.vx *= -1;
     if (boss.flash > 0) boss.flash--;
     if (boss.awake) {
       boss.cool--;
       if (boss.cool <= 0) {
-        boss.cool = 52;
+        boss.cool = boss.coolTime ?? 52;
         const dx = player.x - boss.x, dy = player.y - boss.y;
         const m = Math.hypot(dx, dy) || 1;
-        seeds.push({ x: boss.x + 12, y: boss.y + 12, w: 6, h: 6, vx: dx / m * 2.15, vy: dy / m * 2.15 });
+        const sp = boss.seedV ?? 2.15;
+        seeds.push({ x: boss.x + 12, y: boss.y + 12, w: 6, h: 6, vx: dx / m * sp, vy: dy / m * sp });
       }
     }
   }
@@ -582,9 +669,9 @@ function updateWorld() {
   const hb = hurtbox();
   if (mode !== "play") return;
   for (const s of spikes) if (!(s.tease && s.phase === "down") && overlap(hb, spikeBox(s))) return die();
-  if (room === 4) {
+  for (const pit of pits) {
     const mid = player.x + player.w / 2;
-    if (player.y > 180 && mid > 54 && mid < 256) return die();
+    if (player.y > pit.y && mid > pit.x0 && mid < pit.x1) return die();
   }
   for (const a of apples) if ((a.scripted ? !a.armed : true) && overlap(hb, a)) return die();
   for (const s of seeds) if (overlap(hb, s)) return die();
@@ -595,7 +682,7 @@ function updateWorld() {
     if (portal.needsBoss && boss && boss.hp > 0) continue;
     if (portal.to === 0) { mode = "clear"; music.on = false; sfxClear(); return; }
     const starts = { 2: [28, 178], 3: [20, 178], 4: [16, 166] };
-    const st = starts[portal.to];
+    const st = portal.sx != null ? [portal.sx, portal.sy] : starts[portal.to];
     enterRoom(portal.to, st[0], st[1]);
     return;
   }
@@ -618,6 +705,7 @@ function updateParticles() {
 }
 function update() {
   frame++;
+  if (mode === "pick") { updatePick(); return; }
   const rEdge = keys.KeyR && !wasR; wasR = !!keys.KeyR;
   if (rEdge) {
     if (mode === "clear") fullReset();
@@ -652,6 +740,11 @@ function pix(s, x, y, scale, color) {
     for (let yy = 0; yy < g.length; yy++) for (let xx = 0; xx < w; xx++) if (g[yy][xx] === "1") ctx.fillRect(cx + xx * scale, y + yy * scale, scale, scale);
     cx += (w + 1) * scale;
   }
+}
+function numBig(n, x, y, scale, color) {
+  const g = DIG[n | 0];
+  ctx.fillStyle = color;
+  for (let i = 0; i < 15; i++) if (g[i] === "1") ctx.fillRect(x + (i % 3) * scale, y + ((i / 3) | 0) * scale, scale, scale);
 }
 function num(n, x, y, color) {
   const s = String(n);
@@ -776,7 +869,7 @@ function drawClock(x, y) {
     num(ch, cx, y, "#F4F7FF"); cx += 4;
   }
 }
-function draw() {
+function drawSky() {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#0B1026"; ctx.fillRect(0, 0, VW, VH);
   ctx.fillStyle = "#141833"; ctx.fillRect(0, 90, VW, 70);
@@ -785,6 +878,27 @@ function draw() {
   for (let y = -14; y <= 14; y++) { const w = Math.round(Math.sqrt(Math.max(0, 196 - y * y))); ctx.fillRect(330 - w, 36 + y, w * 2, 1); }
   ctx.fillStyle = "#0B1026"; ctx.fillRect(338, 30, 12, 12);
   for (const s of stars) { ctx.fillStyle = s.c; ctx.fillRect(s.x, s.y, 1, 1); }
+}
+function drawPick() {
+  drawSky();
+  centerPix("CHOOSE", 22, 3, "#F4F7FF");
+  [{ t: "SAME", n: 1 }, { t: "HARDER", n: 2 }].forEach((card, i) => {
+    const x = 28 + i * 184, y = 78, w = 160, h = 108;
+    ctx.fillStyle = i === pick ? "#F4E7B0" : "#1C2438";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#7DDE55"; ctx.fillRect(x, y, w, 6);
+    ctx.fillStyle = "#3A6B2E"; ctx.fillRect(x, y + 6, w, 3);
+    ctx.fillStyle = i === pick ? "#C8A06A" : "#5A3A22";
+    ctx.fillRect(x, y + h - 14, w, 14);
+    const col = i === pick ? "#1A2038" : "#F4F7FF";
+    numBig(card.n, x + 14, y + 24, 5, col);
+    pix(card.t, x + Math.round((w - textWidth(card.t, 2)) / 2), y + 64, 2, col);
+  });
+  centerPix("GO", 204, 2, "#F4E7B0");
+}
+function draw() {
+  if (mode === "pick") { drawPick(); return; }
+  drawSky();
   for (const d of decos) drawBlock(d.x, d.y, d.w, d.h);
   for (const s of solids) if (s.on !== false && !s.air) drawBlock(s.x, s.y, s.w, s.h);
   if (plat) { ctx.fillStyle = "#8D6A43"; ctx.fillRect(plat.x, plat.y, plat.w, plat.h); ctx.fillStyle = "#C8A06A"; ctx.fillRect(plat.x, plat.y, plat.w, 3); }
@@ -806,6 +920,7 @@ function draw() {
   for (const b of bullets) { ctx.fillStyle = "#F4F7FF"; ctx.fillRect(b.x, b.y, b.w, b.h); }
   drawKid();
   pix("DEATHS", 8, 8, 1, "#F4F7FF"); num(deaths, 52, 8);
+  if (edition === 2) pix("HARD", 8, 20, 1, "#FFB04A");
   pix("TIME", 250, 8, 1, "#F4F7FF"); drawClock(278, 8);
   if (mode === "dead") {
     centerPix("GAME OVER", 88, 4, "#FF1A1A");
@@ -816,7 +931,6 @@ function draw() {
     centerPix("Press R to Restart", 140, 2, "#F4F7FF");
   }
 }
-enterRoom(1, 24, 178);
 let last = performance.now(), acc = 0;
 function loop(now) {
   requestAnimationFrame(loop);
@@ -831,6 +945,13 @@ window.addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) e.preventDefault();
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+canvas.addEventListener("pointerdown", (e) => {
+  unlock();
+  if (mode !== "pick") return;
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (canvas.width / r.width);
+  beginEdition(x < 200 ? 1 : 2);
+});
 document.querySelectorAll(".touch button").forEach((btn) => {
   const code = btn.dataset.k;
   const down = (e) => { e.preventDefault(); keys[code] = true; unlock(); };
