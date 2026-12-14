@@ -551,7 +551,7 @@ function updateWorld() {
   for (const b of bullets) {
     b.x += b.vx; b.life--;
     if (solids.some((s) => s.on !== false && !s.air && overlap(b, s)) || (plat && overlap(b, plat))) b.life = 0;
-    for (const sv of saves) if (!sv.on && overlap(b, sv)) {
+    for (const sv of saves) if (!sv.on && !sv.touch && overlap(b, sv)) {
       sv.on = true; checkpoint.room = room; checkpoint.x = sv.sx; checkpoint.y = sv.sy; savedT = 90; sfxSave(); b.life = 0;
     }
     if (boss && boss.hp > 0 && overlap(b, boss)) { boss.hp--; boss.flash = 8; b.life = 0; sfxPew(); }
