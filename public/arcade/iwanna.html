@@ -251,10 +251,9 @@ function build(id) {
     portals.push({ x: 366, y: 104, w: 16, h: 32, to: 4 });
   } else {
     g(0, 188, 54, 52);
-    g(96, 124, 212, 10);
-    [78, 118, 170, 210].forEach((x, i) => {
-      solids.push({ x, y: 188, w: 26, h: 12, grass: true, vanish: true, on: true, t: 54 + i * 31 });
-    });
+    g(70, 124, 238, 10);
+    solids.push({ x: 56, y: 0, w: 252, h: 124, air: true });
+    for (const x of [78, 118, 170, 210]) g(x, 188, 26, 12);
     for (const x of [132, 164, 196, 226, 252]) {
       spikes.push({ x, y: 134, w: 8, h: 10, dir: "down", tease: true, homeX: x, homeY: 134, strike: 168, phase: "rest", t: 0 });
     }
@@ -377,23 +376,6 @@ function updatePlayer() {
   if (player.x > VW - 8) player.x = VW - 8;
 }
 function updateWorld() {
-  for (const s of solids) {
-    if (!s.vanish) continue;
-    if (s.t > 0) s.t--;
-    if (s.t > 0) continue;
-    if (s.on) {
-      s.on = false;
-      s.t = 28 + ((Math.random() * 46) | 0);
-      const feet = player.y + player.h;
-      if (player.x + player.w > s.x + 1 && player.x < s.x + s.w - 1 && feet >= s.y - 1 && feet <= s.y + 8) {
-        player.grounded = false;
-        player.coyote = 0;
-      }
-    } else if (!overlap(player, { x: s.x - 2, y: s.y - 4, w: s.w + 4, h: s.h + 8 })) {
-      s.on = true;
-      s.t = 76 + ((Math.random() * 130) | 0);
-    } else s.t = 8;
-  }
   if (plat) {
     const before = plat.x;
     if (riding) player.x += plat.vx;
@@ -567,7 +549,7 @@ function updateWorld() {
   }
   for (const b of bullets) {
     b.x += b.vx; b.life--;
-    if (solids.some((s) => s.on !== false && overlap(b, s)) || (plat && overlap(b, plat))) b.life = 0;
+    if (solids.some((s) => s.on !== false && !s.air && overlap(b, s)) || (plat && overlap(b, plat))) b.life = 0;
     for (const sv of saves) if (!sv.on && overlap(b, sv)) {
       sv.on = true; checkpoint.room = room; checkpoint.x = sv.sx; checkpoint.y = sv.sy; savedT = 90; sfxSave(); b.life = 0;
     }
@@ -615,7 +597,7 @@ function updateParticles() {
     if (q.stuck || q.room !== room) continue;
     q.vy += 0.22; q.x += q.vx; q.y += q.vy; q.life--;
     for (const s of solids) {
-      if (!overlap({ x: q.x, y: q.y, w: 2, h: 2 }, s)) continue;
+      if (s.air || !overlap({ x: q.x, y: q.y, w: 2, h: 2 }, s)) continue;
       q.stuck = true;
       if (q.vy > 0) q.y = s.y - 1;
       else if (q.vx > 0) q.x = s.x - 1;
@@ -796,7 +778,7 @@ function draw() {
   ctx.fillStyle = "#0B1026"; ctx.fillRect(338, 30, 12, 12);
   for (const s of stars) { ctx.fillStyle = s.c; ctx.fillRect(s.x, s.y, 1, 1); }
   for (const d of decos) drawBlock(d.x, d.y, d.w, d.h);
-  for (const s of solids) if (s.on !== false) drawBlock(s.x, s.y, s.w, s.h);
+  for (const s of solids) if (s.on !== false && !s.air) drawBlock(s.x, s.y, s.w, s.h);
   if (plat) { ctx.fillStyle = "#8D6A43"; ctx.fillRect(plat.x, plat.y, plat.w, plat.h); ctx.fillStyle = "#C8A06A"; ctx.fillRect(plat.x, plat.y, plat.w, 3); }
   for (const s of spikes) drawSpike(s);
   for (const o of orbs) drawOrb(o);
