@@ -251,15 +251,14 @@ function build(id) {
     portals.push({ x: 366, y: 104, w: 16, h: 32, to: 4 });
   } else {
     g(0, 188, 54, 52);
-    const pads = [78, 118, 170, 210];
-    for (const x of pads) g(x, 188, 26, 12);
-    spikes.push({ x: 56, y: 196, w: 18, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
-    spikes.push({ x: 106, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
-    spikes.push({ x: 146, y: 196, w: 20, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
-    spikes.push({ x: 198, y: 196, w: 12, h: 16, dir: "up", bob: true, base: 196, amp: 12, phase: 0, t: 0 });
-    spikes.push({ x: 40, y: 106, w: 200, h: 14, dir: "down", bob: true, base: 106, amp: 6, phase: 0.4, t: 0 });
+    g(96, 124, 212, 10);
+    [78, 118, 170, 210].forEach((x, i) => {
+      solids.push({ x, y: 188, w: 26, h: 12, grass: true, vanish: true, on: true, t: 54 + i * 31 });
+    });
+    for (const x of [132, 164, 196, 226, 252]) {
+      spikes.push({ x, y: 134, w: 8, h: 10, dir: "down", tease: true, homeX: x, homeY: 134, strike: 168, phase: "rest", t: 0 });
+    }
     g(256, 188, 144, 52);
-    spikes.push({ x: 234, y: 214, w: 20, h: 16, dir: "up", bob: true, base: 214, amp: 12, phase: 0, t: 0 });
     saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166 });
     boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 50, flash: 0 };
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
@@ -294,7 +293,7 @@ function die() {
 }
 
 function liveSolids() {
-  const list = solids.slice();
+  const list = solids.filter((s) => s.on !== false);
   if (plat) list.push({ x: plat.x, y: plat.y, w: plat.w, h: plat.h, plat: true });
   return list;
 }
@@ -378,6 +377,23 @@ function updatePlayer() {
   if (player.x > VW - 8) player.x = VW - 8;
 }
 function updateWorld() {
+  for (const s of solids) {
+    if (!s.vanish) continue;
+    if (s.t > 0) s.t--;
+    if (s.t > 0) continue;
+    if (s.on) {
+      s.on = false;
+      s.t = 28 + ((Math.random() * 46) | 0);
+      const feet = player.y + player.h;
+      if (player.x + player.w > s.x + 1 && player.x < s.x + s.w - 1 && feet >= s.y - 1 && feet <= s.y + 8) {
+        player.grounded = false;
+        player.coyote = 0;
+      }
+    } else if (!overlap(player, { x: s.x - 2, y: s.y - 4, w: s.w + 4, h: s.h + 8 })) {
+      s.on = true;
+      s.t = 76 + ((Math.random() * 130) | 0);
+    } else s.t = 8;
+  }
   if (plat) {
     const before = plat.x;
     if (riding) player.x += plat.vx;
@@ -455,6 +471,33 @@ function updateWorld() {
       const onRight = player.x > 258 && player.y > 145 && player.y < 190;
       if (onRight) s.go = true;
       if (s.go) s.x -= 3.3;
+    } else if (s.tease) {
+      const under = player.y > s.homeY + 10 && player.x + player.w > s.homeX - 12 && player.x < s.homeX + s.w + 12;
+      if (s.phase === "rest") {
+        s.x = s.homeX;
+        s.y = s.homeY;
+        if (under) {
+          if (Math.random() < 0.5) { s.phase = "shake"; s.t = 14 + ((Math.random() * 10) | 0); }
+          else s.phase = "drop";
+        }
+      } else if (s.phase === "shake") {
+        s.x = s.homeX + Math.sin(frame * 1.35 + s.homeX) * 4;
+        s.y = s.homeY;
+        if (--s.t <= 0) { s.x = s.homeX; s.phase = "cool"; s.t = 20 + ((Math.random() * 18) | 0); }
+      } else if (s.phase === "drop") {
+        s.x = s.homeX;
+        s.y = Math.min(s.strike, s.y + 12);
+        if (s.y >= s.strike) { s.phase = "hold"; s.t = 8; }
+      } else if (s.phase === "hold") {
+        if (--s.t <= 0) s.phase = "rise";
+      } else if (s.phase === "rise") {
+        s.y = Math.max(s.homeY, s.y - 7);
+        if (s.y <= s.homeY) { s.y = s.homeY; s.x = s.homeX; s.phase = "cool"; s.t = 16 + ((Math.random() * 16) | 0); }
+      } else if (s.phase === "cool") {
+        s.x = s.homeX;
+        s.y = s.homeY;
+        if (--s.t <= 0) s.phase = "rest";
+      }
     } else if (s.bob) {
       s.t += 0.07;
       s.y = s.base + Math.sin(s.t + s.phase) * s.amp;
@@ -524,7 +567,7 @@ function updateWorld() {
   }
   for (const b of bullets) {
     b.x += b.vx; b.life--;
-    if (solids.some((s) => overlap(b, s)) || (plat && overlap(b, plat))) b.life = 0;
+    if (solids.some((s) => s.on !== false && overlap(b, s)) || (plat && overlap(b, plat))) b.life = 0;
     for (const sv of saves) if (!sv.on && overlap(b, sv)) {
       sv.on = true; checkpoint.room = room; checkpoint.x = sv.sx; checkpoint.y = sv.sy; savedT = 90; sfxSave(); b.life = 0;
     }
@@ -549,6 +592,10 @@ function updateWorld() {
   const hb = hurtbox();
   if (mode !== "play") return;
   for (const s of spikes) if (overlap(hb, spikeBox(s))) return die();
+  if (room === 4) {
+    const mid = player.x + player.w / 2;
+    if (player.y > 180 && mid > 54 && mid < 256) return die();
+  }
   for (const a of apples) if ((a.scripted ? !a.armed : true) && overlap(hb, a)) return die();
   for (const s of seeds) if (overlap(hb, s)) return die();
   if (boss && boss.hp > 0 && overlap(hb, boss)) return die();
@@ -749,7 +796,7 @@ function draw() {
   ctx.fillStyle = "#0B1026"; ctx.fillRect(338, 30, 12, 12);
   for (const s of stars) { ctx.fillStyle = s.c; ctx.fillRect(s.x, s.y, 1, 1); }
   for (const d of decos) drawBlock(d.x, d.y, d.w, d.h);
-  for (const s of solids) drawBlock(s.x, s.y, s.w, s.h);
+  for (const s of solids) if (s.on !== false) drawBlock(s.x, s.y, s.w, s.h);
   if (plat) { ctx.fillStyle = "#8D6A43"; ctx.fillRect(plat.x, plat.y, plat.w, plat.h); ctx.fillStyle = "#C8A06A"; ctx.fillRect(plat.x, plat.y, plat.w, 3); }
   for (const s of spikes) drawSpike(s);
   for (const o of orbs) drawOrb(o);
