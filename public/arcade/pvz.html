@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plants vs. Zombies</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8f0; color: #1a2a14; }
+  body { display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 4px 8px 10px; gap: 4px; font-family: "Trebuchet MS", Verdana, sans-serif; }
+  .stage { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; container-type: size; }
+  canvas {
+    width: min(100cqw, calc(100cqh * 960 / 540));
+    height: auto;
+    aspect-ratio: 960 / 540;
+    background: #7ec8f0;
+    touch-action: none;
+    cursor: pointer;
+  }
+  .hint { margin: 0; font-size: 13px; letter-spacing: 0.02em; }
+</style>
+</head>
+<body>
+<div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
+<p class="hint">Day 1-1 to 1-10. Click a packet, then a square. Shovel digs a plant up. Click sun to collect it.</p>
+<script>
+"use strict";
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const W = 960, H = 540;
+const ROWS = 5, COLS = 9, CELL_W = 78, CELL_H = 76;
+const LAWN_X = 96, LAWN_Y = 112;
+const SAVE = "bitefun-pvz-day";
+
+const DEFS = {
+  sunflower: { name: "Sunflower", cost: 50, cd: 450, hp: 300 },
+  peashooter: { name: "Peashooter", cost: 100, cd: 450, hp: 300 },
+  cherry: { name: "Cherry Bomb", cost: 150, cd: 3000, hp: 300 },
+  wallnut: { name: "Wall-nut", cost: 50, cd: 1800, hp: 4000 },
+  potato: { name: "Potato Mine", cost: 25, cd: 1800, hp: 300 },
+  snowpea: { name: "Snow Pea", cost: 175, cd: 450, hp: 300 },
+  chomper: { name: "Chomper", cost: 150, cd: 450, hp: 300 },
+  repeater: { name: "Repeater", cost: 200, cd: 450, hp: 300 },
+};
+const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper", "repeater"];
+const ZDEF = {
+  zombie: { hp: 200, armor: 0, speed: 0.32 },
+  cone: { hp: 200, armor: 370, speed: 0.32 },
+  bucket: { hp: 200, armor: 1100, speed: 0.32 },
+  flag: { hp: 200, armor: 0, speed: 0.38 },
+};
+
+function wave(entries) {
+  return entries.map((e) => typeof e[1] === "number"
+    ? { t: e[0] * 60, row: e[1], k: e[2] }
+    : { t: e[0] * 60, huge: true, zs: e[1] });
+}
+const LEVELS = [
+  { id: "1-1", sun: 150, sky: 8 * 60, note: "Peashooter", waves: wave([[12, 2, "zombie"], [24, 2, "zombie"], [38, 2, "zombie"], [52, 1, "zombie"], [66, 3, "zombie"], [80, 2, "zombie"], [94, 4, "zombie"]]) },
+  { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunflower", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, 2, "zombie"]]) },
+  { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Bomb", waves: wave([[32, 2, "zombie"], [36, 2, "zombie"], [50, 1, "zombie"], [54, 1, "zombie"], [70, 3, "zombie"], [86, 4, "zombie"], [100, 2, "zombie"], [112, 0, "zombie"]]) },
+  { id: "1-4", sun: 50, sky: 6 * 60, note: "Wall-nut", waves: wave([[30, 2, "zombie"], [44, 2, "zombie"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, 1, "zombie"]]) },
+  { id: "1-5", sun: 50, sky: 6 * 60, note: "Potato Mine", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
+  { id: "1-6", sun: 50, sky: 6 * 60, note: "Snow Pea", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "1-7", sun: 50, sky: 6 * 60, note: "Chomper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
+  { id: "1-8", sun: 50, sky: 6 * 60, note: "Repeater", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-9", sun: 50, sky: 6 * 60, note: "Your seeds", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "sunflower", "wallnut", "cherry", "peashooter", "wallnut", "potato", "repeater"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
+];
+
+let unlocked = 1;
+try { unlocked = Math.max(1, Math.min(10, +(localStorage.getItem(SAVE) || 1))); } catch (e) { unlocked = 1; }
+
+let mode = "map";
+let levelIndex = 0;
+let sun = 50, t = 0, spawned = 0, total = 0;
+let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [];
+let pending = [], belt = [], beltWait = 0, beltN = 0;
+let sel = {}, shovel = false;
+let banner = "", bannerT = 0;
+let pool = [], chosen = [];
+let buttons = [];
+let AC;
+
+function audio() {
+  if (AC) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  AC = new Ctx();
+}
+function blip(freq, dur, type) {
+  if (!AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || "square";
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.04, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(); o.stop(AC.currentTime + dur);
+}
+
+function cardsFor(i) {
+  const lv = LEVELS[i];
+  if (lv.belt) return lv.belt.slice();
+  return ORDER.slice(0, Math.min(ORDER.length, i + 1));
+}
+function persist() {
+  try { localStorage.setItem(SAVE, String(unlocked)); } catch (e) {}
+}
+function openLevel(i) {
+  levelIndex = i;
+  const cards = cardsFor(i);
+  if (!LEVELS[i].belt && cards.length > 6) {
+    mode = "pick"; pool = cards; chosen = []; sel = {}; shovel = false; return;
+  }
+  begin(cards);
+}
+function begin(cards) {
+  const lv = LEVELS[levelIndex];
+  mode = "play";
+  sun = lv.sun; t = 0; spawned = 0;
+  plants = []; zombies = []; peas = []; suns = []; fx = [];
+  pending = lv.waves.map((w) => ({ ...w, zs: w.zs && w.zs.slice() }));
+  total = lv.waves.reduce((n, w) => n + (w.huge ? w.zs.length : 1), 0);
+  slots = lv.belt ? [] : cards.map((kind) => ({ kind, cd: 0 }));
+  belt = []; beltWait = 90; beltN = 0;
+  sel = {}; shovel = false;
+  banner = "THE ZOMBIES ARE COMING"; bannerT = 140;
+  mowers = Array.from({ length: ROWS }, (_, row) => ({ row, x: 48, on: false, used: false }));
+}
+function toggleCard(kind) {
+  const at = chosen.indexOf(kind);
+  if (at >= 0) chosen.splice(at, 1);
+  else if (chosen.length < 6) chosen.push(kind);
+}
+function cellAt(x, y) {
+  const c = Math.floor((x - LAWN_X) / CELL_W);
+  const r = Math.floor((y - LAWN_Y) / CELL_H);
+  if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return null;
+  return { c, r };
+}
+function addPlant(kind, col, row) {
+  plants.push({
+    kind, col, row,
+    x: LAWN_X + col * CELL_W + 8,
+    y: LAWN_Y + row * CELL_H + 6,
+    hp: DEFS[kind].hp, max: DEFS[kind].hp,
+    t: 0, next: kind === "sunflower" ? 7 * 60 + row * 24 : 20,
+    armed: false, chew: 0, twin: 0, gone: false,
+  });
+  blip(520, 0.06, "triangle");
+}
+function place(col, row) {
+  if (plants.some((p) => p.col === col && p.row === row && p.hp > 0 && !p.gone)) return false;
+  if (sel.belt != null) {
+    const item = belt[sel.belt];
+    if (!item) return false;
+    addPlant(item, col, row);
+    belt.splice(sel.belt, 1);
+    sel = {};
+    return true;
+  }
+  const slot = slots[sel.slot];
+  if (!slot || slot.cd > 0) return false;
+  const def = DEFS[slot.kind];
+  if (sun < def.cost) return false;
+  sun -= def.cost;
+  slot.cd = def.cd;
+  addPlant(slot.kind, col, row);
+  sel = {};
+  return true;
+}
+function spawnSun(x, y, fall) {
+  suns.push({ x, y, vy: fall ? 0.7 : 0, to: fall ? y : y, life: 640, got: false, rest: !fall });
+}
+function spawnZombie(kind, row, i) {
+  const d = ZDEF[kind];
+  zombies.push({
+    kind, row, hp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
+    x: LAWN_X + COLS * CELL_W + 16 + i * 26,
+    alive: true, bite: 0, chill: 0, flash: 0, step: 0, deadT: 0,
+  });
+  spawned++;
+}
+function hurt(z, dmg) {
+  let d = dmg;
+  if (z.armor > 0) {
+    const a = Math.min(z.armor, d);
+    z.armor -= a; d -= a;
+  }
+  z.hp -= d;
+  z.flash = 5;
+  if (z.hp <= 0) z.alive = false;
+}
+function explode(col, row, dmg) {
+  fx.push({ x: LAWN_X + col * CELL_W + CELL_W / 2, y: LAWN_Y + row * CELL_H + CELL_H / 2, life: 16 });
+  blip(90, 0.18, "sawtooth");
+  for (const z of zombies) {
+    if (!z.alive) continue;
+    const c = Math.floor((z.x + 16 - LAWN_X) / CELL_W);
+    if (Math.abs(c - col) <= 1 && Math.abs(z.row - row) <= 1) hurt(z, dmg);
+  }
+}
+function shoot(p, ice) {
+  peas.push({ x: p.x + 48, y: p.y + 22, row: p.row, ice: !!ice, dead: false });
+  blip(ice ? 880 : 740, 0.03, "square");
+}
+function biting(z, p) {
+  return z.x < p.x + 58 && z.x + 18 > p.x + 8;
+}
+function lose() {
+  if (mode !== "play") return;
+  mode = "lose";
+  blip(70, 0.4, "sawtooth");
+}
+function win() {
+  if (mode !== "play") return;
+  mode = "win";
+  if (unlocked < levelIndex + 2) unlocked = Math.min(10, levelIndex + 2);
+  persist();
+  blip(660, 0.12, "square");
+}
+
+function tick() {
+  if (mode !== "play") return;
+  t++;
+  if (bannerT > 0) bannerT--;
+  const lv = LEVELS[levelIndex];
+  if (lv.sky && t % lv.sky === 0) {
+    const col = (t / lv.sky | 0) % COLS;
+    const row = (t / lv.sky | 0) % ROWS;
+    spawnSun(LAWN_X + col * CELL_W + 24, -20, false);
+    suns[suns.length - 1].vy = 0.85;
+    suns[suns.length - 1].to = LAWN_Y + row * CELL_H + 18;
+    suns[suns.length - 1].rest = false;
+  }
+  if (lv.belt) {
+    beltWait--;
+    if (beltWait <= 0 && belt.length < 5) {
+      belt.push(lv.belt[beltN % lv.belt.length]);
+      beltN++;
+      beltWait = lv.beltEvery;
+    }
+  }
+  while (pending.length && t >= pending[0].t) {
+    const w = pending.shift();
+    if (w.huge) {
+      banner = "A HUGE WAVE OF ZOMBIES IS APPROACHING";
+      bannerT = 160;
+      w.zs.forEach((z, i) => spawnZombie(z[1], z[0], i));
+    } else spawnZombie(w.k, w.row, 0);
+  }
+  for (const slot of slots) if (slot.cd > 0) slot.cd--;
+  for (const p of plants) {
+    if (p.gone || p.hp <= 0) continue;
+    p.t++;
+    if (p.kind === "sunflower" && p.t >= p.next) {
+      spawnSun(p.x + 16, p.y - 6, false);
+      suns[suns.length - 1].rest = true;
+      p.next = p.t + 24 * 60;
+    }
+    if (p.kind === "peashooter" || p.kind === "snowpea" || p.kind === "repeater") {
+      const threat = zombies.some((z) => z.alive && z.row === p.row && z.x > p.x - 10);
+      if (threat && p.t >= p.next) {
+        shoot(p, p.kind === "snowpea");
+        if (p.kind === "repeater") p.twin = 9;
+        p.next = p.t + 90;
+      }
+      if (p.twin > 0) { p.twin--; if (p.twin === 0) shoot(p, false); }
+    }
+    if (p.kind === "cherry" && p.t >= 72) { p.gone = true; explode(p.col, p.row, 1800); }
+    if (p.kind === "potato" && !p.armed && p.t >= 15 * 60) p.armed = true;
+    if (p.kind === "chomper") {
+      if (p.chew > 0) p.chew--;
+      else {
+        const z = zombies.find((z) => z.alive && z.row === p.row && z.x < p.x + CELL_W + 6 && z.x + 20 > p.x + 16);
+        if (z) { z.alive = false; p.chew = 42 * 60; blip(160, 0.1, "square"); }
+      }
+    }
+  }
+  for (const pea of peas) {
+    if (pea.dead) continue;
+    pea.x += 5.2;
+    if (pea.x > W + 8) { pea.dead = true; continue; }
+    const z = zombies.find((z) => z.alive && z.row === pea.row && pea.x > z.x + 4 && pea.x < z.x + 40);
+    if (z) {
+      hurt(z, 20);
+      if (pea.ice) z.chill = 10 * 60;
+      pea.dead = true;
+    }
+  }
+  peas = peas.filter((p) => !p.dead);
+  for (const z of zombies) {
+    if (!z.alive) { z.deadT++; continue; }
+    if (z.chill > 0) z.chill--;
+    if (z.flash > 0) z.flash--;
+    const mine = plants.find((p) => p.kind === "potato" && p.armed && !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+    if (mine) {
+      hurt(z, 1800);
+      mine.gone = true;
+      fx.push({ x: mine.x + 28, y: mine.y + 30, life: 14 });
+      blip(110, 0.14, "sawtooth");
+      continue;
+    }
+    const victim = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+    if (victim) {
+      z.bite++;
+      if (z.bite >= (z.chill > 0 ? 100 : 60)) {
+        z.bite = 0;
+        victim.hp -= 100;
+        blip(140, 0.04, "square");
+      }
+    } else {
+      z.bite = 0;
+      z.x -= z.speed * (z.chill > 0 ? 0.5 : 1);
+      z.step++;
+    }
+    const m = mowers[z.row];
+    if (z.alive && z.x < LAWN_X - 6) {
+      if (!m.used && !m.on) { m.on = true; blip(200, 0.08, "sawtooth"); }
+      else if (m.used && !m.on) lose();
+    }
+  }
+  for (const m of mowers) {
+    if (!m.on) continue;
+    m.x += 9;
+    for (const z of zombies) if (z.alive && z.row === m.row && z.x < m.x + 30) z.alive = false;
+    if (m.x > W + 30) { m.on = false; m.used = true; }
+  }
+  for (const s of suns) {
+    if (s.got) {
+      s.x += (46 - s.x) * 0.18;
+      s.y += (42 - s.y) * 0.18;
+      s.life--;
+      if (Math.abs(s.x - 46) < 8 && Math.abs(s.y - 42) < 8) { sun += 25; s.life = 0; blip(980, 0.05, "triangle"); }
+    } else {
+      if (!s.rest && s.y < s.to) s.y += s.vy;
+      else s.rest = true;
+      s.life--;
+    }
+  }
+  suns = suns.filter((s) => s.life > 0);
+  fx = fx.filter((f) => --f.life > 0);
+  zombies = zombies.filter((z) => z.alive || z.deadT < 28);
+  plants = plants.filter((p) => p.hp > 0 && !p.gone);
+  if (mode === "play" && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function packetRect(i) { return { x: 122 + i * 70, y: 14, w: 62, h: 80 }; }
+function drawIcon(kind, x, y, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  if (kind === "sunflower") {
+    ctx.fillStyle = "#F2C230";
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; ctx.beginPath(); ctx.arc(Math.cos(a) * 10, Math.sin(a) * 10, 6, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#7A4A12"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-2, 10, 4, 12);
+  } else if (kind === "peashooter" || kind === "snowpea" || kind === "repeater") {
+    ctx.fillStyle = kind === "snowpea" ? "#1C6E86" : "#1E6B28";
+    ctx.beginPath(); ctx.arc(0, 2, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = kind === "snowpea" ? "#8FE7F2" : "#3CB44A";
+    ctx.beginPath(); ctx.arc(-1, 0, 9, 0, 7); ctx.fill();
+    ctx.fillStyle = "#102010"; ctx.fillRect(6, -2, 12, 5);
+    if (kind === "repeater") ctx.fillRect(6, 5, 12, 5);
+    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-3, 10, 5, 10);
+    if (kind === "snowpea") { ctx.fillStyle = "#E9FBFF"; ctx.fillRect(8, -6, 3, 3); }
+  } else if (kind === "cherry") {
+    ctx.fillStyle = "#E23A3A";
+    ctx.beginPath(); ctx.arc(-6, 2, 8, 0, 7); ctx.arc(6, 3, 8, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#2F8A32"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-4, -4); ctx.quadraticCurveTo(0, -14, 5, -4); ctx.stroke();
+  } else if (kind === "wallnut") {
+    ctx.fillStyle = "#C6863A";
+    ctx.beginPath(); ctx.ellipse(0, 2, 12, 14, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#6B3E12"; ctx.fillRect(-4, -1, 2, 2); ctx.fillRect(3, -1, 2, 2);
+  } else if (kind === "potato") {
+    ctx.fillStyle = "#8A5A32";
+    ctx.beginPath(); ctx.ellipse(0, 4, 12, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E23A3A"; ctx.fillRect(4, 0, 3, 3);
+  } else if (kind === "chomper") {
+    ctx.fillStyle = "#7A3EAA";
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2A1030"; ctx.fillRect(-7, 2, 14, 6);
+    ctx.fillStyle = "#F4F4F4"; ctx.fillRect(-6, 2, 3, 4); ctx.fillRect(3, 2, 3, 4);
+  }
+  ctx.restore();
+}
+function drawPlant(p) {
+  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 18) * 1;
+  ctx.save();
+  ctx.translate(p.x + 26, p.y + 28 + bob);
+  if (p.kind === "sunflower") drawIcon("sunflower", 0, -6, 1.5);
+  else if (p.kind === "cherry") drawIcon("cherry", 0, -4, 1.6);
+  else if (p.kind === "wallnut") {
+    drawIcon("wallnut", 0, -4, 1.7);
+    ctx.strokeStyle = "#5A3010"; ctx.lineWidth = 2;
+    if (p.hp < p.max * 0.66) { ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(2, 6); ctx.stroke(); }
+    if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(-2, 8); ctx.stroke(); }
+  } else if (p.kind === "potato") {
+    if (!p.armed) {
+      ctx.fillStyle = "#6B4424"; ctx.beginPath(); ctx.ellipse(0, 8, 16, 8, 0, 0, 7); ctx.fill();
+    } else drawIcon("potato", 0, -2, 1.8);
+  } else if (p.kind === "chomper") {
+    drawIcon("chomper", 0, p.chew > 0 ? 2 : -4, 1.7);
+    if (p.chew > 0) {
+      ctx.fillStyle = "#2A1030"; ctx.fillRect(-16, 22, 32 * (1 - p.chew / (42 * 60)), 3);
+    }
+  } else drawIcon(p.kind, 0, -6, 1.55);
+  ctx.restore();
+}
+function drawZombie(z) {
+  const y = LAWN_Y + z.row * CELL_H + 8 + (z.alive ? Math.sin(z.step / 5) * 2 : z.deadT);
+  const x = z.x;
+  ctx.save();
+  if (!z.alive) ctx.globalAlpha = Math.max(0, 1 - z.deadT / 28);
+  if (z.flash) ctx.globalAlpha = 0.55;
+  ctx.fillStyle = "#5C4030"; ctx.fillRect(x + 16, y + 8, 22, 18);
+  ctx.fillStyle = z.chill > 0 ? "#9FD8C8" : "#8FBF6A";
+  ctx.beginPath(); ctx.arc(x + 22, y + 16, 11, 0, 7); ctx.fill();
+  ctx.fillStyle = "#1A1A1A"; ctx.fillRect(x + 16, y + 14, 3, 3); ctx.fillRect(x + 24, y + 14, 3, 3);
+  ctx.fillStyle = "#6A4630"; ctx.fillRect(x + 8, y + 24, 26, 22);
+  ctx.fillStyle = "#3A6EAE"; ctx.fillRect(x + 12, y + 44, 7, 16); ctx.fillRect(x + 22, y + 44, 7, 16);
+  ctx.fillStyle = "#8FBF6A"; ctx.fillRect(x + 2, y + 26, 12, 6);
+  if (z.kind === "cone" && z.armor > 0) {
+    ctx.fillStyle = z.armor < z.maxArmor * 0.5 ? "#C46820" : "#F08A24";
+    ctx.beginPath(); ctx.moveTo(x + 10, y + 12); ctx.lineTo(x + 22, y - 8); ctx.lineTo(x + 34, y + 12); ctx.fill();
+  }
+  if (z.kind === "bucket" && z.armor > 0) {
+    ctx.fillStyle = z.armor < z.maxArmor * 0.5 ? "#8A9098" : "#C5CCD4";
+    ctx.fillRect(x + 12, y - 2, 20, 16);
+  }
+  if (z.kind === "flag") {
+    ctx.fillStyle = "#F4F4F4"; ctx.fillRect(x + 30, y - 6, 2, 28);
+    ctx.fillStyle = "#E23A3A"; ctx.fillRect(x + 32, y - 6, 12, 8);
+  }
+  ctx.restore();
+}
+function drawLawn() {
+  ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#B7E4A4"; ctx.fillRect(0, LAWN_Y + ROWS * CELL_H, W, H);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const light = (c + r) % 2 === 0;
+      ctx.fillStyle = light ? "#63C43A" : "#4EAE2C";
+      ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H);
+    }
+  }
+  ctx.fillStyle = "#C4A06A";
+  ctx.fillRect(LAWN_X + COLS * CELL_W, LAWN_Y, 70, ROWS * CELL_H);
+  ctx.fillStyle = "#6EA8E0"; ctx.fillRect(0, LAWN_Y - 8, LAWN_X, ROWS * CELL_H + 16);
+  ctx.fillStyle = "#3A6EAE"; ctx.fillRect(10, LAWN_Y + 8, 72, 16);
+  ctx.fillStyle = "#F3E2B8"; ctx.fillRect(16, LAWN_Y + 24, 60, ROWS * CELL_H - 36);
+  ctx.fillStyle = "#8A4B2A"; ctx.fillRect(34, LAWN_Y + 150, 26, 70);
+  ctx.fillStyle = "#F4E7B0"; ctx.fillRect(24, LAWN_Y + 70, 18, 16); ctx.fillRect(52, LAWN_Y + 70, 18, 16);
+  for (const m of mowers) {
+    if (m.used && !m.on) continue;
+    const y = LAWN_Y + m.row * CELL_H + 28;
+    ctx.fillStyle = "#D42020"; ctx.fillRect(m.x, y, 34, 18);
+    ctx.fillStyle = "#222"; ctx.fillRect(m.x + 4, y + 16, 8, 6); ctx.fillRect(m.x + 22, y + 16, 8, 6);
+  }
+}
+function drawHud() {
+  buttons = [];
+  ctx.fillStyle = "#6B3E1A"; ctx.fillRect(0, 0, W, 104);
+  ctx.fillStyle = "#8B5A2B"; ctx.fillRect(0, 100, W, 8);
+  roundRect(16, 14, 92, 80, 8); ctx.fillStyle = "#F6E2A0"; ctx.fill();
+  ctx.fillStyle = "#E2B43A"; ctx.beginPath(); ctx.arc(62, 40, 14, 0, 7); ctx.fill();
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(String(sun), 62, 78);
+  const cards = slots.length ? slots.map((s) => s.kind) : belt;
+  cards.forEach((kind, i) => {
+    const r = packetRect(i);
+    const slot = slots[i];
+    const cd = slot ? slot.cd / DEFS[kind].cd : 0;
+    const poor = slot && sun < DEFS[kind].cost;
+    ctx.fillStyle = poor ? "#6E6248" : "#F4E7C4";
+    roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    const on = (sel.slot === i && slot) || sel.belt === i;
+    if (on) { ctx.strokeStyle = "#FFE36A"; ctx.lineWidth = 4; ctx.stroke(); }
+    drawIcon(kind, r.x + 31, r.y + 34, 1);
+    if (slot) {
+      ctx.fillStyle = "#5A3A12"; ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
+      ctx.fillText(String(DEFS[kind].cost), r.x + 31, r.y + 72);
+      if (cd > 0) {
+        ctx.fillStyle = "rgba(20,20,20,0.55)";
+        ctx.fillRect(r.x, r.y, r.w, r.h * cd);
+      }
+    }
+    buttons.push({ ...r, act: slot ? "slot" : "belt", i });
+  });
+  const sx = 122 + Math.max(cards.length, 1) * 70;
+  ctx.fillStyle = shovel ? "#FFE36A" : "#C8B48A";
+  roundRect(sx, 14, 62, 80, 6); ctx.fill();
+  ctx.fillStyle = "#8A8A8A"; ctx.fillRect(sx + 26, 24, 8, 36);
+  ctx.fillStyle = "#8A4B2A"; ctx.fillRect(sx + 16, 54, 28, 12);
+  buttons.push({ x: sx, y: 14, w: 62, h: 80, act: "shovel" });
+  ctx.fillStyle = "#F4E7C4"; roundRect(W - 118, 18, 100, 36, 6); ctx.fill();
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("MENU", W - 68, 42);
+  buttons.push({ x: W - 118, y: 18, w: 100, h: 36, act: "menu" });
+  ctx.textAlign = "left"; ctx.fillStyle = "#F4E7C4"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("LEVEL " + LEVELS[levelIndex].id, 16, H - 14);
+  const barX = 150, barW = 280;
+  ctx.fillStyle = "#2A2014"; ctx.fillRect(barX, H - 22, barW, 8);
+  const frac = total ? spawned / total : 0;
+  ctx.fillStyle = "#7DDE55"; ctx.fillRect(barX, H - 22, barW * frac, 8);
+  ctx.fillStyle = "#F4F4F4"; ctx.fillRect(barX + barW * frac - 4, H - 28, 8, 8);
+  LEVELS[levelIndex].waves.forEach((w) => {
+    if (!w.huge) return;
+    const last = LEVELS[levelIndex].waves[LEVELS[levelIndex].waves.length - 1].t;
+    const x = barX + barW * (w.t / last);
+    ctx.fillStyle = "#E23A3A"; ctx.fillRect(x, H - 30, 8, 10);
+  });
+}
+function drawBanner() {
+  if (bannerT <= 0) return;
+  ctx.fillStyle = "rgba(20, 16, 8, 0.72)";
+  roundRect(80, 230, 800, 64, 8); ctx.fill();
+  ctx.fillStyle = "#F4E7C4"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(banner, W / 2, 270);
+}
+function drawMap() {
+  buttons = [];
+  ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
+  ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("PLANTS VS. ZOMBIES", W / 2, 78);
+  ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("DAY", W / 2, 112);
+  LEVELS.forEach((lv, i) => {
+    const col = i % 5, row = (i / 5) | 0;
+    const x = 130 + col * 146, y = 160 + row * 160;
+    const open = i < unlocked;
+    ctx.fillStyle = open ? "#F4E7C4" : "#8AA0A8";
+    roundRect(x, y, 126, 120, 8); ctx.fill();
+    ctx.fillStyle = open ? "#5A3A12" : "#405058";
+    ctx.font = "700 28px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(lv.id, x + 63, y + 48);
+    ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(open ? lv.note : "LOCKED", x + 63, y + 82);
+    if (open) buttons.push({ x, y, w: 126, h: 120, act: "level", i });
+  });
+}
+function drawPick() {
+  buttons = [];
+  ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
+  ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("CHOOSE YOUR SEEDS", W / 2, 64);
+  ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText(chosen.length + " / 6", W / 2, 96);
+  pool.forEach((kind, i) => {
+    const col = i % 4, row = (i / 4) | 0;
+    const x = 180 + col * 160, y = 130 + row * 140;
+    const on = chosen.indexOf(kind) >= 0;
+    ctx.fillStyle = on ? "#FFE36A" : "#F4E7C4";
+    roundRect(x, y, 140, 120, 8); ctx.fill();
+    drawIcon(kind, x + 70, y + 48, 1.6);
+    ctx.fillStyle = "#5A3A12"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(DEFS[kind].name, x + 70, y + 100);
+    buttons.push({ x, y, w: 140, h: 120, act: "card", kind });
+  });
+  const ready = chosen.length === 6;
+  ctx.fillStyle = ready ? "#3FAE3A" : "#8AA0A8";
+  roundRect(W / 2 - 80, 450, 160, 48, 8); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("START", W / 2, 482);
+  if (ready) buttons.push({ x: W / 2 - 80, y: 450, w: 160, h: 48, act: "start" });
+  ctx.fillStyle = "#F4E7C4"; roundRect(24, 24, 90, 36, 6); ctx.fill();
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("BACK", 69, 48);
+  buttons.push({ x: 24, y: 24, w: 90, h: 36, act: "menu" });
+}
+function drawEnd() {
+  ctx.fillStyle = "rgba(12, 20, 8, 0.55)"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#F4E7C4"; ctx.textAlign = "center";
+  ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
+  if (mode === "win" && levelIndex === 9) ctx.fillText("DAY COMPLETE", W / 2, 230);
+  else if (mode === "win") ctx.fillText("LEVEL COMPLETE", W / 2, 230);
+  else ctx.fillText("THE ZOMBIES ATE YOUR BRAINS", W / 2, 230);
+  const again = { x: W / 2 - 180, y: 280, w: 160, h: 52 };
+  ctx.fillStyle = "#F4E7C4"; roundRect(again.x, again.y, again.w, again.h, 8); ctx.fill();
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText(mode === "win" ? "MAP" : "RETRY", again.x + 80, again.y + 32);
+  buttons.push({ ...again, act: mode === "win" ? "menu" : "retry" });
+  if (mode === "win" && levelIndex < 9) {
+    const next = { x: W / 2 + 20, y: 280, w: 160, h: 52 };
+    ctx.fillStyle = "#3FAE3A"; roundRect(next.x, next.y, next.w, next.h, 8); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText("NEXT", next.x + 80, next.y + 32);
+    buttons.push({ ...next, act: "next" });
+  }
+}
+function draw() {
+  if (mode === "map") { drawMap(); return; }
+  if (mode === "pick") { drawPick(); return; }
+  drawLawn();
+  for (const z of zombies) if (!z.alive) drawZombie(z);
+  for (const p of plants) drawPlant(p);
+  for (const z of zombies) if (z.alive) drawZombie(z);
+  for (const pea of peas) {
+    ctx.fillStyle = pea.ice ? "#B7F3FF" : "#7DDE55";
+    ctx.beginPath(); ctx.arc(pea.x, pea.y, 5, 0, 7); ctx.fill();
+  }
+  for (const s of suns) {
+    ctx.fillStyle = "#F6D34A"; ctx.beginPath(); ctx.arc(s.x, s.y, 14, 0, 7); ctx.fill();
+    ctx.fillStyle = "#C68620"; ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7); ctx.fill();
+  }
+  for (const f of fx) {
+    ctx.fillStyle = "rgba(255, 90, 40, " + (f.life / 16) + ")";
+    ctx.beginPath(); ctx.arc(f.x, f.y, 70 - f.life, 0, 7); ctx.fill();
+  }
+  drawHud();
+  drawBanner();
+  if (mode === "win" || mode === "lose") drawEnd();
+}
+function hit(x, y, b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
+function pointer(x, y) {
+  audio();
+  if (AC && AC.state === "suspended") AC.resume();
+  if (mode === "map" || mode === "pick" || mode === "win" || mode === "lose") {
+    const b = buttons.filter((n) => hit(x, y, n)).pop();
+    if (!b) return;
+    if (b.act === "level") openLevel(b.i);
+    else if (b.act === "card") toggleCard(b.kind);
+    else if (b.act === "start") begin(chosen.slice());
+    else if (b.act === "menu") mode = "map";
+    else if (b.act === "retry") begin(slots.length ? slots.map((s) => s.kind) : cardsFor(levelIndex));
+    else if (b.act === "next") openLevel(levelIndex + 1);
+    return;
+  }
+  for (let i = suns.length - 1; i >= 0; i--) {
+    const s = suns[i];
+    if (s.got) continue;
+    if ((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) < 22 * 22) { s.got = true; return; }
+  }
+  const b = buttons.filter((n) => hit(x, y, n)).pop();
+  if (b) {
+    if (b.act === "menu") { mode = "map"; return; }
+    if (b.act === "shovel") { shovel = !shovel; sel = {}; return; }
+    if (b.act === "slot") {
+      shovel = false;
+      if (sel.slot === b.i) sel = {};
+      else sel = { slot: b.i };
+      return;
+    }
+    if (b.act === "belt") {
+      shovel = false;
+      sel = sel.belt === b.i ? {} : { belt: b.i };
+      return;
+    }
+  }
+  const cell = cellAt(x, y);
+  if (!cell) { sel = {}; shovel = false; return; }
+  if (shovel) {
+    const p = plants.find((q) => q.col === cell.c && q.row === cell.r);
+    if (p) { p.gone = true; plants = plants.filter((q) => q !== p); blip(200, 0.05, "triangle"); }
+    shovel = false;
+    return;
+  }
+  if (sel.slot != null || sel.belt != null) place(cell.c, cell.r);
+}
+
+let hold = false;
+function loop() {
+  requestAnimationFrame(loop);
+  if (!hold) tick();
+  draw();
+}
+draw();
+requestAnimationFrame(loop);
+function eventPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+}
+canvas.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const p = eventPoint(e);
+  pointer(p.x, p.y);
+});
+window.__pvz = {
+  tick, pointer, openLevel, begin, place, draw,
+  plantAt: (i, col, row) => { sel = { slot: i }; shovel = false; return place(col, row); },
+  beltAt: (i, col, row) => { sel = { belt: i }; shovel = false; return place(col, row); },
+  hold: (v) => { hold = v; },
+  state: () => ({
+    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked,
+    zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind })),
+    plants: plants.map((p) => ({ kind: p.kind, col: p.col, row: p.row })),
+    suns: suns.filter((s) => !s.got && (s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0 })),
+    slots: slots.map((s) => ({ kind: s.kind, cd: s.cd })),
+    belt: belt.slice(),
+  }),
+};
+</script>
+</body>
+</html>
