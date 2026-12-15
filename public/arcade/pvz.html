@@ -73,7 +73,7 @@ try { unlocked = Math.max(1, Math.min(10, +(localStorage.getItem(SAVE) || 1))); 
 let mode = "map";
 let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
-let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [];
+let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], bits = [], mowers = [];
 let pending = [], belt = [], beltWait = 0, beltN = 0;
 let sel = {}, shovel = false;
 let banner = "", bannerT = 0;
@@ -118,7 +118,7 @@ function begin(cards) {
   const lv = LEVELS[levelIndex];
   mode = "play";
   sun = lv.sun; t = 0; spawned = 0;
-  plants = []; zombies = []; peas = []; suns = []; fx = [];
+  plants = []; zombies = []; peas = []; suns = []; fx = []; bits = [];
   pending = lv.waves.map((w) => ({ ...w, zs: w.zs && w.zs.slice() }));
   total = lv.waves.reduce((n, w) => n + (w.huge ? w.zs.length : 1), 0);
   slots = lv.belt ? [] : cards.map((kind) => ({ kind, cd: 0 }));
@@ -175,20 +175,32 @@ function spawnSun(x, y, fall) {
 function spawnZombie(kind, row, i) {
   const d = ZDEF[kind];
   zombies.push({
-    kind, row, hp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
+    kind, row, hp: d.hp, maxHp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
     x: LAWN_X + COLS * CELL_W + 16 + i * 26,
-    alive: true, bite: 0, chill: 0, flash: 0, step: 0, deadT: 0,
+    alive: true, bite: 0, chill: 0, flash: 0, step: 0, deadT: 0, armLost: false,
   });
   spawned++;
 }
+function dropArm(z) {
+  if (z.armLost) return;
+  z.armLost = true;
+  bits.push({
+    x: z.x + 6, y: LAWN_Y + z.row * CELL_H + 30,
+    vx: -1.1, vy: -2.4, rot: -0.4, vr: 0.18, life: 70,
+    skin: z.chill > 0 ? "#C9EFE8" : "#B7E39A",
+  });
+}
 function hurt(z, dmg) {
   let d = dmg;
+  const before = z.hp;
   if (z.armor > 0) {
     const a = Math.min(z.armor, d);
     z.armor -= a; d -= a;
   }
   z.hp -= d;
   z.flash = 5;
+  const half = (z.maxHp || 200) * 0.5;
+  if (!z.armLost && before > half && z.hp <= half) dropArm(z);
   if (z.hp <= 0) z.alive = false;
 }
 function explode(col, row, dmg) {
@@ -340,6 +352,8 @@ function tick() {
   }
   suns = suns.filter((s) => s.life > 0);
   fx = fx.filter((f) => --f.life > 0);
+  for (const b of bits) { b.vy += 0.22; b.x += b.vx; b.y += b.vy; b.rot += b.vr; b.life--; }
+  bits = bits.filter((b) => b.life > 0 && b.y < H + 30);
   zombies = zombies.filter((z) => z.alive || z.deadT < 28);
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
   if (mode === "play" && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
@@ -355,93 +369,233 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 function packetRect(i) { return { x: 122 + i * 70, y: 14, w: 62, h: 80 }; }
+function eyePair(y, r, look) {
+  for (const x of [-5.5, 5.5]) {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.ellipse(x, y, r + 1.2, r + 1.6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#3A2A22";
+    ctx.beginPath(); ctx.arc(x + look, y + 0.4, r, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(x + look - r * 0.35, y - r * 0.25, r * 0.38, 0, 7); ctx.fill();
+  }
+}
+function blushPair(y) {
+  ctx.fillStyle = "rgba(255, 138, 164, 0.7)";
+  ctx.beginPath(); ctx.ellipse(-9, y, 3.2, 1.8, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(9, y, 3.2, 1.8, 0, 0, 7); ctx.fill();
+}
+function leaf(x, y, rot, color) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(7, 0, 8, 3.4, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
 function drawIcon(kind, x, y, s) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
   if (kind === "sunflower") {
-    ctx.fillStyle = "#F2C230";
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; ctx.beginPath(); ctx.arc(Math.cos(a) * 10, Math.sin(a) * 10, 6, 0, 7); ctx.fill(); }
-    ctx.fillStyle = "#7A4A12"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
-    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-2, 10, 4, 12);
+    ctx.fillStyle = "#3E9A45"; ctx.fillRect(-1.6, 8, 3.2, 12);
+    leaf(-1, 12, 0.5, "#5CC85A"); leaf(1, 14, 2.6, "#4EAF4C");
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2;
+      ctx.fillStyle = i % 2 ? "#FFE56A" : "#FFC83A";
+      ctx.beginPath(); ctx.ellipse(Math.cos(a) * 11, Math.sin(a) * 11 - 2, 5.2, 3.4, a, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = "#E8A04A"; ctx.beginPath(); ctx.arc(0, -2, 7.2, 0, 7); ctx.fill();
+    ctx.fillStyle = "#F6C56A"; ctx.beginPath(); ctx.arc(-1.5, -3.5, 5, 0, 7); ctx.fill();
+    eyePair(-3, 1.35, 0.4);
+    ctx.strokeStyle = "#8A4E22"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0.2, 2.2, 0.2, Math.PI - 0.2); ctx.stroke();
+    blushPair(1);
   } else if (kind === "peashooter" || kind === "snowpea" || kind === "repeater") {
-    ctx.fillStyle = kind === "snowpea" ? "#1C6E86" : "#1E6B28";
-    ctx.beginPath(); ctx.arc(0, 2, 12, 0, 7); ctx.fill();
-    ctx.fillStyle = kind === "snowpea" ? "#8FE7F2" : "#3CB44A";
-    ctx.beginPath(); ctx.arc(-1, 0, 9, 0, 7); ctx.fill();
-    ctx.fillStyle = "#102010"; ctx.fillRect(6, -2, 12, 5);
-    if (kind === "repeater") ctx.fillRect(6, 5, 12, 5);
-    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-3, 10, 5, 10);
-    if (kind === "snowpea") { ctx.fillStyle = "#E9FBFF"; ctx.fillRect(8, -6, 3, 3); }
+    const ice = kind === "snowpea";
+    ctx.fillStyle = ice ? "#2F8EA4" : "#2F8A3A"; ctx.fillRect(-1.5, 8, 3.4, 12);
+    leaf(0, 12, -0.8, ice ? "#7ED0E0" : "#62C85A");
+    ctx.fillStyle = ice ? "#14708A" : "#1E6B28";
+    ctx.beginPath(); ctx.arc(-1, 0, 11, 0, 7); ctx.fill();
+    ctx.fillStyle = ice ? "#8FE4F4" : "#7DDE6A";
+    ctx.beginPath(); ctx.arc(-2, -1, 9, 0, 7); ctx.fill();
+    ctx.fillStyle = ice ? "#E9FBFF" : "#D8FFC8";
+    ctx.beginPath(); ctx.ellipse(-5, -4, 3, 2, -0.4, 0, 7); ctx.fill();
+    const tube = (yy) => {
+      ctx.fillStyle = ice ? "#0E4E62" : "#163E18";
+      roundRect(4, yy - 2.4, 11, 5, 2); ctx.fill();
+      ctx.fillStyle = ice ? "#D7F7FF" : "#9BE58A";
+      ctx.beginPath(); ctx.ellipse(15, yy, 2.4, 2.6, 0, 0, 7); ctx.fill();
+    };
+    tube(kind === "repeater" ? -2 : 1);
+    if (kind === "repeater") tube(5);
+    eyePair(-3, 1.5, 0.6);
+    blushPair(3);
+    if (ice) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(8, -8, 1.6, 0, 7); ctx.fill(); }
   } else if (kind === "cherry") {
-    ctx.fillStyle = "#E23A3A";
-    ctx.beginPath(); ctx.arc(-6, 2, 8, 0, 7); ctx.arc(6, 3, 8, 0, 7); ctx.fill();
-    ctx.strokeStyle = "#2F8A32"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-4, -4); ctx.quadraticCurveTo(0, -14, 5, -4); ctx.stroke();
+    ctx.strokeStyle = "#3E9A45"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-5, -4); ctx.quadraticCurveTo(0, -13, 6, -3); ctx.stroke();
+    leaf(0, -10, -0.4, "#62C85A");
+    for (const [cx, cy] of [[-6, 2], [6, 3]]) {
+      ctx.fillStyle = "#C42834"; ctx.beginPath(); ctx.arc(cx, cy, 7.4, 0, 7); ctx.fill();
+      ctx.fillStyle = "#FF5A62"; ctx.beginPath(); ctx.arc(cx, cy, 6.2, 0, 7); ctx.fill();
+      ctx.fillStyle = "#FFD0D4"; ctx.beginPath(); ctx.ellipse(cx - 2, cy - 2, 2, 1.2, -0.5, 0, 7); ctx.fill();
+      ctx.fillStyle = "#3A2A22";
+      ctx.beginPath(); ctx.arc(cx - 2, cy - 0.4, 1, 0, 7); ctx.arc(cx + 2, cy - 0.4, 1, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,138,164,0.8)";
+      ctx.beginPath(); ctx.ellipse(cx + 3.2, cy + 1.6, 1.6, 1, 0, 0, 7); ctx.fill();
+    }
   } else if (kind === "wallnut") {
-    ctx.fillStyle = "#C6863A";
-    ctx.beginPath(); ctx.ellipse(0, 2, 12, 14, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#6B3E12"; ctx.fillRect(-4, -1, 2, 2); ctx.fillRect(3, -1, 2, 2);
+    ctx.fillStyle = "#A86A32"; ctx.beginPath(); ctx.ellipse(0, 2, 12, 14, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E0A85A"; ctx.beginPath(); ctx.ellipse(-1, 1, 10, 12, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#F6D7A0"; ctx.beginPath(); ctx.ellipse(-3, -2, 4, 5, -0.4, 0, 7); ctx.fill();
+    eyePair(-1, 1.5, 0);
+    ctx.strokeStyle = "#8A5428"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 2, 2.4, 0.15, Math.PI - 0.15); ctx.stroke();
+    blushPair(4);
   } else if (kind === "potato") {
-    ctx.fillStyle = "#8A5A32";
-    ctx.beginPath(); ctx.ellipse(0, 4, 12, 8, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#E23A3A"; ctx.fillRect(4, 0, 3, 3);
+    ctx.fillStyle = "#C4A06A"; ctx.beginPath(); ctx.ellipse(0, 6, 13, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E7C48A"; ctx.beginPath(); ctx.ellipse(-1, 2, 10, 8, 0, 0, 7); ctx.fill();
+    eyePair(1, 1.2, 0.2);
+    ctx.fillStyle = "#E23A3A"; ctx.beginPath(); ctx.arc(7, -1, 2.2, 0, 7); ctx.fill();
+    ctx.fillStyle = "#FFB0B0"; ctx.beginPath(); ctx.arc(6.4, -1.6, 0.8, 0, 7); ctx.fill();
   } else if (kind === "chomper") {
-    ctx.fillStyle = "#7A3EAA";
-    ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
-    ctx.fillStyle = "#2A1030"; ctx.fillRect(-7, 2, 14, 6);
-    ctx.fillStyle = "#F4F4F4"; ctx.fillRect(-6, 2, 3, 4); ctx.fillRect(3, 2, 3, 4);
+    ctx.fillStyle = "#3E9A45"; ctx.fillRect(-1.4, 10, 3, 8);
+    leaf(0, 12, 0.7, "#62C85A");
+    ctx.fillStyle = "#6A3496"; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = "#C46BDE"; ctx.beginPath(); ctx.arc(-1, -1, 10, 0, 7); ctx.fill();
+    ctx.fillStyle = "#3A1848";
+    ctx.beginPath(); ctx.ellipse(2, 3, 7, 4.2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#FFF6EA";
+    for (const tx of [-4, -1.2, 1.6, 4.2]) { ctx.fillRect(tx, 1.2, 2, 3); ctx.fillRect(tx, 4.2, 2, 2.4); }
+    eyePair(-5, 1.3, 0.8);
+    blushPair(2);
   }
   ctx.restore();
 }
 function drawPlant(p) {
-  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 18) * 1;
+  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 16) * 1.4;
   ctx.save();
-  ctx.translate(p.x + 26, p.y + 28 + bob);
-  if (p.kind === "sunflower") drawIcon("sunflower", 0, -6, 1.5);
-  else if (p.kind === "cherry") drawIcon("cherry", 0, -4, 1.6);
-  else if (p.kind === "wallnut") {
-    drawIcon("wallnut", 0, -4, 1.7);
-    ctx.strokeStyle = "#5A3010"; ctx.lineWidth = 2;
-    if (p.hp < p.max * 0.66) { ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(2, 6); ctx.stroke(); }
-    if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(-2, 8); ctx.stroke(); }
-  } else if (p.kind === "potato") {
-    if (!p.armed) {
-      ctx.fillStyle = "#6B4424"; ctx.beginPath(); ctx.ellipse(0, 8, 16, 8, 0, 0, 7); ctx.fill();
-    } else drawIcon("potato", 0, -2, 1.8);
+  ctx.translate(p.x + 28, p.y + 36 + bob);
+  ctx.fillStyle = "rgba(40, 80, 20, 0.18)";
+  ctx.beginPath(); ctx.ellipse(0, 16, 16, 4, 0, 0, 7); ctx.fill();
+  if (p.kind === "potato" && !p.armed) {
+    ctx.fillStyle = "#B8894E"; ctx.beginPath(); ctx.ellipse(0, 8, 18, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E2C07A"; ctx.beginPath(); ctx.ellipse(-2, 6, 12, 5, 0, 0, 7); ctx.fill();
+    eyePair(2, 1.3, 0);
+  } else if (p.kind === "wallnut") {
+    drawIcon("wallnut", 0, -6, 1.85);
+    ctx.strokeStyle = "#7A4A22"; ctx.lineWidth = 1.6;
+    if (p.hp < p.max * 0.66) { ctx.beginPath(); ctx.moveTo(-8, -10); ctx.lineTo(3, 8); ctx.stroke(); }
+    if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(8, -6); ctx.lineTo(-2, 10); ctx.stroke(); }
   } else if (p.kind === "chomper") {
-    drawIcon("chomper", 0, p.chew > 0 ? 2 : -4, 1.7);
-    if (p.chew > 0) {
-      ctx.fillStyle = "#2A1030"; ctx.fillRect(-16, 22, 32 * (1 - p.chew / (42 * 60)), 3);
-    }
-  } else drawIcon(p.kind, 0, -6, 1.55);
+    drawIcon("chomper", 0, p.chew > 0 ? 2 : -8, 1.75);
+  } else {
+    const scale = p.kind === "sunflower" || p.kind === "cherry" ? 1.7 : 1.65;
+    drawIcon(p.kind, 0, -8, scale);
+  }
+  ctx.restore();
+}
+function drawLimb(angle, skin, stub) {
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.fillStyle = skin;
+  if (stub) {
+    ctx.beginPath(); ctx.ellipse(0, 6, 5, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#F4E4C4"; ctx.beginPath(); ctx.arc(0, 8, 2, 0, 7); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.ellipse(0, 11, 4.4, 12, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 24, 5.4, 0, 7); ctx.fill();
+    ctx.fillStyle = "#F7E7C8";
+    ctx.beginPath();
+    ctx.arc(-3.2, 27, 1.7, 0, 7); ctx.arc(0, 28, 1.7, 0, 7); ctx.arc(3.2, 27, 1.7, 0, 7);
+    ctx.fill();
+  }
   ctx.restore();
 }
 function drawZombie(z) {
-  const y = LAWN_Y + z.row * CELL_H + 8 + (z.alive ? Math.sin(z.step / 5) * 2 : z.deadT);
-  const x = z.x;
+  const y = LAWN_Y + z.row * CELL_H + 6 + (z.alive ? Math.sin(z.step / 5) * 1.6 : z.deadT * 0.8);
+  const x = z.x + 18;
+  const eating = z.alive && z.bite > 0;
+  const wave = Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : 0.22));
+  const front = eating ? -0.15 + wave * 1.15 : wave * 0.45;
+  const back = eating ? 0.35 + wave * (z.armLost ? 0.95 : 0.35) : -wave * 0.4;
+  const skin = z.chill > 0 ? "#C9EFE8" : "#B6E39A";
   ctx.save();
+  ctx.translate(x, y);
   if (!z.alive) ctx.globalAlpha = Math.max(0, 1 - z.deadT / 28);
-  if (z.flash) ctx.globalAlpha = 0.55;
-  ctx.fillStyle = "#5C4030"; ctx.fillRect(x + 16, y + 8, 22, 18);
-  ctx.fillStyle = z.chill > 0 ? "#9FD8C8" : "#8FBF6A";
-  ctx.beginPath(); ctx.arc(x + 22, y + 16, 11, 0, 7); ctx.fill();
-  ctx.fillStyle = "#1A1A1A"; ctx.fillRect(x + 16, y + 14, 3, 3); ctx.fillRect(x + 24, y + 14, 3, 3);
-  ctx.fillStyle = "#6A4630"; ctx.fillRect(x + 8, y + 24, 26, 22);
-  ctx.fillStyle = "#3A6EAE"; ctx.fillRect(x + 12, y + 44, 7, 16); ctx.fillRect(x + 22, y + 44, 7, 16);
-  ctx.fillStyle = "#8FBF6A"; ctx.fillRect(x + 2, y + 26, 12, 6);
+  if (z.flash) ctx.globalAlpha = 0.6;
+  ctx.fillStyle = "rgba(40, 70, 20, 0.16)";
+  ctx.beginPath(); ctx.ellipse(4, 62, 16, 4, 0, 0, 7); ctx.fill();
+  const eatLift = (wave + 1) * 14;
+  const reach = eating && z.armLost;
+  if (!reach) {
+    ctx.save();
+    ctx.translate(24, 30 - wave * 3);
+    drawLimb(back, skin, false);
+    ctx.restore();
+  }
+  ctx.fillStyle = z.chill > 0 ? "#8FB4E8" : "#6AA2E0";
+  ctx.beginPath(); ctx.ellipse(2, 50, 5, 9, 0.15, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(12, 50, 5, 9, -0.1, 0, 7); ctx.fill();
+  ctx.fillStyle = "#5C4636";
+  ctx.beginPath(); ctx.ellipse(2, 58, 6, 3.2, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(12, 58, 6, 3.2, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#A56A42";
+  roundRect(-8, 24, 30, 24, 8); ctx.fill();
+  ctx.fillStyle = "#E7B07A";
+  ctx.beginPath(); ctx.ellipse(6, 36, 7, 8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#F2D2A8";
+  ctx.fillRect(4, 28, 3, 8);
+  if (z.armLost) {
+    ctx.save(); ctx.translate(-2, 30); drawLimb(0.2, skin, true); ctx.restore();
+  }
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(8, 14, 14, 0, 7); ctx.fill();
+  ctx.fillStyle = z.chill > 0 ? "#EFFFFB" : "#D8F5C4";
+  ctx.beginPath(); ctx.ellipse(5, 10, 6, 4, -0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = "#6B4A32";
+  ctx.beginPath(); ctx.ellipse(4, 2, 4, 3, -0.6, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(12, 1, 3, 3.4, 0.4, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(8, 0, 2.4, 2.6, 0, 0, 7); ctx.fill();
+  ctx.save();
+  ctx.translate(8, 14);
+  eyePair(-1, 2.1, eating ? 0.8 : 0.3);
+  blushPair(5);
+  ctx.restore();
+  ctx.fillStyle = "#6A4030";
+  ctx.beginPath(); ctx.ellipse(7, 20, eating ? 3.2 : 2.2, eating ? 2.4 + wave * 0.8 : 1.5, 0, 0, 7); ctx.fill();
+  if (eating || !z.armLost) {
+    ctx.save();
+    ctx.translate(-4, 28 - (eating ? eatLift : wave * 3));
+    drawLimb(eating ? 0.95 : front, skin, false);
+    ctx.restore();
+  }
   if (z.kind === "cone" && z.armor > 0) {
-    ctx.fillStyle = z.armor < z.maxArmor * 0.5 ? "#C46820" : "#F08A24";
-    ctx.beginPath(); ctx.moveTo(x + 10, y + 12); ctx.lineTo(x + 22, y - 8); ctx.lineTo(x + 34, y + 12); ctx.fill();
+    ctx.fillStyle = z.armor < z.maxArmor * 0.5 ? "#E07A28" : "#FF9A3C";
+    ctx.beginPath(); ctx.moveTo(-4, 8); ctx.lineTo(8, -16); ctx.lineTo(20, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#FFE0A8";
+    ctx.beginPath(); ctx.moveTo(6, -8); ctx.lineTo(8, -14); ctx.lineTo(12, -6); ctx.fill();
   }
   if (z.kind === "bucket" && z.armor > 0) {
-    ctx.fillStyle = z.armor < z.maxArmor * 0.5 ? "#8A9098" : "#C5CCD4";
-    ctx.fillRect(x + 12, y - 2, 20, 16);
+    ctx.fillStyle = z.armor < z.maxArmor * 0.5 ? "#9AA2AA" : "#D5DCE4";
+    roundRect(-2, -8, 20, 16, 4); ctx.fill();
+    ctx.fillStyle = "#F4F7FA"; ctx.fillRect(2, -6, 4, 8);
+    if (z.armor < z.maxArmor * 0.5) {
+      ctx.strokeStyle = "#6A727A"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(2, -2); ctx.lineTo(10, 4); ctx.stroke();
+    }
   }
   if (z.kind === "flag") {
-    ctx.fillStyle = "#F4F4F4"; ctx.fillRect(x + 30, y - 6, 2, 28);
-    ctx.fillStyle = "#E23A3A"; ctx.fillRect(x + 32, y - 6, 12, 8);
+    ctx.fillStyle = "#F4E7C4"; ctx.fillRect(20, -8, 2, 30);
+    ctx.fillStyle = "#FF5A62"; roundRect(22, -8, 14, 10, 2); ctx.fill();
   }
+  ctx.restore();
+}
+function drawBit(b) {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.rot);
+  ctx.globalAlpha = Math.max(0.2, b.life / 70);
+  drawLimb(0.4, b.skin, false);
   ctx.restore();
 }
 function drawLawn() {
@@ -606,6 +760,7 @@ function draw() {
   for (const z of zombies) if (!z.alive) drawZombie(z);
   for (const p of plants) drawPlant(p);
   for (const z of zombies) if (z.alive) drawZombie(z);
+  for (const b of bits) drawBit(b);
   for (const pea of peas) {
     ctx.fillStyle = pea.ice ? "#B7F3FF" : "#7DDE55";
     ctx.beginPath(); ctx.arc(pea.x, pea.y, 5, 0, 7); ctx.fill();
