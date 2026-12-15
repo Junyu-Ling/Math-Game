@@ -295,10 +295,13 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" }) {
             <circle cx="40" cy="40" r="4" fill="#E8A04A" />
             <circle cx="38.5" cy="39" r="0.7" fill="#3A2A22" />
             <circle cx="41.5" cy="39" r="0.7" fill="#3A2A22" />
-            <circle cx="68" cy="42" r="7" fill="#7DDE6A" />
-            <rect x="72" y="40" width="8" height="3" rx="1.5" fill="#163E18" />
-            <circle cx="66" cy="40" r="1" fill="#3A2A22" />
-            <circle cx="70" cy="40" r="1" fill="#3A2A22" />
+            <circle cx="64" cy="38" r="3" fill="#C8F5A0" />
+            <circle cx="72" cy="38" r="3" fill="#62C85A" />
+            <circle cx="68" cy="34" r="3" fill="#C8F5A0" />
+            <circle cx="68" cy="42" r="3" fill="#62C85A" />
+            <circle cx="68" cy="38" r="4" fill="#8FE06A" />
+            <circle cx="66.6" cy="37.2" r="0.7" fill="#3A2A22" />
+            <circle cx="69.4" cy="37.2" r="0.7" fill="#3A2A22" />
             <circle cx="100" cy="36" r="8" fill="#B6E39A" />
             <circle cx="97" cy="35" r="1.2" fill="#3A2A22" />
             <circle cx="102" cy="35" r="1.2" fill="#3A2A22" />
