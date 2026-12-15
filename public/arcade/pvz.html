@@ -369,9 +369,8 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 function packetRect(i) { return { x: 122 + i * 70, y: 14, w: 62, h: 80 }; }
-function eyePair(y, r, look, spread) {
-  const gap = spread == null ? 5.5 : spread;
-  for (const x of [-gap, gap]) {
+function eyePair(y, r, look) {
+  for (const x of [-5.5, 5.5]) {
     ctx.fillStyle = "#fff";
     ctx.beginPath(); ctx.ellipse(x, y, r + 1.2, r + 1.6, 0, 0, 7); ctx.fill();
     ctx.fillStyle = "#3A2A22";
@@ -385,148 +384,66 @@ function blushPair(y) {
   ctx.beginPath(); ctx.ellipse(-9, y, 3.2, 1.8, 0, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.ellipse(9, y, 3.2, 1.8, 0, 0, 7); ctx.fill();
 }
-function leaf(x, y, rot, color) {
-  ctx.save();
-  ctx.translate(x, y); ctx.rotate(rot);
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.ellipse(7, 0, 8, 3.4, 0, 0, 7); ctx.fill();
-  ctx.restore();
-}
 function drawIcon(kind, x, y, s) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
   if (kind === "sunflower") {
-    ctx.fillStyle = "#3E9A45"; ctx.fillRect(-1.6, 8, 3.2, 12);
-    leaf(-1, 12, 0.5, "#5CC85A"); leaf(1, 14, 2.6, "#4EAF4C");
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10 * Math.PI * 2;
-      ctx.fillStyle = i % 2 ? "#FFE56A" : "#FFC83A";
-      ctx.beginPath(); ctx.ellipse(Math.cos(a) * 11, Math.sin(a) * 11 - 2, 5.2, 3.4, a, 0, 7); ctx.fill();
-    }
-    ctx.fillStyle = "#E8A04A"; ctx.beginPath(); ctx.arc(0, -2, 7.2, 0, 7); ctx.fill();
-    ctx.fillStyle = "#F6C56A"; ctx.beginPath(); ctx.arc(-1.5, -3.5, 5, 0, 7); ctx.fill();
-    eyePair(-3, 1.35, 0.4);
-    ctx.strokeStyle = "#8A4E22"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(0, 0.2, 2.2, 0.2, Math.PI - 0.2); ctx.stroke();
-    blushPair(1);
+    ctx.fillStyle = "#F2C230";
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; ctx.beginPath(); ctx.arc(Math.cos(a) * 10, Math.sin(a) * 10, 6, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#7A4A12"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-2, 10, 4, 12);
   } else if (kind === "peashooter" || kind === "snowpea" || kind === "repeater") {
-    const ice = kind === "snowpea";
-    ctx.fillStyle = ice ? "#2F8EA4" : "#3E9A45"; ctx.fillRect(-1.6, 8, 3.2, 12);
-    leaf(-1, 12, 0.5, ice ? "#7ED0E0" : "#5CC85A");
-    leaf(1, 14, 2.6, ice ? "#4EAFB0" : "#4EAF4C");
-    const petalA = ice ? "#E9FBFF" : "#C8F5A0";
-    const petalB = ice ? "#7ED0E0" : "#62C85A";
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10 * Math.PI * 2;
-      ctx.fillStyle = i % 2 ? petalA : petalB;
-      ctx.beginPath(); ctx.ellipse(Math.cos(a) * 11, Math.sin(a) * 11 - 2, 5.2, 3.4, a, 0, 7); ctx.fill();
-    }
-    ctx.fillStyle = ice ? "#14708A" : "#2F8A3A";
-    ctx.beginPath(); ctx.arc(0, -2, 7.2, 0, 7); ctx.fill();
-    ctx.fillStyle = ice ? "#8FE4F4" : "#8FE06A";
-    ctx.beginPath(); ctx.arc(-1.5, -3.5, 5, 0, 7); ctx.fill();
-    const buds = kind === "repeater" ? [-5.4, 1.4] : [-2];
-    for (const ly of buds) {
-      ctx.fillStyle = ice ? "#D7F7FF" : "#E7FFD4";
-      ctx.beginPath(); ctx.ellipse(7.2, ly, 3.4, 2.3, -0.5, 0, 7); ctx.fill();
-      ctx.fillStyle = ice ? "#F4FDFF" : "#F4FFE8";
-      ctx.beginPath(); ctx.arc(10.6, ly, 2.2, 0, 7); ctx.fill();
-      ctx.fillStyle = ice ? "#7ED0E0" : "#5CB84A";
-      ctx.beginPath(); ctx.arc(10.6, ly, 1.15, 0, 7); ctx.fill();
-    }
-    eyePair(-3, 1.35, 0.4);
-    ctx.strokeStyle = ice ? "#1C6E86" : "#2F6A28"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(0, 0.2, 2.2, 0.2, Math.PI - 0.2); ctx.stroke();
-    blushPair(1);
-    if (ice) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(5.5, -9, 1.2, 0, 7); ctx.fill(); }
+    ctx.fillStyle = kind === "snowpea" ? "#1C6E86" : "#1E6B28";
+    ctx.beginPath(); ctx.arc(0, 2, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = kind === "snowpea" ? "#8FE7F2" : "#3CB44A";
+    ctx.beginPath(); ctx.arc(-1, 0, 9, 0, 7); ctx.fill();
+    ctx.fillStyle = "#102010"; ctx.fillRect(6, -2, 12, 5);
+    if (kind === "repeater") ctx.fillRect(6, 5, 12, 5);
+    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-3, 10, 5, 10);
+    if (kind === "snowpea") { ctx.fillStyle = "#E9FBFF"; ctx.fillRect(8, -6, 3, 3); }
   } else if (kind === "cherry") {
-    ctx.strokeStyle = "#3E9A45"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-5, -4); ctx.quadraticCurveTo(0, -13, 6, -3); ctx.stroke();
-    leaf(0, -10, -0.4, "#62C85A");
-    for (const [cx, cy] of [[-6, 2], [6, 3]]) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.fillStyle = "#C42834"; ctx.beginPath(); ctx.arc(0, 0, 7.2, 0, 7); ctx.fill();
-      ctx.fillStyle = "#FF6A70"; ctx.beginPath(); ctx.arc(-1.4, -1.6, 4.6, 0, 7); ctx.fill();
-      eyePair(-1.1, 0.85, 0.2, 2.3);
-      ctx.strokeStyle = "#8A2030"; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.arc(0, 1.3, 1.5, 0.2, Math.PI - 0.2); ctx.stroke();
-      ctx.fillStyle = "rgba(255, 138, 164, 0.75)";
-      ctx.beginPath(); ctx.ellipse(-3.1, 2.3, 1.5, 0.9, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(3.1, 2.3, 1.5, 0.9, 0, 0, 7); ctx.fill();
-      ctx.restore();
-    }
+    ctx.fillStyle = "#E23A3A";
+    ctx.beginPath(); ctx.arc(-6, 2, 8, 0, 7); ctx.arc(6, 3, 8, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#2F8A32"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-4, -4); ctx.quadraticCurveTo(0, -14, 5, -4); ctx.stroke();
   } else if (kind === "wallnut") {
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2;
-      ctx.fillStyle = i % 2 ? "#F6D7A0" : "#E0A85A";
-      ctx.beginPath(); ctx.ellipse(Math.cos(a) * 8, Math.sin(a) * 10 + 1, 4.4, 3.1, a, 0, 7); ctx.fill();
-    }
-    ctx.fillStyle = "#C6863A"; ctx.beginPath(); ctx.ellipse(0, 1, 8.2, 9.6, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#F0C27A"; ctx.beginPath(); ctx.ellipse(-1.4, -0.6, 5.6, 6.4, 0, 0, 7); ctx.fill();
-    eyePair(-1, 1.35, 0.2);
-    ctx.strokeStyle = "#8A5428"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(0, 1.6, 2.2, 0.2, Math.PI - 0.2); ctx.stroke();
-    blushPair(3);
+    ctx.fillStyle = "#C6863A";
+    ctx.beginPath(); ctx.ellipse(0, 2, 12, 14, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#6B3E12"; ctx.fillRect(-4, -1, 2, 2); ctx.fillRect(3, -1, 2, 2);
   } else if (kind === "potato") {
-    ctx.fillStyle = "#C4A06A"; ctx.beginPath(); ctx.ellipse(0, 8, 12, 4.6, 0, 0, 7); ctx.fill();
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2;
-      ctx.fillStyle = i % 2 ? "#F6E2B8" : "#E2C07A";
-      ctx.beginPath(); ctx.ellipse(Math.cos(a) * 7, Math.sin(a) * 5.4 + 1, 4.6, 3.1, a, 0, 7); ctx.fill();
-    }
-    ctx.fillStyle = "#D7A85A"; ctx.beginPath(); ctx.arc(0, 1, 6.2, 0, 7); ctx.fill();
-    ctx.fillStyle = "#F3D7A0"; ctx.beginPath(); ctx.arc(-1.2, -0.2, 4.2, 0, 7); ctx.fill();
-    eyePair(0, 1.15, 0.2);
-    ctx.strokeStyle = "#8A5428"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(0, 2.2, 1.8, 0.2, Math.PI - 0.2); ctx.stroke();
-    blushPair(3.2);
-    ctx.fillStyle = "#E23A3A"; ctx.beginPath(); ctx.arc(6.4, -4.2, 2, 0, 7); ctx.fill();
-    ctx.fillStyle = "#FFB0B0"; ctx.beginPath(); ctx.arc(5.8, -4.8, 0.75, 0, 7); ctx.fill();
+    ctx.fillStyle = "#8A5A32";
+    ctx.beginPath(); ctx.ellipse(0, 4, 12, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E23A3A"; ctx.fillRect(4, 0, 3, 3);
   } else if (kind === "chomper") {
-    ctx.fillStyle = "#3E9A45"; ctx.fillRect(-1.6, 8, 3.2, 12);
-    leaf(-1, 12, 0.5, "#5CC85A"); leaf(1, 14, 2.6, "#4EAF4C");
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10 * Math.PI * 2;
-      ctx.fillStyle = i % 2 ? "#E7B6F4" : "#A45AD4";
-      ctx.beginPath(); ctx.ellipse(Math.cos(a) * 11, Math.sin(a) * 11 - 2, 5.2, 3.4, a, 0, 7); ctx.fill();
-    }
-    ctx.fillStyle = "#6A3496"; ctx.beginPath(); ctx.arc(0, -2, 7.2, 0, 7); ctx.fill();
-    ctx.fillStyle = "#C46BDE"; ctx.beginPath(); ctx.arc(-1.5, -3.5, 5, 0, 7); ctx.fill();
-    ctx.fillStyle = "#3A1848";
-    ctx.beginPath(); ctx.ellipse(0.6, 1.6, 4.6, 2.3, 0.05, 0, 7); ctx.fill();
-    ctx.fillStyle = "#FFF6EA";
-    for (let i = 0; i < 4; i++) {
-      ctx.beginPath(); ctx.ellipse(-2.6 + i * 1.9, 0.8, 0.65, 1.15, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(-2.6 + i * 1.9, 2.5, 0.65, 0.95, 0, 0, 7); ctx.fill();
-    }
-    eyePair(-4.2, 1.2, 0.35);
-    blushPair(0.4);
+    ctx.fillStyle = "#7A3EAA";
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2A1030"; ctx.fillRect(-7, 2, 14, 6);
+    ctx.fillStyle = "#F4F4F4"; ctx.fillRect(-6, 2, 3, 4); ctx.fillRect(3, 2, 3, 4);
   }
   ctx.restore();
 }
 function drawPlant(p) {
-  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 16) * 1.4;
+  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 18) * 1;
   ctx.save();
-  ctx.translate(p.x + 28, p.y + 36 + bob);
-  ctx.fillStyle = "rgba(40, 80, 20, 0.18)";
-  ctx.beginPath(); ctx.ellipse(0, 16, 16, 4, 0, 0, 7); ctx.fill();
-  if (p.kind === "potato" && !p.armed) {
-    ctx.fillStyle = "#B8894E"; ctx.beginPath(); ctx.ellipse(0, 8, 18, 8, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#E2C07A"; ctx.beginPath(); ctx.ellipse(-2, 6, 12, 5, 0, 0, 7); ctx.fill();
-    eyePair(2, 1.3, 0);
-  } else if (p.kind === "wallnut") {
-    drawIcon("wallnut", 0, -6, 1.85);
-    ctx.strokeStyle = "#7A4A22"; ctx.lineWidth = 1.6;
-    if (p.hp < p.max * 0.66) { ctx.beginPath(); ctx.moveTo(-8, -10); ctx.lineTo(3, 8); ctx.stroke(); }
-    if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(8, -6); ctx.lineTo(-2, 10); ctx.stroke(); }
+  ctx.translate(p.x + 26, p.y + 28 + bob);
+  if (p.kind === "sunflower") drawIcon("sunflower", 0, -6, 1.5);
+  else if (p.kind === "cherry") drawIcon("cherry", 0, -4, 1.6);
+  else if (p.kind === "wallnut") {
+    drawIcon("wallnut", 0, -4, 1.7);
+    ctx.strokeStyle = "#5A3010"; ctx.lineWidth = 2;
+    if (p.hp < p.max * 0.66) { ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(2, 6); ctx.stroke(); }
+    if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(-2, 8); ctx.stroke(); }
+  } else if (p.kind === "potato") {
+    if (!p.armed) {
+      ctx.fillStyle = "#6B4424"; ctx.beginPath(); ctx.ellipse(0, 8, 16, 8, 0, 0, 7); ctx.fill();
+    } else drawIcon("potato", 0, -2, 1.8);
   } else if (p.kind === "chomper") {
-    drawIcon("chomper", 0, p.chew > 0 ? 2 : -8, 1.75);
-  } else {
-    const scale = p.kind === "sunflower" || p.kind === "cherry" ? 1.7 : 1.65;
-    drawIcon(p.kind, 0, -8, scale);
-  }
+    drawIcon("chomper", 0, p.chew > 0 ? 2 : -4, 1.7);
+    if (p.chew > 0) {
+      ctx.fillStyle = "#2A1030"; ctx.fillRect(-16, 22, 32 * (1 - p.chew / (42 * 60)), 3);
+    }
+  } else drawIcon(p.kind, 0, -6, 1.55);
   ctx.restore();
 }
 function drawLimb(angle, skin, stub) {
