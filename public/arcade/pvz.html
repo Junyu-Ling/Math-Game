@@ -394,14 +394,23 @@ function drawIcon(kind, x, y, s) {
     ctx.fillStyle = "#7A4A12"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
     ctx.fillStyle = "#2F8A32"; ctx.fillRect(-2, 10, 4, 12);
   } else if (kind === "peashooter" || kind === "snowpea" || kind === "repeater") {
-    ctx.fillStyle = kind === "snowpea" ? "#1C6E86" : "#1E6B28";
-    ctx.beginPath(); ctx.arc(0, 2, 12, 0, 7); ctx.fill();
-    ctx.fillStyle = kind === "snowpea" ? "#8FE7F2" : "#3CB44A";
-    ctx.beginPath(); ctx.arc(-1, 0, 9, 0, 7); ctx.fill();
-    ctx.fillStyle = "#102010"; ctx.fillRect(6, -2, 12, 5);
-    if (kind === "repeater") ctx.fillRect(6, 5, 12, 5);
-    ctx.fillStyle = "#2F8A32"; ctx.fillRect(-3, 10, 5, 10);
-    if (kind === "snowpea") { ctx.fillStyle = "#E9FBFF"; ctx.fillRect(8, -6, 3, 3); }
+    const ice = kind === "snowpea";
+    const back = ice ? "#1C6E86" : "#1E6B28";
+    const front = ice ? "#8FE7F2" : "#3CB44A";
+    ctx.fillStyle = ice ? "#2F8EA4" : "#2F8A32";
+    ctx.fillRect(-2, 8, 4, 12);
+    ctx.fillStyle = back;
+    ctx.beginPath(); ctx.arc(-2, -1, 11, 0, 7); ctx.fill();
+    ctx.fillStyle = front;
+    ctx.beginPath(); ctx.arc(-3, -2, 8, 0, 7); ctx.fill();
+    const snout = (yy) => {
+      ctx.fillStyle = back;
+      ctx.beginPath(); ctx.arc(8, yy, 5, 0, 7); ctx.fill();
+      ctx.fillStyle = ice ? "#E9FBFF" : "#102010";
+      ctx.beginPath(); ctx.arc(10, yy, 2.2, 0, 7); ctx.fill();
+    };
+    if (kind === "repeater") { snout(-4); snout(4); }
+    else snout(-1);
   } else if (kind === "cherry") {
     ctx.fillStyle = "#E23A3A";
     ctx.beginPath(); ctx.arc(-6, 2, 8, 0, 7); ctx.arc(6, 3, 8, 0, 7); ctx.fill();
@@ -409,17 +418,31 @@ function drawIcon(kind, x, y, s) {
     ctx.beginPath(); ctx.moveTo(-4, -4); ctx.quadraticCurveTo(0, -14, 5, -4); ctx.stroke();
   } else if (kind === "wallnut") {
     ctx.fillStyle = "#C6863A";
-    ctx.beginPath(); ctx.ellipse(0, 2, 12, 14, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#6B3E12"; ctx.fillRect(-4, -1, 2, 2); ctx.fillRect(3, -1, 2, 2);
+    ctx.beginPath(); ctx.arc(0, 1, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = "#A86A32";
+    ctx.beginPath(); ctx.arc(4, 5, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E2B15A";
+    ctx.beginPath(); ctx.arc(-4, -2, 4, 0, 7); ctx.fill();
   } else if (kind === "potato") {
-    ctx.fillStyle = "#8A5A32";
-    ctx.beginPath(); ctx.ellipse(0, 4, 12, 8, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = "#E23A3A"; ctx.fillRect(4, 0, 3, 3);
+    ctx.fillStyle = "#6B4424";
+    ctx.beginPath(); ctx.arc(-7, 6, 7, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, 7, 7, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 4, 8, 0, 7); ctx.fill();
+    ctx.fillStyle = "#A86A32";
+    ctx.beginPath(); ctx.arc(0, 2, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = "#E23A3A";
+    ctx.beginPath(); ctx.arc(8, -2, 2.6, 0, 7); ctx.fill();
   } else if (kind === "chomper") {
+    ctx.fillStyle = "#2F8A32";
+    ctx.fillRect(-2, 8, 4, 11);
     ctx.fillStyle = "#7A3EAA";
-    ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill();
-    ctx.fillStyle = "#2A1030"; ctx.fillRect(-7, 2, 14, 6);
-    ctx.fillStyle = "#F4F4F4"; ctx.fillRect(-6, 2, 3, 4); ctx.fillRect(3, 2, 3, 4);
+    ctx.beginPath(); ctx.arc(0, -1, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = "#5A2A88";
+    ctx.beginPath(); ctx.arc(-3, -3, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2A1030";
+    ctx.beginPath(); ctx.arc(2, 3, 5.5, 0, 7); ctx.fill();
+    ctx.fillStyle = "#F4F4F4";
+    ctx.beginPath(); ctx.arc(0.6, 2, 2.3, 0, 7); ctx.arc(4.4, 2, 2.3, 0, 7); ctx.fill();
   }
   ctx.restore();
 }
@@ -436,7 +459,10 @@ function drawPlant(p) {
     if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(-2, 8); ctx.stroke(); }
   } else if (p.kind === "potato") {
     if (!p.armed) {
-      ctx.fillStyle = "#6B4424"; ctx.beginPath(); ctx.ellipse(0, 8, 16, 8, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#6B4424";
+      ctx.beginPath(); ctx.arc(-8, 8, 8, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(8, 9, 8, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 6, 9, 0, 7); ctx.fill();
     } else drawIcon("potato", 0, -2, 1.8);
   } else if (p.kind === "chomper") {
     drawIcon("chomper", 0, p.chew > 0 ? 2 : -4, 1.7);
