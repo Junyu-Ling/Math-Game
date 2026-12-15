@@ -7,7 +7,7 @@ import { CATALOG, type CatalogGame, type CatalogPreview } from "../lib/weeks";
 
 const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "bell", "orange", "plum"];
 
-const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "pac" | "iwanna" | "pvz" }[] = [
+const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "pac" | "iwanna" }[] = [
   {
     href: "/play/pacman",
     code: "PAC",
@@ -21,13 +21,6 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     name: "I Wanna",
     blurb: "Four needle rooms. Shift or Space jumps, Z shoots, R restarts at the last save.",
     preview: "iwanna",
-  },
-  {
-    href: "/play/pvz",
-    code: "PVZ",
-    name: "Plants vs. Zombies",
-    blurb: "Day 1-1 through 1-10. Collect sun, plant the row, and hold the lawn.",
-    preview: "pvz",
   },
 ];
 
@@ -259,7 +252,7 @@ function Preview({ kind }: { kind: CatalogPreview }) {
   );
 }
 
-function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" }) {
+function ArcadePreview({ kind }: { kind: "pac" | "iwanna" }) {
   if (kind === "pac") {
     return (
       <div className="preview-row preview-scene-row">
@@ -275,33 +268,6 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" }) {
             <circle cx="78" cy="52" r="6" fill="#00FFFF" />
             <rect x="16" y="36" width="2" height="2" fill="#FFB897" />
             <rect x="22" y="36" width="2" height="2" fill="#FFB897" />
-          </svg>
-        </div>
-      </div>
-    );
-  }
-  if (kind === "pvz") {
-    return (
-      <div className="preview-row preview-scene-row">
-        <div className="home-preview" aria-hidden>
-          <svg viewBox="0 0 120 78" className="home-preview-svg">
-            <rect width="120" height="78" fill="#7EC8F0" />
-            <rect x="0" y="28" width="16" height="50" fill="#E8D5A3" />
-            <rect x="2" y="24" width="12" height="6" fill="#3A6EAE" />
-            <rect x="16" y="36" width="104" height="42" fill="#4AA326" />
-            <rect x="16" y="36" width="104" height="8" fill="#5CB82E" />
-            <rect x="42" y="36" width="26" height="42" fill="#5CB82E" />
-            <rect x="94" y="36" width="26" height="42" fill="#5CB82E" />
-            <circle cx="40" cy="48" r="7" fill="#F6D34A" />
-            <circle cx="40" cy="48" r="3" fill="#8A5A18" />
-            <rect x="38" y="54" width="4" height="10" fill="#2E8B34" />
-            <circle cx="68" cy="50" r="6" fill="#3FAE3A" />
-            <rect x="72" y="48" width="8" height="4" fill="#163E14" />
-            <rect x="66" y="55" width="4" height="10" fill="#2E8B34" />
-            <circle cx="100" cy="46" r="6" fill="#8FBF6A" />
-            <rect x="94" y="50" width="12" height="12" fill="#5C4030" />
-            <rect x="96" y="58" width="3" height="8" fill="#3A6EAE" />
-            <rect x="101" y="58" width="3" height="8" fill="#3A6EAE" />
           </svg>
         </div>
       </div>
