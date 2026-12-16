@@ -2,7 +2,7 @@ let cached = null;
 
 export async function loadMods() {
   if (cached) return cached;
-  const [coda, flip, bj, m24, uno, holdem, halli, ecard, gomoku, ttt, c4, snake, ludo, animal, army, werewolf] =
+  const [coda, flip, bj, m24, uno, holdem, halli, ecard, gomoku, ttt, c4, snake, cop, ludo, animal, army, werewolf] =
     await Promise.all([
       import("./bundled/coda.mjs"),
       import("./bundled/flip.mjs"),
@@ -16,11 +16,12 @@ export async function loadMods() {
       import("./bundled/ttt.mjs"),
       import("./bundled/c4.mjs"),
       import("./bundled/snake.mjs"),
+      import("./bundled/cop.mjs"),
       import("./bundled/ludo.mjs"),
       import("./bundled/animal.mjs"),
       import("./bundled/army.mjs"),
       import("./bundled/werewolf.mjs"),
     ]);
-  cached = { coda, flip, bj, m24, uno, holdem, halli, ecard, gomoku, ttt, c4, snake, ludo, animal, army, werewolf };
+  cached = { coda, flip, bj, m24, uno, holdem, halli, ecard, gomoku, ttt, c4, snake, cop, ludo, animal, army, werewolf };
   return cached;
 }

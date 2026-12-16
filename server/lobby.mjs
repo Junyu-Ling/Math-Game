@@ -2093,6 +2093,16 @@ async function expireArrangeCore(room, force = false) {
       return;
     }
     return;
+  } else if (room.game === "cop" && room.mods?.cop?.stepCop) {
+    const now = Date.now();
+    const before = room.state;
+    room.state = room.mods.cop.stepCop(room.state, now);
+    room.endsAt = room.mods.cop.copWakeAt(room.state, now);
+    if (room.state !== before) {
+      room.seq = (room.seq || 0) + 1;
+      await saveRoom(room);
+    }
+    return;
   } else {
     return;
   }
@@ -2215,6 +2225,8 @@ function startRoom(invite, from, to, mods) {
     state = mods.c4.startC4Duel(a, b);
   } else if (invite.game === "snake") {
     state = mods.snake.startSnakeDuel(a, b);
+  } else if (invite.game === "cop") {
+    state = mods.cop.startCopDuel(a, b);
   } else if (invite.game === "werewolf") {
     state = mods.werewolf.startWerewolfLobby([a, b]);
   } else if (invite.game === "ludo") {
@@ -2287,6 +2299,7 @@ function newLobbyState(game, people, mods, meta) {
   if (game === "ttt") return mods.ttt.startTttLobby(people);
   if (game === "c4") return mods.c4.startC4Lobby(people);
   if (game === "snake") return mods.snake.startSnakeLobby(people);
+  if (game === "cop") return mods.cop.startCopLobby(people);
   if (game === "ecard") return mods.ecard.startEcardLobby(people);
   if (game === "bj") return mods.bj.startBjLobby(people);
   if (game === "m24") return mods.m24.startM24Lobby(people);
@@ -2305,6 +2318,7 @@ function rebuildLobby(rec, joiner, mods) {
   if (rec.game === "ttt") return mods.ttt.startTttLobby(people);
   if (rec.game === "c4") return mods.c4.startC4Lobby(people);
   if (rec.game === "snake") return mods.snake.startSnakeLobby(people);
+  if (rec.game === "cop") return mods.cop.startCopLobby(people);
   if (rec.game === "ecard") return mods.ecard.startEcardLobby(people);
   if (rec.game === "bj") return mods.bj.startBjLobby(people);
   if (rec.game === "m24") return mods.m24.startM24Lobby(people);
@@ -2795,6 +2809,7 @@ const OPEN_TABLES = new Set([
   "gomoku",
   "ttt",
   "c4",
+  "cop",
   // snake is a shared world — not an open table
   "ecard",
   "bj",
@@ -2911,6 +2926,10 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
     room.state = mods.ttt.applyTttAction(room.state, user.id, action);
   } else if (room.game === "c4") {
     room.state = mods.c4.applyC4Action(room.state, user.id, action);
+  } else if (room.game === "cop") {
+    const now = Date.now();
+    room.state = mods.cop.applyCopAction(room.state, user.id, action, now);
+    room.endsAt = mods.cop.copWakeAt(room.state, now);
   } else if (room.game === "snake") {
     room.state = mods.snake.applySnakeAction(room.state, user.id, action);
     const tickMs = mods.snake.TICK_MS || 33;
@@ -3089,6 +3108,7 @@ const QUIT_GAMES = new Set([
   "gomoku",
   "ttt",
   "c4",
+  "cop",
   "m24",
   "werewolf",
   "ludo",
@@ -3278,6 +3298,7 @@ function publicRoom(room, viewerId) {
         view = mods.gomoku.viewGomoku(st, viewerId);
       } else if (room.game === "ttt") view = mods.ttt.viewTtt(room.state, viewerId);
       else if (room.game === "c4") view = mods.c4.viewC4(room.state, viewerId);
+      else if (room.game === "cop") view = mods.cop.viewCop(room.state, viewerId);
       else if (room.game === "snake") view = mods.snake.viewSnake(room.state, viewerId);
       else if (room.game === "werewolf") view = mods.werewolf.viewWerewolf(room.state, viewerId);
       else if (room.game === "ludo") view = mods.ludo.viewLudo(room.state, viewerId);
@@ -3892,6 +3913,7 @@ function autoStartMatched(room, mods) {
   else if (room.game === "gomoku") room.state = mods.gomoku.applyGomokuAction(room.state, hostId, start);
   else if (room.game === "ttt") room.state = mods.ttt.applyTttAction(room.state, hostId, start);
   else if (room.game === "c4") room.state = mods.c4.applyC4Action(room.state, hostId, start);
+  else if (room.game === "cop") room.state = mods.cop.applyCopAction(room.state, hostId, start, Date.now());
   else if (room.game === "snake") room.state = mods.snake.applySnakeAction(room.state, hostId, start);
   else if (room.game === "werewolf") room.state = mods.werewolf.applyWerewolfAction(room.state, hostId, start);
   else if (room.game === "ludo") room.state = mods.ludo.applyLudoAction(room.state, hostId, start);
@@ -3900,6 +3922,9 @@ function autoStartMatched(room, mods) {
   }
   if (room.game === "gomoku" && room.state.nigiriReveal && !before.nigiriReveal) {
     room.endsAt = Date.now() + (mods.gomoku.NIGIRI_REVEAL_MS || mods.gomoku.RPS_REVEAL_MS || 2400);
+  }
+  if (room.game === "cop" && room.state.phase === "play" && before.phase !== "play") {
+    room.endsAt = mods.cop.copWakeAt(room.state, Date.now());
   }
   if (room.game === "snake" && room.state.phase === "countdown" && before.phase !== "countdown") {
     room.endsAt = Date.now() + (mods.snake.COUNTDOWN_MS || 3000);

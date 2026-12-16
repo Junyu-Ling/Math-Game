@@ -65,6 +65,11 @@ const RULES: Record<string, string[]> = {
     "Heads-up 7×6 grid. Open a table, add a CPU or invite, then start. Tap a column; the disc drops to the lowest empty slot.",
     "Four of yours in a row — across, down, or diagonal — wins. A full grid with no four is a draw.",
   ],
+  cop: [
+    "2–4 players. Open a table, add CPUs or invite, then everyone Ready. Practice is you against one CPU.",
+    "The same thieves run for every player. Each one carries an English word. Type that word to catch them. The first correct word gets the catch.",
+    "A thief who reaches the officer gets away. Most catches in 70 seconds wins. A tie on catches goes to whoever typed more letters.",
+  ],
   snake: [
     "Shared world: sign in and open Snake — every online player on this page is on the same continuous map. The camera follows your head.",
     "Aim with the mouse, arrows, or WASD. Your body bends as you turn. Eat pellets to grow longer and fill your energy bar. Hold Space / Shift (or the energy bar) to boost — boost spends energy only, not length. No energy means no boost. Hitting yourself is safe — walls and other snakes kill you. After spawn/respawn you get a 5s shield. On death your body scatters into colored remains. Practice vs CPU works offline.",

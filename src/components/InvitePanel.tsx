@@ -10,7 +10,7 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
   const view = room?.view as { phase?: string; street?: string } | undefined;
   const tableWait = Boolean(
     room &&
-      ["coda", "uno", "flip7", "halli", "gomoku", "ecard", "bj", "m24", "holdem", "ttt", "c4", "snake"].includes(
+      ["coda", "uno", "flip7", "halli", "gomoku", "ecard", "bj", "m24", "holdem", "ttt", "c4", "snake", "cop"].includes(
         room.game,
       ) &&
       (view?.phase === "lobby" || view?.street === "lobby"),
@@ -53,6 +53,9 @@ export function InviteList({ game, meta }: { game: string; meta?: Record<string,
       ) : null}
       {game === "c4" ? (
         <p>Connect Four is heads-up. Open a table, add a CPU or invite one friend, then start. Drop into a column; four in a row wins.</p>
+      ) : null}
+      {game === "cop" ? (
+        <p>Cop &amp; Thief is 2–4. Open a table, add CPUs or invite, then everyone Ready. Type the word on a thief. First correct catch takes it.</p>
       ) : null}
       {game === "snake" ? (
         <p>Snake is a shared world — no invites. Open /play/snake while signed in to join everyone else on the twisting map.</p>

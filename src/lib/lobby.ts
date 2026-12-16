@@ -173,6 +173,7 @@ export const GAME_LABEL: Record<string, string> = {
   ttt: "Tic-tac-toe",
   c4: "Connect Four",
   snake: "Snake",
+  cop: "Cop & Thief",
   // Deferred — Werewolf
   // werewolf: "Werewolf",
   roulette: "European Roulette",
@@ -324,6 +325,7 @@ export const GAME_PATH: Record<string, string> = {
   ttt: "/play/ttt",
   c4: "/play/c4",
   snake: "/play/snake",
+  cop: "/play/cop",
   // Deferred — Werewolf
   // werewolf: "/play/werewolf",
   roulette: "/play/roulette",

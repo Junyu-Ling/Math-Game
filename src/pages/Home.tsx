@@ -207,6 +207,24 @@ function Preview({ kind }: { kind: CatalogPreview }) {
       </div>
     );
   }
+  if (kind === "cop") {
+    return (
+      <div className="preview-row preview-scene-row">
+        <div className="home-preview home-preview-snake" aria-hidden>
+          <svg viewBox="0 0 120 78" className="home-preview-svg">
+            <rect x="0" y="46" width="120" height="32" rx="4" fill="#5c6570" />
+            <rect x="8" y="18" width="22" height="28" rx="2" fill="#f4e7c8" />
+            <rect x="36" y="8" width="18" height="38" rx="2" fill="#f7d7b0" />
+            <circle cx="22" cy="40" r="7" fill="#2f6db5" />
+            <rect x="16" y="46" width="12" height="14" rx="2" fill="#1d4e89" />
+            <rect x="78" y="28" width="28" height="12" rx="3" fill="#fff8e8" />
+            <circle cx="86" cy="48" r="6" fill="#f3c7a2" />
+            <rect x="80" y="54" width="14" height="10" rx="2" fill="#d4533c" />
+          </svg>
+        </div>
+      </div>
+    );
+  }
   if (kind === "snake") {
     return (
       <div className="preview-row preview-scene-row">

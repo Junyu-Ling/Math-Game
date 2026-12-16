@@ -12,6 +12,7 @@ export type CatalogPreview =
   | "ttt"
   | "c4"
   | "snake"
+  | "cop"
   | "wolf"
   | "roulette"
   | "slots";
@@ -111,6 +112,15 @@ export const CATALOG: CatalogGame[] = [
     name: "Snake",
     blurb: "Shared twisting arena. Bend, eat, boost, respawn — one map for everyone online.",
     preview: "snake",
+    week: "steam",
+  },
+  {
+    to: "/play/cop",
+    idx: "14",
+    code: "COP",
+    name: "Cop & Thief",
+    blurb: "Online typing chase. The same thieves run for everyone. Type the word first to catch them.",
+    preview: "cop",
     week: "steam",
   },
   // Deferred — Werewolf
