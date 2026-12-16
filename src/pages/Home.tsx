@@ -26,7 +26,7 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     href: "/play/pvz",
     code: "PVZ",
     name: "Plants vs. Zombies",
-    blurb: "A cute day lawn, 1-1 through 1-10. Collect sun, plant the row, and hold the house.",
+    blurb: "A 3D day lawn, 1-1 through 1-10. Collect sun, plant the row, and hold the house.",
     preview: "pvz",
   },
 ];
