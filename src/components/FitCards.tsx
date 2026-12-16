@@ -1,14 +1,42 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-export function measureFit(wrap: HTMLElement, row: HTMLElement, vertical: boolean) {
-  const style = getComputedStyle(wrap);
-  const padAlong = vertical
+function axisPad(style: CSSStyleDeclaration, vertical: boolean) {
+  return vertical
     ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
     : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+}
+
+// Room in the parent lane, not the wrapper. The wrapper hugs the zoomed cards,
+// so measuring it makes the next pass see an even shorter box and zoom falls to the floor.
+function laneRoom(wrap: HTMLElement, vertical: boolean) {
+  const style = getComputedStyle(wrap);
+  const pad = axisPad(style, vertical);
+  const parent = wrap.parentElement;
+  if (!parent) {
+    const raw = vertical ? wrap.clientHeight : wrap.clientWidth;
+    return raw - pad - 6;
+  }
+  const pStyle = getComputedStyle(parent);
+  const pSize = (vertical ? parent.clientHeight : parent.clientWidth) - axisPad(pStyle, vertical);
+  let siblings = 0;
+  let count = 0;
+  for (const el of parent.children) {
+    if (!(el instanceof HTMLElement)) continue;
+    count += 1;
+    if (el === wrap) continue;
+    siblings += vertical ? el.offsetHeight : el.offsetWidth;
+  }
+  const gap = parseFloat(pStyle.columnGap) || parseFloat(pStyle.gap) || 0;
+  const gaps = Math.max(0, count - 1) * (Number.isFinite(gap) ? gap : 0);
+  return pSize - siblings - gaps - pad - 6;
+}
+
+export function measureFit(wrap: HTMLElement, row: HTMLElement, vertical: boolean) {
+  const style = getComputedStyle(wrap);
   const padCross = vertical
     ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
     : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-  const alongAvail = (vertical ? wrap.clientHeight : wrap.clientWidth) - padAlong - 6;
+  const alongAvail = laneRoom(wrap, vertical);
   const crossAvail = (vertical ? wrap.clientWidth : wrap.clientHeight) - padCross - 6;
   if (alongAvail < 8) return null;
   const prev = row.style.zoom;
@@ -30,8 +58,6 @@ export function measureFit(wrap: HTMLElement, row: HTMLElement, vertical: boolea
   const along = vertical ? Math.max(row.scrollHeight, rowBox.height) : Math.max(row.scrollWidth, rowBox.width);
   const cross = vertical ? Math.max(row.scrollWidth, rowBox.width) : Math.max(row.scrollHeight, rowBox.height);
   const need = Math.max(along, max - min) + 12;
-  // The wrapper usually hugs the row. Scaling to that height shrinks the wrapper,
-  // the next measure sees an even shorter box, and zoom falls to the floor.
   // Only scale the cross axis when a parent has already made the wrapper shorter than the cards.
   const crossTight = vertical ? wrap.clientWidth + 1 < row.scrollWidth : wrap.clientHeight + 1 < row.scrollHeight;
   row.style.zoom = prev;
