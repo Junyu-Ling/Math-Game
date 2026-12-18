@@ -21,7 +21,7 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: 1-1 to 1-10, then Endless. Click a packet, then a square. The shovel digs a plant up. Click sun to collect it.</p>
+<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes with infinite sun. Click a packet, then a square. The shovel digs a plant up. Click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
@@ -68,9 +68,11 @@ const LEVELS = [
   { id: "1-9", sun: 50, sky: 6 * 60, note: "Your seeds", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "sunflower", "wallnut", "cherry", "peashooter", "wallnut", "potato", "repeater"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
+  { id: "FUN", endless: true, fun: true, wait: true, sun: 0, sky: 0, note: "Fun", waves: [] },
+  { id: "FUN NO WAIT", endless: true, fun: true, wait: false, sun: 0, sky: 0, note: "Fun", waves: [] },
 ];
-const ENDLESS_I = LEVELS.length - 1;
-const MAP_LEVELS = ENDLESS_I;
+const ENDLESS_I = 10, FUN_WAIT_I = 11, FUN_FAST_I = 12;
+const MAP_LEVELS = 10;
 
 function endlessWave(n) {
   const huge = n % 10 === 0;
@@ -188,9 +190,12 @@ function place(col, row) {
   const slot = slots[sel.slot];
   if (!slot || slot.cd > 0) return false;
   const def = DEFS[slot.kind];
-  if (sun < def.cost) return false;
-  sun -= def.cost;
-  slot.cd = def.cd;
+  const lv = LEVELS[levelIndex];
+  if (!lv.fun) {
+    if (sun < def.cost) return false;
+    sun -= def.cost;
+  }
+  slot.cd = lv.fun && !lv.wait ? 0 : def.cd;
   addPlant(slot.kind, col, row);
   sel = {};
   return true;
@@ -248,7 +253,7 @@ function biting(z, p) {
 function lose() {
   if (mode !== "play") return;
   mode = "lose";
-  if (LEVELS[levelIndex].endless && endlessN > best) {
+  if (LEVELS[levelIndex].endless && !LEVELS[levelIndex].fun && endlessN > best) {
     best = endlessN; newBest = true;
     try { localStorage.setItem(BEST, String(best)); } catch (e) {}
   }
@@ -646,13 +651,13 @@ function drawHud() {
   roundRect(16, 14, 92, 80, 8); ctx.fillStyle = "#F6E2A0"; ctx.fill();
   ctx.fillStyle = "#E2B43A"; ctx.beginPath(); ctx.arc(62, 40, 14, 0, 7); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
-  ctx.fillText(String(sun), 62, 78);
+  ctx.fillText(LEVELS[levelIndex].fun ? "\u221E" : String(sun), 62, 78);
   const cards = slots.length ? slots.map((s) => s.kind) : belt;
   cards.forEach((kind, i) => {
     const r = packetRect(i);
     const slot = slots[i];
     const cd = slot ? slot.cd / DEFS[kind].cd : 0;
-    const poor = slot && sun < DEFS[kind].cost;
+    const poor = slot && !LEVELS[levelIndex].fun && sun < DEFS[kind].cost;
     ctx.fillStyle = poor ? "#6E6248" : "#F4E7C4";
     roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
     const on = (sel.slot === i && slot) || sel.belt === i;
@@ -682,7 +687,9 @@ function drawHud() {
   const elv = LEVELS[levelIndex];
   ctx.fillStyle = "#1E4A18";
   if (elv.endless) {
-    ctx.fillText("ENDLESS  WAVE " + endlessN + "   BEST " + best, 16, H - 14);
+    ctx.fillText(elv.fun
+      ? "FUN  " + (elv.wait ? "COOLDOWNS ON" : "NO COOLDOWNS") + "  WAVE " + endlessN
+      : "ENDLESS  WAVE " + endlessN + "   BEST " + best, 16, H - 14);
     return;
   }
   ctx.fillText("LEVEL " + elv.id, 16, H - 14);
@@ -714,12 +721,22 @@ function drawMap() {
   ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("DAY", W / 2, 112);
   const eo = unlocked >= ENDLESS_AT;
-  ctx.fillStyle = eo ? "#FFE36A" : "#8AA0A8";
-  roundRect(W / 2 - 190, 462, 380, 56, 8); ctx.fill();
-  ctx.fillStyle = eo ? "#5A3A12" : "#405058";
-  ctx.font = "700 24px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText(eo ? "ENDLESS  \u00B7  BEST WAVE " + best : "ENDLESS (CLEAR LEVEL 1-5)", W / 2, 498);
-  if (eo) buttons.push({ x: W / 2 - 190, y: 462, w: 380, h: 56, act: "level", i: ENDLESS_I });
+  const extra = [
+    { i: ENDLESS_I, open: eo, color: "#FFE36A", a: eo ? "ENDLESS" : "ENDLESS (LOCKED)", b: eo ? "BEST WAVE " + best : "CLEAR LEVEL 1-5" },
+    { i: FUN_WAIT_I, open: true, color: "#FFC6E0", a: "FUN \u221E SUN", b: "COOLDOWNS ON" },
+    { i: FUN_FAST_I, open: true, color: "#C6F0FF", a: "FUN \u221E SUN", b: "NO COOLDOWNS" },
+  ];
+  extra.forEach((e, k) => {
+    const x = 93 + k * 262, y = 458, w = 250, h = 62;
+    ctx.fillStyle = e.open ? e.color : "#8AA0A8";
+    roundRect(x, y, w, h, 8); ctx.fill();
+    ctx.fillStyle = e.open ? "#5A3A12" : "#405058";
+    ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(e.a, x + w / 2, y + 28);
+    ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(e.b, x + w / 2, y + 50);
+    if (e.open) buttons.push({ x, y, w, h, act: "level", i: e.i });
+  });
   LEVELS.slice(0, MAP_LEVELS).forEach((lv, i) => {
     const col = i % 5, row = (i / 5) | 0;
     const x = 130 + col * 146, y = 160 + row * 160;
@@ -773,7 +790,8 @@ function drawEnd() {
   else ctx.fillText("THE WALKERS REACHED THE HOUSE", W / 2, 230);
   if (mode === "lose" && LEVELS[levelIndex].endless) {
     ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText("WAVE " + endlessN + (newBest ? "  \u00B7  NEW BEST!" : "  \u00B7  BEST " + best), W / 2, 262);
+    const fun = LEVELS[levelIndex].fun;
+    ctx.fillText("WAVE " + endlessN + (fun ? "" : newBest ? "  \u00B7  NEW BEST!" : "  \u00B7  BEST " + best), W / 2, 262);
   }
   const again = { x: W / 2 - 180, y: 280, w: 160, h: 52 };
   ctx.fillStyle = "#F4E7C4"; roundRect(again.x, again.y, again.w, again.h, 8); ctx.fill();
