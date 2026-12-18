@@ -1,51 +1,47 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Plants vs. Zombies</title>
+<title>Lawn Guard</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8f0; color: #1a2a14; }
   body { display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 4px 8px 10px; gap: 4px; font-family: "Trebuchet MS", Verdana, sans-serif; }
-  .stage { flex: 1 1 auto; min-height: 0; width: 100%; display: grid; place-items: center; container-type: size; }
-  canvas.view, canvas.hud {
-    grid-area: 1 / 1;
+  .stage { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; container-type: size; }
+  canvas {
     width: min(100cqw, calc(100cqh * 960 / 540));
     height: auto;
     aspect-ratio: 960 / 540;
+    background: #7ec8f0;
     touch-action: none;
+    cursor: pointer;
   }
-  canvas.view { z-index: 0; background: #8fd0f2; }
-  canvas.hud { z-index: 1; background: transparent; cursor: pointer; }
   .hint { margin: 0; font-size: 13px; letter-spacing: 0.02em; }
 </style>
 </head>
 <body>
-<div class="stage">
-  <canvas id="view" class="view" width="960" height="540"></canvas>
-  <canvas id="c" class="hud" width="960" height="540"></canvas>
-</div>
-<p class="hint">Day 1-1 to 1-10, in 3D. Click a packet, then a square. Shovel digs a plant up. Click sun to collect it.</p>
-<script src="three.min.js"></script>
+<div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
+<p class="hint">Lawn Guard: 1-1 to 1-10, then Endless. Click a packet, then a square. The shovel digs a plant up. Click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
-const view = document.getElementById("view");
-const ctx = canvas.getContext("2d", { alpha: true });
+const ctx = canvas.getContext("2d");
 const W = 960, H = 540;
 const ROWS = 5, COLS = 9, CELL_W = 78, CELL_H = 76;
 const LAWN_X = 96, LAWN_Y = 112;
 const SAVE = "bitefun-pvz-day";
+const BEST = "bitefun-lawn-best";
+const ENDLESS_AT = 6;
 
 const DEFS = {
-  sunflower: { name: "Sunflower", cost: 50, cd: 450, hp: 300 },
-  peashooter: { name: "Peashooter", cost: 100, cd: 450, hp: 300 },
-  cherry: { name: "Cherry Bomb", cost: 150, cd: 3000, hp: 300 },
-  wallnut: { name: "Wall-nut", cost: 50, cd: 1800, hp: 4000 },
-  potato: { name: "Potato Mine", cost: 25, cd: 1800, hp: 300 },
-  snowpea: { name: "Snow Pea", cost: 175, cd: 450, hp: 300 },
-  chomper: { name: "Chomper", cost: 150, cd: 450, hp: 300 },
-  repeater: { name: "Repeater", cost: 200, cd: 450, hp: 300 },
+  sunflower: { name: "Sunbloom", cost: 50, cd: 450, hp: 300 },
+  peashooter: { name: "Pea Popper", cost: 100, cd: 450, hp: 300 },
+  cherry: { name: "Cherry Blast", cost: 150, cd: 3000, hp: 300 },
+  wallnut: { name: "Big Nut", cost: 50, cd: 1800, hp: 4000 },
+  potato: { name: "Spud Trap", cost: 25, cd: 1800, hp: 300 },
+  snowpea: { name: "Frost Pop", cost: 175, cd: 450, hp: 300 },
+  chomper: { name: "Gulper", cost: 150, cd: 450, hp: 300 },
+  repeater: { name: "Twin Popper", cost: 200, cd: 450, hp: 300 },
 };
 const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper", "repeater"];
 const ZDEF = {
@@ -61,17 +57,40 @@ function wave(entries) {
     : { t: e[0] * 60, huge: true, zs: e[1] });
 }
 const LEVELS = [
-  { id: "1-1", sun: 150, sky: 8 * 60, note: "Peashooter", waves: wave([[12, 2, "zombie"], [24, 2, "zombie"], [38, 2, "zombie"], [52, 1, "zombie"], [66, 3, "zombie"], [80, 2, "zombie"], [94, 4, "zombie"]]) },
-  { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunflower", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, 2, "zombie"]]) },
-  { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Bomb", waves: wave([[32, 2, "zombie"], [36, 2, "zombie"], [50, 1, "zombie"], [54, 1, "zombie"], [70, 3, "zombie"], [86, 4, "zombie"], [100, 2, "zombie"], [112, 0, "zombie"]]) },
-  { id: "1-4", sun: 50, sky: 6 * 60, note: "Wall-nut", waves: wave([[30, 2, "zombie"], [44, 2, "zombie"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, 1, "zombie"]]) },
-  { id: "1-5", sun: 50, sky: 6 * 60, note: "Potato Mine", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
-  { id: "1-6", sun: 50, sky: 6 * 60, note: "Snow Pea", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
-  { id: "1-7", sun: 50, sky: 6 * 60, note: "Chomper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
-  { id: "1-8", sun: 50, sky: 6 * 60, note: "Repeater", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-1", sun: 150, sky: 8 * 60, note: "Pea Popper", waves: wave([[12, 2, "zombie"], [24, 2, "zombie"], [38, 2, "zombie"], [52, 1, "zombie"], [66, 3, "zombie"], [80, 2, "zombie"], [94, 4, "zombie"]]) },
+  { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunbloom", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, 2, "zombie"]]) },
+  { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Blast", waves: wave([[32, 2, "zombie"], [36, 2, "zombie"], [50, 1, "zombie"], [54, 1, "zombie"], [70, 3, "zombie"], [86, 4, "zombie"], [100, 2, "zombie"], [112, 0, "zombie"]]) },
+  { id: "1-4", sun: 50, sky: 6 * 60, note: "Big Nut", waves: wave([[30, 2, "zombie"], [44, 2, "zombie"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, 1, "zombie"]]) },
+  { id: "1-5", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
+  { id: "1-6", sun: 50, sky: 6 * 60, note: "Frost Pop", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "1-7", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
+  { id: "1-8", sun: 50, sky: 6 * 60, note: "Twin Popper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-9", sun: 50, sky: 6 * 60, note: "Your seeds", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "sunflower", "wallnut", "cherry", "peashooter", "wallnut", "potato", "repeater"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
+  { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
 ];
+const ENDLESS_I = LEVELS.length - 1;
+const MAP_LEVELS = ENDLESS_I;
+
+function endlessWave(n) {
+  const huge = n % 10 === 0;
+  const count = Math.min(16, huge ? 4 + Math.floor(n / 4) : 1 + Math.floor((n + 1) / 3));
+  const zs = [];
+  for (let i = 0; i < count; i++) {
+    const roll = Math.random() + n * 0.015;
+    let kind = "zombie";
+    if (n >= 3 && roll > 0.55) kind = "cone";
+    if (n >= 9 && roll > 0.95) kind = "bucket";
+    zs.push([Math.floor(Math.random() * ROWS), kind]);
+  }
+  if (huge) zs[0][1] = "flag";
+  return { huge, zs };
+}
+function endlessGap(n) { return Math.max(7 * 60, Math.round((24 - n * 0.5) * 60)); }
+
+let best = 0;
+try { best = +(localStorage.getItem(BEST) || 0) || 0; } catch (e) { best = 0; }
+let endlessN = 0, nextWaveAt = 0, newBest = false;
 
 let unlocked = 1;
 try { unlocked = Math.max(1, Math.min(10, +(localStorage.getItem(SAVE) || 1))); } catch (e) { unlocked = 1; }
@@ -127,10 +146,11 @@ function begin(cards) {
   plants = []; zombies = []; peas = []; suns = []; fx = []; bits = [];
   pending = lv.waves.map((w) => ({ ...w, zs: w.zs && w.zs.slice() }));
   total = lv.waves.reduce((n, w) => n + (w.huge ? w.zs.length : 1), 0);
+  endlessN = 0; nextWaveAt = 12 * 60; newBest = false;
   slots = lv.belt ? [] : cards.map((kind) => ({ kind, cd: 0 }));
   belt = []; beltWait = 90; beltN = 0;
   sel = {}; shovel = false;
-  banner = "THE ZOMBIES ARE COMING"; bannerT = 140;
+  banner = "THE WALKERS ARE COMING"; bannerT = 140;
   mowers = Array.from({ length: ROWS }, (_, row) => ({ row, x: 48, on: false, used: false }));
 }
 function toggleCard(kind) {
@@ -228,6 +248,10 @@ function biting(z, p) {
 function lose() {
   if (mode !== "play") return;
   mode = "lose";
+  if (LEVELS[levelIndex].endless && endlessN > best) {
+    best = endlessN; newBest = true;
+    try { localStorage.setItem(BEST, String(best)); } catch (e) {}
+  }
   blip(70, 0.4, "sawtooth");
 }
 function win() {
@@ -259,10 +283,19 @@ function tick() {
       beltWait = lv.beltEvery;
     }
   }
+  if (lv.endless && t >= nextWaveAt) {
+    endlessN++;
+    const w = endlessWave(endlessN);
+    if (w.huge) { banner = "A BIG WAVE OF WALKERS IS COMING"; bannerT = 160; }
+    else if (endlessN % 5 === 0) { banner = "WAVE " + endlessN; bannerT = 90; }
+    const seen = [0, 0, 0, 0, 0];
+    w.zs.forEach((z) => spawnZombie(z[1], z[0], seen[z[0]]++));
+    nextWaveAt = t + endlessGap(endlessN);
+  }
   while (pending.length && t >= pending[0].t) {
     const w = pending.shift();
     if (w.huge) {
-      banner = "A HUGE WAVE OF ZOMBIES IS APPROACHING";
+      banner = "A BIG WAVE OF WALKERS IS COMING";
       bannerT = 160;
       w.zs.forEach((z, i) => spawnZombie(z[1], z[0], i));
     } else spawnZombie(w.k, w.row, 0);
@@ -362,7 +395,7 @@ function tick() {
   bits = bits.filter((b) => b.life > 0 && b.y < H + 30);
   zombies = zombies.filter((z) => z.alive || z.deadT < 28);
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
-  if (mode === "play" && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
+  if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
 }
 
 function roundRect(x, y, w, h, r) {
@@ -646,7 +679,13 @@ function drawHud() {
   ctx.fillText("MENU", W - 68, 42);
   buttons.push({ x: W - 118, y: 18, w: 100, h: 36, act: "menu" });
   ctx.textAlign = "left"; ctx.fillStyle = "#F4E7C4"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("LEVEL " + LEVELS[levelIndex].id, 16, H - 14);
+  const elv = LEVELS[levelIndex];
+  ctx.fillStyle = "#1E4A18";
+  if (elv.endless) {
+    ctx.fillText("ENDLESS  WAVE " + endlessN + "   BEST " + best, 16, H - 14);
+    return;
+  }
+  ctx.fillText("LEVEL " + elv.id, 16, H - 14);
   const barX = 150, barW = 280;
   ctx.fillStyle = "#2A2014"; ctx.fillRect(barX, H - 22, barW, 8);
   const frac = total ? spawned / total : 0;
@@ -671,10 +710,17 @@ function drawMap() {
   ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
   ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("PLANTS VS. ZOMBIES", W / 2, 78);
+  ctx.fillText("LAWN GUARD", W / 2, 78);
   ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("DAY", W / 2, 112);
-  LEVELS.forEach((lv, i) => {
+  const eo = unlocked >= ENDLESS_AT;
+  ctx.fillStyle = eo ? "#FFE36A" : "#8AA0A8";
+  roundRect(W / 2 - 190, 462, 380, 56, 8); ctx.fill();
+  ctx.fillStyle = eo ? "#5A3A12" : "#405058";
+  ctx.font = "700 24px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText(eo ? "ENDLESS  \u00B7  BEST WAVE " + best : "ENDLESS (CLEAR LEVEL 1-5)", W / 2, 498);
+  if (eo) buttons.push({ x: W / 2 - 190, y: 462, w: 380, h: 56, act: "level", i: ENDLESS_I });
+  LEVELS.slice(0, MAP_LEVELS).forEach((lv, i) => {
     const col = i % 5, row = (i / 5) | 0;
     const x = 130 + col * 146, y = 160 + row * 160;
     const open = i < unlocked;
@@ -724,12 +770,23 @@ function drawEnd() {
   ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
   if (mode === "win" && levelIndex === 9) ctx.fillText("DAY COMPLETE", W / 2, 230);
   else if (mode === "win") ctx.fillText("LEVEL COMPLETE", W / 2, 230);
-  else ctx.fillText("THE ZOMBIES ATE YOUR BRAINS", W / 2, 230);
+  else ctx.fillText("THE WALKERS REACHED THE HOUSE", W / 2, 230);
+  if (mode === "lose" && LEVELS[levelIndex].endless) {
+    ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText("WAVE " + endlessN + (newBest ? "  \u00B7  NEW BEST!" : "  \u00B7  BEST " + best), W / 2, 262);
+  }
   const again = { x: W / 2 - 180, y: 280, w: 160, h: 52 };
   ctx.fillStyle = "#F4E7C4"; roundRect(again.x, again.y, again.w, again.h, 8); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText(mode === "win" ? "MAP" : "RETRY", again.x + 80, again.y + 32);
   buttons.push({ ...again, act: mode === "win" ? "menu" : "retry" });
+  if (mode === "lose") {
+    const back = { x: W / 2 + 20, y: 280, w: 160, h: 52 };
+    ctx.fillStyle = "#F4E7C4"; roundRect(back.x, back.y, back.w, back.h, 8); ctx.fill();
+    ctx.fillStyle = "#5A3A12"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText("MAP", back.x + 80, back.y + 32);
+    buttons.push({ ...back, act: "menu" });
+  }
   if (mode === "win" && levelIndex < 9) {
     const next = { x: W / 2 + 20, y: 280, w: 160, h: 52 };
     ctx.fillStyle = "#3FAE3A"; roundRect(next.x, next.y, next.w, next.h, 8); ctx.fill();
@@ -737,335 +794,9 @@ function drawEnd() {
     buttons.push({ ...next, act: "next" });
   }
 }
-const OX = LAWN_X + (COLS * CELL_W) / 2;
-const OY = LAWN_Y + (ROWS * CELL_H) / 2;
-function wx(px) { return (px - OX) / CELL_W; }
-function wz(py) { return (py - OY) / CELL_H; }
-const matCache = new Map();
-function M(hex) {
-  let m = matCache.get(hex);
-  if (!m) { m = new THREE.MeshLambertMaterial({ color: hex }); matCache.set(hex, m); }
-  return m;
-}
-const G = {};
-let renderer, scene, camera, raycaster, ndc, lawnReady = false;
-const meshPool = new Map();
-let vidSeq = 1;
-function addBall(g, r, hex, x, y, z, material) {
-  const mesh = new THREE.Mesh(G.ball, material || M(hex));
-  mesh.scale.setScalar(r);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  g.add(mesh);
-  return mesh;
-}
-function addTube(g, r, h, hex, x, y, z, material) {
-  const mesh = new THREE.Mesh(G.tube, material || M(hex));
-  mesh.scale.set(r, h, r);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  g.add(mesh);
-  return mesh;
-}
-function init3d() {
-  if (lawnReady || typeof THREE === "undefined") return;
-  G.ball = new THREE.SphereGeometry(1, 16, 12);
-  G.tube = new THREE.CylinderGeometry(1, 1, 1, 12);
-  G.box = new THREE.BoxGeometry(1, 1, 1);
-  G.cone = new THREE.ConeGeometry(1, 1, 12);
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color("#8fd0f2");
-  camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 80);
-  camera.position.set(0.5, 7.6, 6.6);
-  camera.lookAt(0.3, 0, -0.5);
-  renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(W, H, false);
-  renderer.shadowMap.enabled = true;
-  scene.add(new THREE.HemisphereLight("#e7f7ff", "#3d6a28", 0.95));
-  const key = new THREE.DirectionalLight("#fff6df", 1.15);
-  key.position.set(-6, 12, 8);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.left = -14;
-  key.shadow.camera.right = 14;
-  key.shadow.camera.top = 10;
-  key.shadow.camera.bottom = -10;
-  key.shadow.camera.near = 1;
-  key.shadow.camera.far = 32;
-  scene.add(key);
-  const yard = new THREE.Mesh(new THREE.BoxGeometry(42, 0.2, 26), M("#5d9a3e"));
-  yard.position.set(1.2, -0.12, 1);
-  yard.receiveShadow = true;
-  scene.add(yard);
-  const dirt = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, ROWS + 1.4), M("#c4a06a"));
-  dirt.position.set(wx(LAWN_X + COLS * CELL_W) + 1, -0.06, 0);
-  dirt.receiveShadow = true;
-  scene.add(dirt);
-  const house = new THREE.Group();
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, ROWS + 0.2), M("#f3e2b8"));
-  wall.position.y = 1.25; wall.castShadow = true; wall.receiveShadow = true; house.add(wall);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.28, ROWS + 0.55), M("#c45a3a"));
-  roof.position.y = 2.58; roof.castShadow = true; house.add(roof);
-  const door = new THREE.Mesh(G.box, M("#8a4b2a"));
-  door.scale.set(0.36, 0.7, 0.08); door.position.set(0.62, 0.38, 0.15); house.add(door);
-  house.position.set(wx(28), 0, 0);
-  scene.add(house);
-  const tileGeo = new THREE.BoxGeometry(0.98, 0.08, 0.98);
-  const lightG = M("#63C43A");
-  const darkG = M("#4EAE2C");
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const tile = new THREE.Mesh(tileGeo, (r + c) % 2 ? darkG : lightG);
-      tile.position.set(wx(LAWN_X + c * CELL_W + CELL_W / 2), 0.04, wz(LAWN_Y + r * CELL_H + CELL_H / 2));
-      tile.receiveShadow = true;
-      tile.userData.cell = { c, r };
-      scene.add(tile);
-    }
-  }
-  raycaster = new THREE.Raycaster();
-  ndc = new THREE.Vector2();
-  lawnReady = true;
-}
-function makePlant(kind) {
-  const g = new THREE.Group();
-  if (kind === "sunflower") {
-    addTube(g, 0.06, 0.55, "#2F8A32", 0, 0.28, 0);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      addBall(g, 0.16, "#F2C230", Math.cos(a) * 0.28, 0.78 + Math.sin(a) * 0.05, Math.sin(a) * 0.28);
-    }
-    addBall(g, 0.16, "#7A4A12", 0, 0.8, 0.02);
-  } else if (kind === "cherry") {
-    addTube(g, 0.04, 0.42, "#2F8A32", 0, 0.22, 0);
-    addBall(g, 0.22, "#E23A3A", -0.16, 0.46, 0);
-    addBall(g, 0.22, "#E23A3A", 0.16, 0.5, 0.04);
-  } else if (kind === "wallnut") {
-    addBall(g, 0.34, "#C6863A", 0, 0.36, 0);
-    addBall(g, 0.1, "#E2B15A", -0.1, 0.48, 0.22);
-    addBall(g, 0.1, "#A86A32", 0.12, 0.26, 0.22);
-    const crack = new THREE.Mesh(G.box, M("#5A3010"));
-    crack.scale.set(0.04, 0.32, 0.05); crack.position.set(0.02, 0.4, 0.3); crack.rotation.z = 0.6; crack.visible = false;
-    g.add(crack); g.userData.crack = crack;
-  } else if (kind === "potato") {
-    addBall(g, 0.2, "#6B4424", -0.14, 0.16, 0.02);
-    addBall(g, 0.2, "#6B4424", 0.14, 0.16, -0.02);
-    addBall(g, 0.18, "#6B4424", 0, 0.2, 0.04);
-    addBall(g, 0.1, "#A86A32", 0, 0.28, 0.1);
-    g.userData.light = addBall(g, 0.06, "#E23A3A", 0.2, 0.3, 0.12);
-  } else if (kind === "chomper") {
-    addTube(g, 0.07, 0.36, "#2F8A32", 0, 0.18, 0);
-    addBall(g, 0.32, "#7A3EAA", 0, 0.55, 0);
-    addBall(g, 0.14, "#5A2A88", -0.08, 0.7, 0.14);
-    addBall(g, 0.13, "#2A1030", 0.16, 0.5, 0.16);
-    addBall(g, 0.045, "#F4F4F4", 0.12, 0.56, 0.24);
-    addBall(g, 0.045, "#F4F4F4", 0.2, 0.5, 0.22);
-  } else {
-    const ice = kind === "snowpea";
-    const stem = ice ? "#2F8EA4" : "#2F8A32";
-    const back = ice ? "#1C6E86" : "#1E6B28";
-    const front = ice ? "#8FE7F2" : "#3CB44A";
-    const hole = ice ? "#E9FBFF" : "#102010";
-    addTube(g, 0.06, 0.5, stem, 0, 0.25, 0);
-    addBall(g, 0.24, back, -0.04, 0.62, 0);
-    addBall(g, 0.16, front, 0.02, 0.66, 0.1);
-    const snout = (yy) => {
-      addBall(g, 0.1, back, 0.24, yy, 0.08);
-      addBall(g, 0.045, hole, 0.32, yy, 0.1);
-    };
-    if (kind === "repeater") { snout(0.74); snout(0.52); }
-    else snout(0.64);
-  }
-  return g;
-}
-function placePlant(obj, p) {
-  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 18) * 0.035;
-  obj.position.set(wx(p.x + CELL_W / 2), bob, wz(p.y + CELL_H / 2));
-  obj.scale.setScalar(p.kind === "wallnut" || p.kind === "chomper" ? 1.15 : 1.2);
-  obj.userData.cell = { c: p.col, r: p.row };
-  if (obj.userData.light) obj.userData.light.visible = !!p.armed;
-  if (obj.userData.crack) obj.userData.crack.visible = p.hp < p.max * 0.66;
-}
-function makeZombie() {
-  const g = new THREE.Group();
-  const skins = [];
-  const skinMat = () => {
-    const m = new THREE.MeshLambertMaterial({ color: "#B6E39A" });
-    skins.push(m);
-    return m;
-  };
-  g.userData.skins = skins;
-  const legL = addTube(g, 0.07, 0.36, "#6AA2E0", 0.06, 0.2, 0.07);
-  const legR = addTube(g, 0.07, 0.36, "#6AA2E0", 0.06, 0.2, -0.07);
-  addBall(g, 0.09, "#5C4636", 0.08, 0.06, 0.08);
-  addBall(g, 0.09, "#5C4636", 0.08, 0.06, -0.08);
-  const torso = new THREE.Mesh(G.box, M("#A56A42"));
-  torso.scale.set(0.46, 0.42, 0.32); torso.position.set(0, 0.62, 0); torso.castShadow = true; g.add(torso);
-  addBall(g, 0.14, "#E7B07A", -0.08, 0.58, 0.12);
-  const head = addBall(g, 0.28, null, 0.02, 1.08, 0, skinMat());
-  addBall(g, 0.08, "#6B4A32", -0.06, 1.28, 0.04);
-  addBall(g, 0.07, "#6B4A32", 0.08, 1.3, -0.02);
-  addBall(g, 0.045, "#243018", -0.08, 1.1, 0.18);
-  addBall(g, 0.045, "#243018", 0.1, 1.1, 0.18);
-  const front = new THREE.Group();
-  front.position.set(-0.16, 0.78, 0.12);
-  const arm = new THREE.Mesh(G.tube, skinMat());
-  arm.scale.set(0.055, 0.34, 0.055); arm.position.set(-0.12, -0.02, 0.04); arm.rotation.z = 1.05; arm.castShadow = true;
-  front.add(arm);
-  const hand = new THREE.Mesh(G.ball, skinMat());
-  hand.scale.setScalar(0.08); hand.position.set(-0.26, 0.08, 0.06); front.add(hand);
-  g.add(front);
-  const stump = new THREE.Mesh(G.ball, skinMat());
-  stump.scale.setScalar(0.07); stump.position.set(-0.2, 0.72, 0.1); stump.visible = false; g.add(stump);
-  const back = new THREE.Group();
-  back.position.set(0.16, 0.74, -0.1);
-  const bArm = new THREE.Mesh(G.tube, skinMat());
-  bArm.scale.set(0.05, 0.3, 0.05); bArm.rotation.z = -0.8; bArm.position.set(0.08, -0.04, 0); back.add(bArm);
-  g.add(back);
-  const cone = new THREE.Mesh(G.cone, new THREE.MeshLambertMaterial({ color: "#FF9A3C" }));
-  cone.scale.set(0.24, 0.46, 0.24); cone.position.set(0.02, 1.48, 0); cone.castShadow = true; cone.visible = false; g.add(cone);
-  const bucket = new THREE.Mesh(G.tube, new THREE.MeshLambertMaterial({ color: "#D5DCE4" }));
-  bucket.scale.set(0.24, 0.28, 0.24); bucket.position.set(0.02, 1.32, 0); bucket.castShadow = true; bucket.visible = false; g.add(bucket);
-  const flag = new THREE.Group();
-  addTube(flag, 0.025, 0.7, "#F4E7C4", 0.22, 1.15, -0.04);
-  const cloth = new THREE.Mesh(G.box, M("#FF5A62"));
-  cloth.scale.set(0.28, 0.16, 0.03); cloth.position.set(0.38, 1.4, -0.04); flag.add(cloth);
-  flag.visible = false; g.add(flag);
-  g.userData.front = front;
-  g.userData.stump = stump;
-  g.userData.back = back;
-  g.userData.legL = legL;
-  g.userData.legR = legR;
-  g.userData.cone = cone;
-  g.userData.bucket = bucket;
-  g.userData.flag = flag;
-  g.userData.head = head;
-  return g;
-}
-function placeZombie(obj, z) {
-  const eating = z.alive && z.bite > 0;
-  const wave = Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : 0.22));
-  const eatLift = (wave + 1) * 0.18;
-  obj.scale.setScalar(1.7);
-  obj.position.set(wx(z.x + 30), z.alive ? Math.abs(Math.sin(z.step / 5)) * 0.035 : Math.max(-0.15, -z.deadT * 0.012), wz(LAWN_Y + z.row * CELL_H + CELL_H / 2));
-  obj.rotation.z = z.alive ? 0 : Math.min(1.35, z.deadT * 0.08);
-  obj.visible = z.deadT < 24;
-  const hex = z.chill > 0 ? "#C9EFE8" : "#B6E39A";
-  for (const m of obj.userData.skins) {
-    m.color.set(hex);
-    m.emissive.set(z.flash > 0 ? "#f4fff0" : "#000000");
-  }
-  obj.userData.front.visible = eating || !z.armLost;
-  obj.userData.stump.visible = !!z.armLost;
-  obj.userData.front.position.y = 0.78 + (eating ? eatLift : wave * 0.04);
-  obj.userData.front.rotation.z = eating ? wave * 0.55 : wave * 0.28;
-  obj.userData.back.rotation.z = eating && z.armLost ? wave * 0.7 : -wave * 0.35;
-  const swing = Math.sin(z.step / 5) * (eating || !z.alive ? 0.08 : 0.5);
-  obj.userData.legL.rotation.z = swing;
-  obj.userData.legR.rotation.z = -swing;
-  obj.userData.cone.visible = z.kind === "cone" && z.armor > 0;
-  obj.userData.cone.material.color.set(z.armor < z.maxArmor * 0.5 ? "#E07A28" : "#FF9A3C");
-  obj.userData.bucket.visible = z.kind === "bucket" && z.armor > 0;
-  obj.userData.bucket.material.color.set(z.armor < z.maxArmor * 0.5 ? "#9AA2AA" : "#D5DCE4");
-  obj.userData.flag.visible = z.kind === "flag";
-}
-function makePea() {
-  const mesh = new THREE.Mesh(G.ball, M("#7DDE55"));
-  mesh.scale.setScalar(0.11);
-  mesh.castShadow = true;
-  return mesh;
-}
-function placePea(mesh, p) {
-  mesh.material = p.ice ? M("#B7F3FF") : M("#7DDE55");
-  mesh.position.set(wx(p.x), 0.52, wz(p.y));
-}
-function makeSun(s) {
-  const g = new THREE.Group();
-  addBall(g, 0.22, "#F6D34A", 0, 0, 0);
-  addBall(g, 0.09, "#C68620", 0, 0, 0.12);
-  g.userData.sun = s;
-  return g;
-}
-function placeSun(obj, s) {
-  obj.userData.sun = s;
-  if (s.got) {
-    obj.position.lerp(new THREE.Vector3(-4.6, 3.6, 4.2), 0.28);
-    return;
-  }
-  const drop = s.rest ? 0 : Math.max(0, (s.to - s.y) * 0.015);
-  obj.position.set(wx(s.x), 1.15 + drop, wz(Math.max(s.y, LAWN_Y)));
-  obj.rotation.y += 0.04;
-}
-function makeBit(b) {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshLambertMaterial({ color: b.skin || "#B6E39A" });
-  const arm = new THREE.Mesh(G.tube, skin);
-  arm.scale.set(0.055, 0.28, 0.055); arm.rotation.z = 0.9; arm.castShadow = true; g.add(arm);
-  const hand = new THREE.Mesh(G.ball, skin);
-  hand.scale.setScalar(0.075); hand.position.set(0.14, 0.08, 0); g.add(hand);
-  return g;
-}
-function placeBit(obj, b) {
-  obj.position.set(wx(b.x), Math.max(0.06, (b.life / 70) * 0.95), wz(b.y));
-  obj.scale.setScalar(1.6);
-  obj.rotation.z = b.rot;
-}
-function makeFx() {
-  const mesh = new THREE.Mesh(G.ball, new THREE.MeshLambertMaterial({ color: "#ff5a28", transparent: true, opacity: 0.7 }));
-  return mesh;
-}
-function placeFx(mesh, f) {
-  mesh.position.set(wx(f.x), 0.45, wz(f.y));
-  const k = 0.35 + (16 - f.life) * 0.11;
-  mesh.scale.setScalar(k);
-  mesh.material.opacity = Math.max(0.05, f.life / 16);
-}
-function makeMower() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(G.box, M("#D42020"));
-  body.scale.set(0.5, 0.22, 0.38); body.position.y = 0.2; body.castShadow = true; g.add(body);
-  addBall(g, 0.08, "#222", 0.14, 0.08, 0.16);
-  addBall(g, 0.08, "#222", -0.14, 0.08, 0.16);
-  addBall(g, 0.08, "#222", 0.14, 0.08, -0.16);
-  addBall(g, 0.08, "#222", -0.14, 0.08, -0.16);
-  return g;
-}
-function placeMower(obj, m) {
-  obj.position.set(wx(m.x + 16), 0, wz(LAWN_Y + m.row * CELL_H + CELL_H / 2));
-}
-function syncList(list, tag, make, place, keep) {
-  const seen = new Set();
-  for (const item of list) {
-    if (keep && !keep(item)) continue;
-    const id = item._vid || (item._vid = tag + (++vidSeq));
-    seen.add(id);
-    let obj = meshPool.get(id);
-    if (!obj) {
-      obj = make(item);
-      obj.userData.tag = tag;
-      meshPool.set(id, obj);
-      scene.add(obj);
-    }
-    place(obj, item);
-  }
-  for (const [id, obj] of meshPool) {
-    if (obj.userData.tag === tag && !seen.has(id)) {
-      scene.remove(obj);
-      meshPool.delete(id);
-    }
-  }
-}
-function render3d() {
-  syncList(plants, "plant", (p) => makePlant(p.kind), placePlant);
-  syncList(zombies, "zombie", makeZombie, placeZombie);
-  syncList(peas, "pea", makePea, placePea);
-  syncList(suns, "sun", makeSun, placeSun);
-  syncList(bits, "bit", makeBit, placeBit);
-  syncList(fx, "fx", makeFx, placeFx);
-  syncList(mowers, "mower", makeMower, placeMower, (m) => !(m.used && !m.on));
-  renderer.render(scene, camera);
-}
-function drawFlat() {
+function draw() {
+  if (mode === "map") { drawMap(); return; }
+  if (mode === "pick") { drawPick(); return; }
   drawLawn();
   for (const z of zombies) if (!z.alive) drawZombie(z);
   for (const p of plants) drawPlant(p);
@@ -1083,39 +814,9 @@ function drawFlat() {
     ctx.fillStyle = "rgba(255, 90, 40, " + (f.life / 16) + ")";
     ctx.beginPath(); ctx.arc(f.x, f.y, 70 - f.life, 0, 7); ctx.fill();
   }
-}
-function draw() {
-  const menu = mode === "map" || mode === "pick";
-  view.style.visibility = menu ? "hidden" : "visible";
-  if (mode === "map") { drawMap(); return; }
-  if (mode === "pick") { drawPick(); return; }
-  ctx.clearRect(0, 0, W, H);
-  if (typeof THREE !== "undefined") {
-    init3d();
-    if (lawnReady) render3d();
-  } else drawFlat();
   drawHud();
   drawBanner();
   if (mode === "win" || mode === "lose") drawEnd();
-}
-function lawnPick(x, y) {
-  if (!lawnReady) return null;
-  ndc.set((x / W) * 2 - 1, -(y / H) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(scene.children, true);
-  let sun = null;
-  let cell = null;
-  for (const h of hits) {
-    let o = h.object;
-    while (o) {
-      if (!sun && o.userData && o.userData.sun && !o.userData.sun.got) sun = o.userData.sun;
-      if (!cell && o.userData && o.userData.cell) cell = o.userData.cell;
-      o = o.parent;
-    }
-    if (sun) return { sun };
-    if (cell) return { cell };
-  }
-  return null;
 }
 function hit(x, y, b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
 function pointer(x, y) {
@@ -1131,6 +832,11 @@ function pointer(x, y) {
     else if (b.act === "retry") begin(slots.length ? slots.map((s) => s.kind) : cardsFor(levelIndex));
     else if (b.act === "next") openLevel(levelIndex + 1);
     return;
+  }
+  for (let i = suns.length - 1; i >= 0; i--) {
+    const s = suns[i];
+    if (s.got) continue;
+    if ((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) < 22 * 22) { s.got = true; return; }
   }
   const b = buttons.filter((n) => hit(x, y, n)).pop();
   if (b) {
@@ -1148,10 +854,7 @@ function pointer(x, y) {
       return;
     }
   }
-  const picked = lawnPick(x, y);
-  if (picked && picked.sun) { picked.sun.got = true; return; }
-  if (y < LAWN_Y) return;
-  const cell = (picked && picked.cell) || (lawnReady ? null : cellAt(x, y));
+  const cell = cellAt(x, y);
   if (!cell) { sel = {}; shovel = false; return; }
   if (shovel) {
     const p = plants.find((q) => q.col === cell.c && q.row === cell.r);
@@ -1179,13 +882,13 @@ canvas.addEventListener("pointerdown", (e) => {
   const p = eventPoint(e);
   pointer(p.x, p.y);
 });
-window.__pvz = {
+window.__lawn = {
   tick, pointer, openLevel, begin, place, draw,
   plantAt: (i, col, row) => { sel = { slot: i }; shovel = false; return place(col, row); },
   beltAt: (i, col, row) => { sel = { belt: i }; shovel = false; return place(col, row); },
   hold: (v) => { hold = v; },
   state: () => ({
-    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked,
+    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, endlessN, best,
     zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind })),
     plants: plants.map((p) => ({ kind: p.kind, col: p.col, row: p.row })),
     suns: suns.filter((s) => !s.got && (s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0 })),

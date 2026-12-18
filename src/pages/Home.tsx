@@ -23,10 +23,10 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     preview: "iwanna",
   },
   {
-    href: "/play/pvz",
-    code: "PVZ",
-    name: "Plants vs. Zombies",
-    blurb: "A 3D day lawn, 1-1 through 1-10. Collect sun, plant the row, and hold the house.",
+    href: "/play/lawn",
+    code: "LAWN",
+    name: "Lawn Guard",
+    blurb: "Cute 2D lawn defense: levels 1-1 to 1-10, then Endless. Collect sun, plant the row, hold the house.",
     preview: "pvz",
   },
 ];

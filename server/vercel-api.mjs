@@ -41,9 +41,10 @@ import {
   watchLobby,
   markAway,
   claimCodeSend,
+  releaseCodeSend,
 } from "./lobby.mjs";
 import { accountForEmailCode, consumeEmailCode, requestEmailCode } from "./email-login.mjs";
-import { sendCodeMail } from "./mail.mjs";
+import { mailConfigured, sendCodeMail } from "./mail.mjs";
 import { loadMods } from "./game-mods.mjs";
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
@@ -376,7 +377,15 @@ export async function handle(req, res, path) {
       const code = String(Math.floor(100000 + Math.random() * 900000));
       await stashVerify(email, { hash: bcrypt.hashSync(password, 10), code, sentAt: claim.sentAt || Date.now() });
       const sent = await sendCodeMail(email, code, "Your Verification Code – Welcome to BiteByte");
-      if (!sent) console.log(`[mock mail] ${email} verification code = ${code}`);
+      if (!sent) {
+        // Never echo the code on a deployed site: that would verify any mailbox for anyone.
+        if (mailConfigured() || process.env.VERCEL || process.env.NODE_ENV === "production") {
+          await releaseCodeSend("register", email);
+          send(res, 502, { error: "Could not send the code. Check the address and try again." });
+          return;
+        }
+        console.log(`[mock mail] ${email} verification code = ${code}`);
+      }
       send(res, 200, {
         needCode: true,
         cooldownSec: 60,
@@ -464,7 +473,8 @@ export async function handle(req, res, path) {
         send(res, 400, { error: "Invalid email" });
         return;
       }
-      send(res, 200, await orTimeout(requestEmailCode(email), 4000, "Sign-in is taking too long. Try again."));
+      // Resend can take a few seconds. 4s cut the request off while the mail was still going out.
+      send(res, 200, await orTimeout(requestEmailCode(email), 8500, "Sign-in is taking too long. Try again."));
     } catch (err) {
       send(res, err.status || 400, { error: String(err.message || "Could not send code") });
     }

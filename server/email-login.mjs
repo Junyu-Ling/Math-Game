@@ -1,11 +1,12 @@
 import {
   clearLoginCode,
   claimCodeSend,
+  releaseCodeSend,
   upsertLinkedAccount,
   stashLoginCode,
   takeLoginCode,
 } from "./lobby.mjs";
-import { sendCodeMail } from "./mail.mjs";
+import { mailConfigured, sendCodeMail } from "./mail.mjs";
 
 const MAX_ATTEMPTS = 5;
 
@@ -24,7 +25,16 @@ export async function requestEmailCode(email) {
   // Overwrite any previous code so older mails stop working.
   await stashLoginCode(email, { code, sentAt: claim.sentAt || Date.now(), attempts: 0 });
   const sent = await sendCodeMail(email, code, "Your Verification Code – Welcome to BiteByte");
-  if (!sent) console.log(`[mock mail] ${email} login code = ${code}`);
+  if (!sent) {
+    // Showing the code in the response is only safe when no mail is configured at all (local dev).
+    // On a deployed site it would let anyone sign in as any mailbox, so fail and free the cooldown.
+    if (mailConfigured() || process.env.VERCEL || process.env.NODE_ENV === "production") {
+      await clearLoginCode(email);
+      await releaseCodeSend("login", email);
+      throw fail("Could not send the code. Check the address and try again.", 502);
+    }
+    console.log(`[mock mail] ${email} login code = ${code}`);
+  }
   return {
     needCode: true,
     cooldownSec: 60,

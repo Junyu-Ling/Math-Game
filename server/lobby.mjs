@@ -165,8 +165,11 @@ function client() {
     const tls = url.startsWith("rediss://") ? { rejectUnauthorized: true } : undefined;
     redis = new Redis(url, {
       maxRetriesPerRequest: 2,
-      // A queued command would replay after reconnect and could overwrite a newer room write.
-      enableOfflineQueue: false,
+      // A cold function fires its first command before the socket is up. With the queue off that
+      // command died with "Stream isn't writeable", so matching, login codes and the roster all
+      // failed on every cold start. Queue only until the first ready; after that the queue goes
+      // off again (see below) so a reconnect cannot replay a stale room write.
+      enableOfflineQueue: true,
       connectTimeout: 4000,
       lazyConnect: false,
       retryStrategy(times) {
@@ -178,6 +181,9 @@ function client() {
       tls,
     });
     redis.on("error", (err) => noteRedisTransient(err));
+    redis.on("ready", () => {
+      if (redis) redis.options.enableOfflineQueue = false;
+    });
     // Command rejections (quota, auth…) never reach the 'error' event — watch them here.
     const send = redis.sendCommand.bind(redis);
     redis.sendCommand = (cmd, stream) => {
@@ -274,7 +280,9 @@ function ensureSub() {
   const r = client();
   if (!r || redisSub) return redisSub;
   try {
-    redisSub = r.duplicate();
+    // The subscriber needs its queue: subscribe() right after duplicate() runs before the socket
+    // is up, and the rejection was unhandled on every poll (the function then exited).
+    redisSub = r.duplicate({ enableOfflineQueue: true });
     redisSub.on("error", () => {});
     redisSub.on("message", (_ch, payload) => {
       try {
@@ -284,7 +292,15 @@ function ensureSub() {
         wakeLocal(String(payload || "").split(",").filter(Boolean));
       }
     });
-    void redisSub.subscribe(WAKE_CH);
+    redisSub.subscribe(WAKE_CH).catch(() => {
+      // Retry on the next poll instead of keeping a dead subscriber.
+      try {
+        redisSub?.disconnect();
+      } catch {
+        /* ignore */
+      }
+      redisSub = null;
+    });
   } catch {
     redisSub = null;
   }
@@ -946,6 +962,11 @@ export async function claimCodeSend(kind, email) {
     return { ok: false, wait: Math.max(1, again || Math.ceil(CODE_SEND_MS / 1000)) };
   }
   return { ok: true, wait: 0, sentAt: now };
+}
+
+/** Give the send window back when the mail never left, so the user can retry at once. */
+export async function releaseCodeSend(kind, email) {
+  await kvDel(codeSendKey(kind, email));
 }
 
 export { CODE_SEND_MS };
