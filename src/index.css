@@ -1258,6 +1258,25 @@ h1 {
   margin-bottom: 0;
 }
 
+.game-card.featured {
+  border-color: var(--ink);
+  box-shadow: 0 6px 20px rgba(17, 17, 17, 0.08);
+}
+
+.feat-tag {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .cat-note {
   color: var(--faint);
   font-size: 13px;

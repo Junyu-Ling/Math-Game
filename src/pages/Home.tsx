@@ -351,9 +351,17 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" }) {
   );
 }
 
-function Pro2048Tile({ n }: { n: string }) {
+const FEATURED_PATHS = ["/play/davinci"];
+const FEATURED_ARCADE = ["IWANNA"];
+
+function FeatTag({ on }: { on?: boolean }) {
+  return on ? <span className="feat-tag">Featured</span> : null;
+}
+
+function Pro2048Tile({ n, featured }: { n: string; featured?: boolean }) {
   return (
-    <a className="game-card" href="https://2048pro.online" target="_blank" rel="noopener noreferrer">
+    <a className={`game-card${featured ? " featured" : ""}`} href="https://2048pro.online" target="_blank" rel="noopener noreferrer">
+      <FeatTag on={featured} />
       <div>
         <div className="idx">{n} / 2048</div>
         <h2>2048 Pro</h2>
@@ -374,9 +382,10 @@ function num(n: number) {
   return String(n).padStart(2, "0");
 }
 
-function GameTile({ game, n }: { game: CatalogGame; n: string }) {
+function GameTile({ game, n, featured }: { game: CatalogGame; n: string; featured?: boolean }) {
   return (
-    <Link to={game.to} className="game-card">
+    <Link to={game.to} className={`game-card${featured ? " featured" : ""}`}>
+      <FeatTag on={featured} />
       <div>
         <div className="idx">
           {n} / {game.code}
@@ -393,12 +402,15 @@ function GameTile({ game, n }: { game: CatalogGame; n: string }) {
 function ArcadeTile({
   game,
   n,
+  featured,
 }: {
   game: (typeof ARCADE)[number];
   n: string;
+  featured?: boolean;
 }) {
   return (
-    <Link to={game.href} className="game-card">
+    <Link to={game.href} className={`game-card${featured ? " featured" : ""}`}>
+      <FeatTag on={featured} />
       <div>
         <div className="idx">
           {n} / {game.code}
@@ -430,6 +442,21 @@ export function Home() {
           <UnoFace card={{ id: "h3", color: "black", kind: "wild4" }} />
         </div>
       </section>
+      <section className="game-section" aria-label="Featured">
+        <div className="cat-head">
+          <span className="kicker">Featured</span>
+          <span className="cat-note">Our headline picks. Start here.</span>
+        </div>
+        <div className="game-grid">
+          {CATALOG.filter((g) => FEATURED_PATHS.includes(g.to)).map((g) => (
+            <GameTile key={g.code} game={g} n={next()} featured />
+          ))}
+          <Pro2048Tile n={next()} featured />
+          {ARCADE.filter((g) => FEATURED_ARCADE.includes(g.code)).map((g) => (
+            <ArcadeTile key={g.code} game={g} n={next()} featured />
+          ))}
+        </div>
+      </section>
       {CATEGORIES.map((cat) => (
         <section className="game-section" key={cat.id} aria-label={cat.label}>
           <div className="cat-head">
@@ -437,12 +464,13 @@ export function Home() {
             <span className="cat-note">{cat.note}</span>
           </div>
           <div className="game-grid">
-            {CATALOG.filter((g) => categoryOf(g) === cat.id).map((g) => (
+            {CATALOG.filter((g) => categoryOf(g) === cat.id && !FEATURED_PATHS.includes(g.to)).map((g) => (
               <GameTile key={g.code} game={g} n={next()} />
             ))}
-            {cat.id === "strategy" ? <Pro2048Tile n={next()} /> : null}
             {cat.id === "action"
-              ? ARCADE.map((g) => <ArcadeTile key={g.code} game={g} n={next()} />)
+              ? ARCADE.filter((g) => !FEATURED_ARCADE.includes(g.code)).map((g) => (
+                  <ArcadeTile key={g.code} game={g} n={next()} />
+                ))
               : null}
           </div>
         </section>
