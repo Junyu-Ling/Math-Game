@@ -3,7 +3,7 @@ import { MahjongTile } from "../components/MahjongTile";
 import { FlipFace, MiniPoker, UnoFace } from "../components/PlayingCard";
 import { SlotGlyph } from "../games/slots/SlotsPage";
 import type { SymbolId } from "../games/slots/engine";
-import { CATALOG, type CatalogGame, type CatalogPreview } from "../lib/weeks";
+import { CATALOG, CATEGORIES, categoryOf, type CatalogGame, type CatalogPreview } from "../lib/weeks";
 
 const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "bell", "orange", "plum"];
 
@@ -413,6 +413,8 @@ function ArcadeTile({
 }
 
 export function Home() {
+  let seq = 0;
+  const next = () => num(++seq);
   return (
     <div className="page">
       <section className="hero">
@@ -428,17 +430,23 @@ export function Home() {
           <UnoFace card={{ id: "h3", color: "black", kind: "wild4" }} />
         </div>
       </section>
-      <section className="game-section" aria-label="Games">
-        <div className="game-grid">
-          <Pro2048Tile n={num(1)} />
-          {CATALOG.map((g, i) => (
-            <GameTile key={g.code} game={g} n={num(i + 2)} />
-          ))}
-          {ARCADE.map((g, i) => (
-            <ArcadeTile key={g.code} game={g} n={num(i + 2 + CATALOG.length)} />
-          ))}
-        </div>
-      </section>
+      {CATEGORIES.map((cat) => (
+        <section className="game-section" key={cat.id} aria-label={cat.label}>
+          <div className="cat-head">
+            <span className="kicker">{cat.label}</span>
+            <span className="cat-note">{cat.note}</span>
+          </div>
+          <div className="game-grid">
+            {CATALOG.filter((g) => categoryOf(g) === cat.id).map((g) => (
+              <GameTile key={g.code} game={g} n={next()} />
+            ))}
+            {cat.id === "strategy" ? <Pro2048Tile n={next()} /> : null}
+            {cat.id === "action"
+              ? ARCADE.map((g) => <ArcadeTile key={g.code} game={g} n={next()} />)
+              : null}
+          </div>
+        </section>
+      ))}
       <p className="section-note">Sign in to invite someone, or practice vs CPU.</p>
     </div>
   );

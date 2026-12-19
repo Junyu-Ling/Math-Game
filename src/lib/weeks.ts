@@ -180,6 +180,37 @@ export const CATALOG: CatalogGame[] = [
   },
 ];
 
+export type GameCategory = "card" | "bluff" | "strategy" | "casino" | "action";
+
+/** Home page sections, in display order. */
+export const CATEGORIES: { id: GameCategory; label: string; note: string }[] = [
+  { id: "card", label: "Card Games", note: "Shed your hand, push your luck, race to the target." },
+  { id: "bluff", label: "Bluff & Deduction", note: "Read your rival. Hidden pieces, guesses and mind games." },
+  { id: "strategy", label: "Strategy & Puzzle", note: "Perfect information. Plan ahead and outthink the board." },
+  { id: "casino", label: "Casino & Chance", note: "Bets, odds and the turn of a card or a wheel." },
+  { id: "action", label: "Action & Arcade", note: "Real-time and skill games. Fast hands win." },
+];
+
+const CATEGORY_BY_PATH: Record<string, GameCategory> = {
+  "/play/uno": "card",
+  "/play/flip7": "card",
+  "/play/davinci": "bluff",
+  "/play/ecard": "bluff",
+  "/play/gomoku": "strategy",
+  "/play/ttt": "strategy",
+  "/play/c4": "strategy",
+  "/play/blackjack": "casino",
+  "/play/holdem": "casino",
+  "/play/roulette": "casino",
+  "/play/slots": "casino",
+  "/play/snake": "action",
+  "/play/cop": "action",
+};
+
+export function categoryOf(game: CatalogGame): GameCategory {
+  return CATEGORY_BY_PATH[game.to] ?? "action";
+}
+
 export function isWeekOpen(week: EventWeek) {
   return OPEN_WEEKS.includes(week);
 }

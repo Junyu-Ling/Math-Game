@@ -1246,6 +1246,24 @@ h1 {
   margin-bottom: 16px;
 }
 
+.cat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 16px;
+}
+
+.cat-head .kicker {
+  margin-bottom: 0;
+}
+
+.cat-note {
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .game-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
