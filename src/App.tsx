@@ -21,7 +21,8 @@ import { GomokuPage } from "./games/gomoku/GomokuPage";
 import { TttPage } from "./games/ttt/TttPage";
 import { C4Page } from "./games/c4/C4Page";
 import { SnakePage } from "./games/snake/SnakePage";
-import { CopPage } from "./games/cop/CopPage";
+// Deferred — Cop & Thief
+// import { CopPage } from "./games/cop/CopPage";
 import { RoulettePage } from "./games/roulette/RoulettePage";
 import { SlotsPage } from "./games/slots/SlotsPage";
 import { ArcadePage } from "./pages/ArcadePage";
@@ -62,7 +63,8 @@ export function App() {
             <Route path="/play/ttt" element={<WeekGate path="/play/ttt"><TttPage /></WeekGate>} />
             <Route path="/play/c4" element={<WeekGate path="/play/c4"><C4Page /></WeekGate>} />
             <Route path="/play/snake" element={<WeekGate path="/play/snake"><SnakePage /></WeekGate>} />
-            <Route path="/play/cop" element={<WeekGate path="/play/cop"><CopPage /></WeekGate>} />
+            {/* Deferred — Cop & Thief: /play/cop */}
+            <Route path="/play/cop" element={<Navigate to="/" replace />} />
             <Route path="/play/werewolf" element={<Navigate to="/" replace />} />
             <Route path="/play/roulette" element={<WeekGate path="/play/roulette"><RoulettePage /></WeekGate>} />
             <Route path="/play/slots" element={<WeekGate path="/play/slots"><SlotsPage /></WeekGate>} />

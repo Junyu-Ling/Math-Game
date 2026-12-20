@@ -114,15 +114,16 @@ export const CATALOG: CatalogGame[] = [
     preview: "snake",
     week: "steam",
   },
-  {
-    to: "/play/cop",
-    idx: "14",
-    code: "COP",
-    name: "Cop & Thief",
-    blurb: "Online typing chase. The same thieves run for everyone. Type the word first to catch them.",
-    preview: "cop",
-    week: "steam",
-  },
+  // Deferred — Cop & Thief
+  // {
+  //   to: "/play/cop",
+  //   idx: "14",
+  //   code: "COP",
+  //   name: "Cop & Thief",
+  //   blurb: "Online typing chase. The same thieves run for everyone. Type the word first to catch them.",
+  //   preview: "cop",
+  //   week: "steam",
+  // },
   // Deferred — Werewolf
   // {
   //   to: "/play/werewolf",
