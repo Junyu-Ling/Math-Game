@@ -41,6 +41,7 @@ export class JellyController {
   private dropAcc = 0;
   private lockT = 0;
   private fastFall = false;
+  private wasGrounded = false;
   private fastDist = 0;
   private resets = 0;
   private held = { left: false, right: false, down: false };
@@ -210,6 +211,7 @@ export class JellyController {
   private shift(dx: number) {
     if (this.phase !== "play" || this.paused || !this.game.active) return;
     if (this.game.move(dx)) this.afterMove({});
+    else this.view.bump(dx);
   }
 
   private afterMove(opts: { rotate?: 1 | -1 }) {
@@ -223,6 +225,7 @@ export class JellyController {
   private syncActive(spawn: boolean, opts: { rotate?: 1 | -1; drop?: boolean } = {}) {
     const a = this.game.active;
     if (!a) return;
+    if (spawn) this.wasGrounded = this.game.grounded();
     this.view.setActive(a.kind, cellsOf(a), { spawn, rotate: opts.rotate ?? 0, drop: opts.drop });
     const gy = this.game.ghostY();
     this.view.setGhost(a.kind, cellsOf({ ...a, y: gy }));
@@ -278,6 +281,11 @@ export class JellyController {
         break;
       }
     }
+
+    // touch-down feedback the moment the piece meets the stack
+    const grounded = this.game.grounded();
+    if (grounded && !this.wasGrounded) this.view.touch(this.fastFall ? 10 : 3);
+    this.wasGrounded = grounded;
 
     // lock delay
     if (this.game.grounded()) {

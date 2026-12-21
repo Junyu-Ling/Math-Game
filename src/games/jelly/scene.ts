@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { COLS, ROWS, VISIBLE, type Cell, type Kind } from "./engine";
 import { buildJelly, type JellyData } from "./jellyMesh";
+import { buildDecor, type Decor } from "./decor";
 
 export const KIND_COLOR: Record<Kind, number> = {
   I: 0x14b8d6,
@@ -192,7 +193,8 @@ export class JellyView {
   private time = 0;
   private ro: ResizeObserver;
   private blob = new THREE.IcosahedronGeometry(1, 4);
-  private drops: THREE.Mesh[] = [];
+  private decor!: Decor;
+  private bumpAt = -9;
   private shakeT = 0;
 
   constructor(host: HTMLElement) {
@@ -244,30 +246,8 @@ export class JellyView {
     backdrop.position.set(0, 12, -5);
     scene.add(backdrop);
 
-    // Glossy gumdrops lazily floating behind the tank; they wobble like jelly.
-    const drops: [number, number, number, number, number][] = [
-      [-11, 17, 2.0, 0xff7fa8, 0], [-17, 8, 2.8, 0x6fc0fb, 1.3], [-9.5, 3, 1.5, 0xffd34d, 2.1], [-21, 19, 1.6, 0xb08cff, 3.4],
-      [11.5, 19, 1.7, 0x86dca6, 0.7], [17, 11, 2.7, 0xff9a55, 1.9], [10, 4, 1.9, 0xb08cff, 2.8], [21, 3, 1.5, 0xff7fa8, 4.1],
-    ];
-    for (const [x, y, r, col, ph] of drops) {
-      const m = new THREE.Mesh(
-        this.blob,
-        new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) }),
-      );
-      m.position.set(x, y, -3.2);
-      m.scale.setScalar(r);
-      m.userData = { baseY: y, r, ph };
-      this.drops.push(m);
-      scene.add(m);
-    }
-
-    const back = new THREE.Mesh(
-      new THREE.PlaneGeometry(COLS + 0.7, WALL_TOP + 0.4),
-      new THREE.MeshStandardMaterial({ color: 0xf6f6f4, roughness: 0.9 }),
-    );
-    back.position.set(0, (WALL_TOP + 0.4) / 2 - 0.4, -0.62);
-    back.receiveShadow = true;
-    scene.add(back);
+    this.decor = buildDecor();
+    scene.add(this.decor.group);
 
     const grid = new THREE.Mesh(
       new THREE.PlaneGeometry(COLS, VISIBLE),
@@ -497,7 +477,47 @@ export class JellyView {
       p.landing = 1; // the jolt happens when the falling jelly really hits the stack
     } else {
       this.kick(p, impact, 1);
+      // a little rebound off whatever it landed on
+      p.vel.y += Math.min(5, 1 + impact * 0.09);
       this.shakeT = Math.min(0.25, 0.04 + impact * 0.006);
+    }
+  }
+
+  /** The piece pushed sideways into a wall or another jelly: it boings back and the neighbour wobbles. */
+  bump(dx: number) {
+    const p = this.activePiece;
+    if (!p || this.time - this.bumpAt < 0.16) return;
+    this.bumpAt = this.time;
+    p.vel.x = dx * 1.8;
+    p.lv = -dx * 2.4;
+    p.sv += 0.55;
+    p.awake = true;
+    const seen = new Set<Piece>();
+    for (const c of p.cells) {
+      const q = this.grid[c.y]?.[c.x + dx];
+      if (q && !q.active && !seen.has(q)) {
+        seen.add(q);
+        this.jolt(q, 6, true);
+        q.awake = true;
+      }
+    }
+  }
+
+  /** The falling piece touches down on the stack: squash, a tiny hop, and the jelly beneath shivers. */
+  touch(power: number) {
+    const p = this.activePiece;
+    if (!p) return;
+    p.sv += 0.8 + power * 0.1;
+    p.vel.y += 1.4 + power * 0.25;
+    p.awake = true;
+    const seen = new Set<Piece>();
+    for (const c of p.cells) {
+      const q = this.grid[c.y + 1]?.[c.x];
+      if (q && !q.active && !seen.has(q)) {
+        seen.add(q);
+        this.jolt(q, 4 + power * 0.8, true);
+        q.awake = true;
+      }
     }
   }
 
@@ -664,14 +684,7 @@ export class JellyView {
 
   private frame(dt: number) {
     this.time += dt;
-    for (const m of this.drops) {
-      const { baseY, r, ph } = m.userData as { baseY: number; r: number; ph: number };
-      const t = this.time * 0.8 + ph;
-      m.position.y = baseY + Math.sin(t) * 0.7;
-      const w = Math.sin(t * 2.1) * 0.07;
-      m.scale.set(r * (1 + w), r * (0.86 - w), r * (1 + w * 0.5));
-      m.rotation.z = Math.sin(t * 0.7) * 0.12;
-    }
+    this.decor.update(this.time);
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / steps;
     for (const p of this.pieces) {
@@ -841,6 +854,7 @@ export class JellyView {
       this.scene.remove(this.ghost);
       this.ghost.geometry.dispose();
     }
+    this.decor.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
