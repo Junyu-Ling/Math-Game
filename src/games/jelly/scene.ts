@@ -66,6 +66,8 @@ type Piece = {
   off: Float32Array;
   offv: Float32Array;
   awake: boolean;
+  /** Active piece with a wall or other jelly within one cell: no spin, shear or bulge, so it cannot clip into them. */
+  tight: boolean;
   active: boolean;
   /** Free fall (gravity) after a clear or a hard drop; value = seconds of delay left. */
   fall: number;
@@ -361,6 +363,7 @@ export class JellyView {
       off: new Float32Array(n * 3),
       offv: new Float32Array(n * 3),
       awake: true,
+      tight: false,
       active,
       fall: 0,
       falling: false,
@@ -408,17 +411,19 @@ export class JellyView {
       p.pos.copy(p.target);
       // Spawn drops in with a gentle squash.
       p.sv += 1.2;
+      p.tight = this.isTight(cells);
     } else {
-      const before = buildJelly(p.cells);
+      const before = shapeSig(p.cells);
       this.retarget(p, cells);
-      const after = buildJelly(cells);
-      if (opts.rotate || before !== after) {
+      p.tight = this.isTight(cells);
+      if (opts.rotate || before !== shapeSig(cells)) {
         this.swapShape(p, cells);
         if (opts.rotate) {
-          p.rz = (opts.rotate > 0 ? 1 : -1) * Math.PI * 0.5;
+          // Spinning the whole jelly would sweep it through its neighbours, so only spin in open space.
+          p.rz = p.tight ? 0 : (opts.rotate > 0 ? 1 : -1) * Math.PI * 0.5;
           p.rzv = 0;
         }
-        p.sv += 0.9;
+        p.sv += p.tight ? 0.25 : 0.9;
       }
     }
     if (opts.drop) {
@@ -519,6 +524,22 @@ export class JellyView {
         q.awake = true;
       }
     }
+  }
+
+  /** True when any cell touches (even diagonally) a wall, the floor, or settled jelly. */
+  private isTight(cells: Cell[]) {
+    for (const c of cells) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = c.x + dx;
+          const ny = c.y + dy;
+          if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+          if (this.grid[ny]?.[nx]) return true;
+        }
+      }
+    }
+    return false;
   }
 
   private updateGridLookup() {
@@ -752,13 +773,21 @@ export class JellyView {
     }
 
     // soft body: squash (volume-ish preserving), lean, twist, and per-cell wobble
-    const leanTarget = p.active ? THREE.MathUtils.clamp(-p.vel.x * 0.05, -0.4, 0.4) : 0;
+    const leanTarget = p.active && !p.tight ? THREE.MathUtils.clamp(-p.vel.x * 0.05, -0.4, 0.4) : 0;
     p.sv += (-240 * p.s - 6.5 * p.sv) * dt;
     p.s += p.sv * dt;
     p.lv += (-190 * (p.l - leanTarget) - 5.5 * p.lv) * dt;
     p.l += p.lv * dt;
     p.rzv += (-260 * p.rz - 10 * p.rzv) * dt;
     p.rz += p.rzv * dt;
+    // Mashing keys must not stack up impulses into wild stretches.
+    p.s = THREE.MathUtils.clamp(p.s, -0.5, 0.45);
+    p.l = THREE.MathUtils.clamp(p.l, -0.5, 0.5);
+    if (p.active) p.vel.x = THREE.MathUtils.clamp(p.vel.x, -14, 14);
+    if (p.active && p.tight) {
+      p.rz = 0;
+      p.rzv = 0;
+    }
     // y-stretch from vertical speed while steering
     const n = p.data.centers.length;
     for (let i = 0; i < n * 3; i++) {
@@ -785,10 +814,12 @@ export class JellyView {
     const w = p.data.weights;
     const n = p.data.centers.length;
     const minY = p.data.minY;
-    const sy = 1 - p.s;
-    const sx = 1 + p.s * 0.5;
-    const shear = p.l;
+    const sq = p.active && p.tight ? Math.min(p.s, 0.03) : p.s;
+    const sy = 1 - sq;
+    const sx = 1 + sq * 0.5;
+    const shear = p.active && p.tight ? 0 : p.l;
     const off = p.off;
+    const offK = p.active && p.tight ? 0.25 : 1;
     for (let v = 0, vi = 0; v < p.data.vertexCount; v++, vi += 3) {
       const ry = base[vi + 1]! - minY;
       let x = base[vi]! * sx + shear * ry;
@@ -796,9 +827,9 @@ export class JellyView {
       let z = base[vi + 2]! * sx;
       for (let i = 0; i < n; i++) {
         const wi = w[v * n + i]!;
-        x += wi * off[i * 3]!;
-        y += wi * off[i * 3 + 1]!;
-        z += wi * off[i * 3 + 2]!;
+        x += wi * off[i * 3]! * offK;
+        y += wi * off[i * 3 + 1]! * offK;
+        z += wi * off[i * 3 + 2]! * offK;
       }
       out[vi] = x;
       out[vi + 1] = y;

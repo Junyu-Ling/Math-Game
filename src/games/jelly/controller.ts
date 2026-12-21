@@ -26,7 +26,8 @@ const ARR = 0.035;
 const LOCK_DELAY = 1.0;
 /** Seconds per row while the down key is held. */
 const SOFT_DROP = 0.055;
-const MAX_RESETS = 15;
+/** Moves and spins keep refreshing the lock timer this many times; mashing keys must not lock the piece early. */
+const MAX_RESETS = 120;
 /** Seconds per row while a "drop" is running: a fast, constant-speed fall rather than an instant teleport. */
 const FAST_FALL = 0.026;
 
