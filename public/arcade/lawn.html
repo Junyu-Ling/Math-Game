@@ -45,10 +45,11 @@ const DEFS = {
 };
 const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper", "repeater"];
 const ZDEF = {
-  zombie: { hp: 200, armor: 0, speed: 0.32 },
-  cone: { hp: 200, armor: 370, speed: 0.32 },
-  bucket: { hp: 200, armor: 1100, speed: 0.32 },
-  flag: { hp: 200, armor: 0, speed: 0.38 },
+  // Original PvZ numbers: body 270 HP, pea 20 damage, cone 370 and bucket 1100 armor on top.
+  zombie: { hp: 270, armor: 0, speed: 0.32 },
+  cone: { hp: 270, armor: 370, speed: 0.32 },
+  bucket: { hp: 270, armor: 1100, speed: 0.32 },
+  flag: { hp: 270, armor: 0, speed: 0.38 },
 };
 
 function wave(entries) {
@@ -166,13 +167,17 @@ function cellAt(x, y) {
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return null;
   return { c, r };
 }
+function sunDelay(first) {
+  return first ? 5 * 60 + Math.floor(Math.random() * 4 * 60) : 24 * 60 + Math.floor((Math.random() - 0.5) * 3 * 60);
+}
 function addPlant(kind, col, row) {
   plants.push({
     kind, col, row,
     x: LAWN_X + col * CELL_W + 8,
     y: LAWN_Y + row * CELL_H + 6,
     hp: DEFS[kind].hp, max: DEFS[kind].hp,
-    t: 0, next: kind === "sunflower" ? 7 * 60 + row * 24 : 20,
+    // Every sunflower runs its own clock: its own first-sun delay, then its own jittered 24s cycle.
+    t: 0, next: kind === "sunflower" ? sunDelay(true) : 20,
     armed: false, chew: 0, twin: 0, gone: false,
   });
   blip(520, 0.06, "triangle");
@@ -208,7 +213,7 @@ function spawnZombie(kind, row, i) {
   zombies.push({
     kind, row, hp: d.hp, maxHp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
     x: LAWN_X + COLS * CELL_W + 16 + i * 26,
-    alive: true, bite: 0, chill: 0, flash: 0, step: 0, deadT: 0, armLost: false,
+    alive: true, bite: 0, chill: 0, flash: 0, step: 0, deadT: 0, armLost: false, headLost: false,
   });
   spawned++;
 }
@@ -221,6 +226,15 @@ function dropArm(z) {
     skin: z.chill > 0 ? "#C9EFE8" : "#B7E39A",
   });
 }
+function dropHead(z) {
+  if (z.headLost) return;
+  z.headLost = true;
+  bits.push({
+    x: z.x + 20, y: LAWN_Y + z.row * CELL_H + 14,
+    vx: -0.7, vy: -3.2, rot: -0.2, vr: -0.14, life: 70,
+    skin: z.chill > 0 ? "#C9EFE8" : "#ADE58F", head: true,
+  });
+}
 function hurt(z, dmg) {
   let d = dmg;
   const before = z.hp;
@@ -230,8 +244,11 @@ function hurt(z, dmg) {
   }
   z.hp -= d;
   z.flash = 5;
-  const half = (z.maxHp || 200) * 0.5;
-  if (!z.armLost && before > half && z.hp <= half) dropArm(z);
+  // 270 HP body: the arm drops at 180, the head at 90.
+  const armAt = (z.maxHp || 270) * (2 / 3);
+  const headAt = (z.maxHp || 270) / 3;
+  if (!z.armLost && before > armAt && z.hp <= armAt) dropArm(z);
+  if (!z.headLost && z.hp > 0 && before > headAt && z.hp <= headAt) dropHead(z);
   if (z.hp <= 0) z.alive = false;
 }
 function explode(col, row, dmg) {
@@ -314,7 +331,7 @@ function tick() {
         spawnSun(p.x + 16, p.y - 6, false);
         suns[suns.length - 1].rest = true;
       }
-      p.next = p.t + 24 * 60;
+      p.next = p.t + sunDelay(false);
     }
     if (p.kind === "peashooter" || p.kind === "snowpea" || p.kind === "repeater") {
       const threat = zombies.some((z) => z.alive && z.row === p.row && z.x > p.x - 10);
@@ -606,7 +623,20 @@ function drawPlant(p) {
   ctx.beginPath(); ctx.ellipse(0, 31, 17, 5, 0, 0, 7); ctx.fill();
   const sq = p.kind === "wallnut" ? 0 : Math.sin(p.t / 14) * 0.022;
   ctx.translate(0, 28); ctx.scale(1 - sq, 1 + sq); ctx.translate(0, -28);
-  if (p.kind === "sunflower") drawIcon("sunflower", 0, 3, 1.5);
+  if (p.kind === "sunflower") {
+    // This flower's own sun is about to pop: it glows, so each one visibly keeps its own clock.
+    const left = p.next - p.t;
+    if (!LEVELS[levelIndex].fun && left > 0 && left < 120) {
+      const k = 1 - left / 120;
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.4 * k * (0.6 + 0.4 * Math.sin(p.t / 4));
+      ctx.beginPath(); ctx.arc(0, -2, 26 + k * 6, 0, 7);
+      ctx.fillStyle = radial(0, -2, 4, 0, -2, 32, "#FFF6B0", "rgba(255, 220, 60, 0)");
+      ctx.fill();
+      ctx.restore();
+    }
+    drawIcon("sunflower", 0, 3, 1.5);
+  }
   else if (p.kind === "cherry") drawIcon("cherry", 0, 2, 1.6);
   else if (p.kind === "wallnut") {
     drawIcon("wallnut", 0, 0, 1.7);
@@ -696,6 +726,7 @@ function drawZombie(z) {
   }
   ctx.beginPath(); ctx.ellipse(-6, 16, 3.6, 4.4, 0, 0, 7); fillStroke(skin, ZOUT, 1.2);
   ctx.beginPath(); ctx.ellipse(22, 16, 3.6, 4.4, 0, 0, 7); fillStroke(skin, ZOUT, 1.2);
+  if (!z.headLost) {
   ctx.beginPath(); ctx.arc(8, 13, 15, 0, 7);
   fillStroke(radial(4, 6, 2, 8, 13, 17, chill ? "#F2FFFF" : "#D3F7BC", skin), ZOUT, 1.7);
   ctx.strokeStyle = "#5A3A26"; ctx.lineWidth = 1.2; ctx.fillStyle = "#7A5238";
@@ -721,6 +752,11 @@ function drawZombie(z) {
     ctx.beginPath(); ctx.moveTo(3.4, 21.2); ctx.quadraticCurveTo(8, 25, 12.6, 21.2); ctx.stroke();
     ctx.fillStyle = "#fff"; ctx.strokeStyle = "#4A2A22"; ctx.lineWidth = 0.7;
     ctx.beginPath(); ctx.rect(5, 22.2, 2.8, 2.6); ctx.fill(); ctx.stroke();
+  }
+  } else {
+    // headless neck stump
+    ctx.beginPath(); ctx.ellipse(8, 25, 6, 3.2, 0, 0, 7); fillStroke("#E86B7C", "#9A2E40", 1.2);
+    ctx.fillStyle = "#FFD9DE"; ctx.beginPath(); ctx.arc(8, 25, 2, 0, 7); ctx.fill();
   }
   if (eating || !z.armLost) {
     ctx.save();
@@ -766,7 +802,16 @@ function drawBit(b) {
   ctx.translate(b.x, b.y);
   ctx.rotate(b.rot);
   ctx.globalAlpha = Math.max(0.2, b.life / 70);
-  drawLimb(0.4, b.skin, false);
+  if (b.head) {
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7);
+    fillStroke(radial(-4, -7, 2, 0, 0, 17, "#D3F7BC", b.skin), ZOUT, 1.7);
+    for (const ex of [-5.4, 5.4]) {
+      ctx.beginPath(); ctx.arc(ex, -1, 3.4, 0, 7); fillStroke("#fff", "#3A4A2A", 1.1);
+      dot(ex - 0.6, -0.4, 1.9, "#2A1A10");
+    }
+    ctx.strokeStyle = "#4A2A22"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-4, 7); ctx.quadraticCurveTo(0, 10, 4, 7); ctx.stroke();
+  } else drawLimb(0.4, b.skin, false);
   ctx.restore();
 }
 function drawPea(pea) {
