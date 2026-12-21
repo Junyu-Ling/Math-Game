@@ -90,25 +90,28 @@ const cellCentroid = (cells: Cell[]) => ({
   y: cells.reduce((s, c) => s + c.y, 0) / cells.length,
 });
 
-function stripeTexture() {
+/** The site's warm paper tone with a few soft pastel jelly glows, so the page matches the rest of the site. */
+function backdropTexture() {
   const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 64;
+  c.width = 1536;
+  c.height = 1195;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#f7f7f5";
-  g.fillRect(0, 0, 1024, 64);
-  const w = 128;
-  for (let x = 0; x < 1024; x += w * 2) {
-    g.fillStyle = "#0f4f58";
-    g.fillRect(x, 0, w, 64);
-    g.fillStyle = "#0a2f35";
-    g.fillRect(x, 0, 5, 64);
-    g.fillRect(x + w - 5, 0, 5, 64);
-  }
+  g.fillStyle = "#f4f2ee";
+  g.fillRect(0, 0, c.width, c.height);
+  const glow = (x: number, y: number, r: number, rgb: string, a: number) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${rgb},${a})`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  glow(200, 230, 380, "255,196,214", 0.55);
+  glow(1360, 300, 420, "190,225,255", 0.55);
+  glow(260, 960, 420, "255,233,170", 0.5);
+  glow(1300, 980, 400, "205,240,215", 0.55);
+  glow(768, 600, 360, "255,255,255", 0.6);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
-  t.repeat.set(9, 1);
   return t;
 }
 
@@ -188,7 +191,8 @@ export class JellyView {
   private last = 0;
   private time = 0;
   private ro: ResizeObserver;
-  private blob = new THREE.IcosahedronGeometry(1, 3);
+  private blob = new THREE.IcosahedronGeometry(1, 4);
+  private drops: THREE.Mesh[] = [];
   private shakeT = 0;
 
   constructor(host: HTMLElement) {
@@ -208,7 +212,7 @@ export class JellyView {
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
-    this.scene.background = new THREE.Color(0xe9eeee);
+    this.scene.background = new THREE.Color(0xf4f2ee);
     this.scene.environmentIntensity = 0.9;
 
     this.buildSet();
@@ -233,12 +237,29 @@ export class JellyView {
     const { scene } = this;
     const white = new THREE.MeshPhysicalMaterial({ color: 0xf6f6f4, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.3 });
 
-    const stripes = new THREE.Mesh(
+    const backdrop = new THREE.Mesh(
       new THREE.PlaneGeometry(90, 70),
-      new THREE.MeshStandardMaterial({ map: stripeTexture(), roughness: 0.95 }),
+      new THREE.MeshBasicMaterial({ map: backdropTexture(), toneMapped: false }),
     );
-    stripes.position.set(0, 12, -5);
-    scene.add(stripes);
+    backdrop.position.set(0, 12, -5);
+    scene.add(backdrop);
+
+    // Glossy gumdrops lazily floating behind the tank; they wobble like jelly.
+    const drops: [number, number, number, number, number][] = [
+      [-11, 17, 2.0, 0xff7fa8, 0], [-17, 8, 2.8, 0x6fc0fb, 1.3], [-9.5, 3, 1.5, 0xffd34d, 2.1], [-21, 19, 1.6, 0xb08cff, 3.4],
+      [11.5, 19, 1.7, 0x86dca6, 0.7], [17, 11, 2.7, 0xff9a55, 1.9], [10, 4, 1.9, 0xb08cff, 2.8], [21, 3, 1.5, 0xff7fa8, 4.1],
+    ];
+    for (const [x, y, r, col, ph] of drops) {
+      const m = new THREE.Mesh(
+        this.blob,
+        new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) }),
+      );
+      m.position.set(x, y, -3.2);
+      m.scale.setScalar(r);
+      m.userData = { baseY: y, r, ph };
+      this.drops.push(m);
+      scene.add(m);
+    }
 
     const back = new THREE.Mesh(
       new THREE.PlaneGeometry(COLS + 0.7, WALL_TOP + 0.4),
@@ -643,6 +664,14 @@ export class JellyView {
 
   private frame(dt: number) {
     this.time += dt;
+    for (const m of this.drops) {
+      const { baseY, r, ph } = m.userData as { baseY: number; r: number; ph: number };
+      const t = this.time * 0.8 + ph;
+      m.position.y = baseY + Math.sin(t) * 0.7;
+      const w = Math.sin(t * 2.1) * 0.07;
+      m.scale.set(r * (1 + w), r * (0.86 - w), r * (1 + w * 0.5));
+      m.rotation.z = Math.sin(t * 0.7) * 0.12;
+    }
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / steps;
     for (const p of this.pieces) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Action, Hud, JellyController } from "./controller";
 import { SHAPE_CELLS, type Kind } from "./engine";
+import { Snow } from "./Snow";
 
 const COLORS: Record<Kind, string> = {
   I: "#14b8d6",
@@ -102,6 +103,7 @@ export function JellyPage() {
   return (
     <div className="arcade-frame jelly-page">
       <div className="jelly-host" ref={host} />
+      <Snow />
       {fail ? (
         <div className="jelly-overlay">
           <div className="jelly-card">
