@@ -69,15 +69,16 @@ export const CATALOG: CatalogGame[] = [
   //   preview: "halli",
   //   week: "steam",
   // },
-  {
-    to: "/play/ecard",
-    idx: "04",
-    code: "ECARD",
-    name: "E-Card",
-    blurb: "Kaiji’s Emperor · Citizen · Slave. Psychological duel — Slave alone can kill the Emperor.",
-    preview: "ecard",
-    week: "steam",
-  },
+  // Deferred — E-Card
+  // {
+  //   to: "/play/ecard",
+  //   idx: "04",
+  //   code: "ECARD",
+  //   name: "E-Card",
+  //   blurb: "Kaiji’s Emperor · Citizen · Slave. Psychological duel — Slave alone can kill the Emperor.",
+  //   preview: "ecard",
+  //   week: "steam",
+  // },
   {
     to: "/play/gomoku",
     idx: "05",

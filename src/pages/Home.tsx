@@ -496,7 +496,7 @@ export function Home() {
           ))}
         </div>
       </section>
-      {CATEGORIES.map((cat) => (
+      {CATEGORIES.filter((cat) => CATALOG.some((g) => categoryOf(g) === cat.id && !FEATURED_PATHS.includes(g.to)) || cat.id === "action").map((cat) => (
         <section className="game-section" key={cat.id} aria-label={cat.label}>
           <div className="cat-head">
             <span className="kicker">{cat.label}</span>
