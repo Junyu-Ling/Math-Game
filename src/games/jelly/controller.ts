@@ -22,7 +22,10 @@ export type Action = "left" | "right" | "down" | "rotate" | "rotateCcw" | "drop"
 const BEST_KEY = "bitefun-jelly-best";
 const DAS = 0.155;
 const ARR = 0.035;
-const LOCK_DELAY = 0.5;
+/** After touching down the piece may still slide for a full second, so it can be tucked into a gap. */
+const LOCK_DELAY = 1.0;
+/** Seconds per row while the down key is held. */
+const SOFT_DROP = 0.055;
 const MAX_RESETS = 15;
 /** Seconds per row while a "drop" is running: a fast, constant-speed fall rather than an instant teleport. */
 const FAST_FALL = 0.026;
@@ -259,8 +262,11 @@ export class JellyController {
 
     // gravity
     const base = this.game.gravityMs() / 1000;
-    const interval = this.fastFall ? FAST_FALL : this.held.down ? Math.min(base, 0.04) : base;
+    const interval = this.fastFall ? FAST_FALL : this.held.down ? Math.min(base, SOFT_DROP) : base;
     this.dropAcc += dt;
+    // Time banked at the slow gravity pace must not be cashed in at the fast pace: that made a tap of
+    // the down key swallow many rows in one frame.
+    if (this.dropAcc > interval * 1.5) this.dropAcc = interval * 1.5;
     while (this.dropAcc >= interval) {
       this.dropAcc -= interval;
       if (this.game.softStep()) {
@@ -290,7 +296,7 @@ export class JellyController {
     // lock delay
     if (this.game.grounded()) {
       this.lockT += dt;
-      if (this.lockT >= LOCK_DELAY || (this.held.down && this.lockT >= 0.12)) this.lockNow(2);
+      if (this.lockT >= LOCK_DELAY) this.lockNow(2);
     } else this.lockT = 0;
   }
 
