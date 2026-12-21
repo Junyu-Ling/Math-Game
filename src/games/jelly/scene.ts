@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { COLS, ROWS, VISIBLE, type Cell, type Kind } from "./engine";
 import { buildJelly, type JellyData } from "./jellyMesh";
-import { paintBackdrop } from "./backdrop2d";
+import { buildDecor, type Decor } from "./decor";
 
 export const KIND_COLOR: Record<Kind, number> = {
   I: 0x14b8d6,
@@ -91,6 +91,31 @@ const cellCentroid = (cells: Cell[]) => ({
   y: cells.reduce((s, c) => s + c.y, 0) / cells.length,
 });
 
+/** The site's warm paper tone with a few soft pastel jelly glows, so the page matches the rest of the site. */
+function backdropTexture() {
+  const c = document.createElement("canvas");
+  c.width = 1536;
+  c.height = 1195;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#f4f2ee";
+  g.fillRect(0, 0, c.width, c.height);
+  const glow = (x: number, y: number, r: number, rgb: string, a: number) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${rgb},${a})`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  glow(200, 230, 380, "255,196,214", 0.55);
+  glow(1360, 300, 420, "190,225,255", 0.55);
+  glow(260, 960, 420, "255,233,170", 0.5);
+  glow(1300, 980, 400, "205,240,215", 0.55);
+  glow(768, 600, 360, "255,255,255", 0.6);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function signTexture() {
   const c = document.createElement("canvas");
   c.width = 1536;
@@ -168,9 +193,7 @@ export class JellyView {
   private time = 0;
   private ro: ResizeObserver;
   private blob = new THREE.IcosahedronGeometry(1, 4);
-  private bgCanvas!: HTMLCanvasElement;
-  private bgTex!: THREE.CanvasTexture;
-  private bgMesh!: THREE.Mesh;
+  private decor!: Decor;
   private bumpAt = -9;
   private shakeT = 0;
 
@@ -216,18 +239,15 @@ export class JellyView {
     const { scene } = this;
     const white = new THREE.MeshPhysicalMaterial({ color: 0xf6f6f4, roughness: 0.55, clearcoat: 0.5, clearcoatRoughness: 0.3 });
 
-    // The page backdrop is a screen-sized 2D painting riding on the camera (see paintBackdrop).
-    this.bgCanvas = document.createElement("canvas");
-    this.bgTex = new THREE.CanvasTexture(this.bgCanvas);
-    this.bgTex.colorSpace = THREE.SRGBColorSpace;
-    this.bgMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ map: this.bgTex, toneMapped: false, depthTest: false, depthWrite: false }),
+    const backdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(90, 70),
+      new THREE.MeshBasicMaterial({ map: backdropTexture(), toneMapped: false }),
     );
-    this.bgMesh.renderOrder = -10;
-    this.bgMesh.frustumCulled = false;
-    this.camera.add(this.bgMesh);
-    scene.add(this.camera);
+    backdrop.position.set(0, 12, -5);
+    scene.add(backdrop);
+
+    this.decor = buildDecor();
+    scene.add(this.decor.group);
 
     const grid = new THREE.Mesh(
       new THREE.PlaneGeometry(COLS, VISIBLE),
@@ -301,21 +321,6 @@ export class JellyView {
     this.camera.position.set(0, needH / 2 - 0.9 + 1.4, dist);
     this.camera.lookAt(0, needH / 2 - 0.9 - 0.4, 0);
     this.camera.updateProjectionMatrix();
-    this.camera.updateMatrixWorld(true);
-
-    // keep the painted backdrop exactly filling the view, and repaint it for the new size
-    const depth = 120;
-    const bh = 2 * depth * Math.tan(fov / 2);
-    this.bgMesh.scale.set(bh * aspect, bh, 1);
-    this.bgMesh.position.set(0, 0, -depth);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.bgCanvas.width = Math.round(w * dpr);
-    this.bgCanvas.height = Math.round(h * dpr);
-    const g = this.bgCanvas.getContext("2d")!;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const edge = new THREE.Vector3(COLS / 2 + 0.5, WALL_TOP / 2, 0).project(this.camera);
-    paintBackdrop(g, w, h, Math.abs(edge.x) * (w / 2));
-    this.bgTex.needsUpdate = true;
   }
 
   // ---- pieces -------------------------------------------------------------------------------
@@ -679,6 +684,7 @@ export class JellyView {
 
   private frame(dt: number) {
     this.time += dt;
+    this.decor.update(this.time);
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / steps;
     for (const p of this.pieces) {
@@ -848,7 +854,7 @@ export class JellyView {
       this.scene.remove(this.ghost);
       this.ghost.geometry.dispose();
     }
-    this.bgTex.dispose();
+    this.decor.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
