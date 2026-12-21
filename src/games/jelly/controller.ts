@@ -230,7 +230,7 @@ export class JellyController {
     const a = this.game.active;
     if (!a) return;
     if (spawn) this.wasGrounded = this.game.grounded();
-    this.view.setActive(a.kind, cellsOf(a), { spawn, rotate: opts.rotate ?? 0, drop: opts.drop });
+    this.view.setActive(a.kind, cellsOf(a), { spawn, rotate: opts.rotate ?? 0, drop: opts.drop, fast: this.fastFall });
     const gy = this.game.ghostY();
     this.view.setGhost(a.kind, cellsOf({ ...a, y: gy }));
   }
@@ -241,7 +241,8 @@ export class JellyController {
     if (this.paused || !this.started) return;
     if (this.phase === "wait") {
       if (this.pendingRows) {
-        if (this.view.dropping()) return;
+        // Rows are only cleared once every jelly has actually come to rest in its cell.
+        if (this.view.dropping() || !this.view.settled()) return;
         this.view.clearRows(this.pendingRows);
         this.pendingRows = null;
       }
@@ -282,7 +283,8 @@ export class JellyController {
       } else {
         this.dropAcc = 0;
         if (this.fastFall) {
-          this.lockNow(Math.min(34, 6 + this.fastDist * 1.4));
+          // Lock only after the jelly has visibly arrived, never while it is still on its way down.
+          if (this.view.landed()) this.lockNow(Math.min(34, 6 + this.fastDist * 1.4));
           return;
         }
         break;
@@ -297,7 +299,7 @@ export class JellyController {
     // lock delay
     if (this.game.grounded()) {
       this.lockT += dt;
-      if (this.lockT >= LOCK_DELAY) this.lockNow(2);
+      if (this.lockT >= LOCK_DELAY && this.view.landed()) this.lockNow(2);
     } else this.lockT = 0;
   }
 

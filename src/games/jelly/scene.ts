@@ -73,6 +73,8 @@ type Piece = {
   fall: number;
   falling: boolean;
   drop: boolean;
+  /** Set while the player is fast-dropping: the jelly follows its cell closely instead of trailing behind. */
+  chase: boolean;
   /** Hard drop whose landing jolt is still owed. */
   landing: number;
   settle: boolean;
@@ -368,6 +370,7 @@ export class JellyView {
       fall: 0,
       falling: false,
       drop: false,
+      chase: false,
       landing: 0,
       settle: false,
     };
@@ -402,7 +405,7 @@ export class JellyView {
   }
 
   /** Show / move the piece the player is steering. */
-  setActive(kind: Kind, cells: Cell[], opts: { spawn?: boolean; rotate?: 1 | -1 | 0; drop?: boolean } = {}) {
+  setActive(kind: Kind, cells: Cell[], opts: { spawn?: boolean; rotate?: 1 | -1 | 0; drop?: boolean; fast?: boolean } = {}) {
     let p = this.activePiece;
     if (!p || p.kind !== kind || opts.spawn) {
       if (p) this.dispose(p);
@@ -430,6 +433,7 @@ export class JellyView {
       p.drop = true;
       p.vel.y = Math.min(p.vel.y, 0);
     }
+    p.chase = Boolean(opts.fast);
     p.awake = true;
     this.updateGridLookup();
   }
@@ -476,6 +480,7 @@ export class JellyView {
     if (!p) return;
     this.activePiece = null;
     p.active = false;
+    p.chase = false;
     p.settle = true;
     this.updateGridLookup();
     if (p.drop) {
@@ -684,6 +689,18 @@ export class JellyView {
     return this.pieces.some((p) => p.drop || p.falling);
   }
 
+  /** True once the steered jelly has visually reached the cell it is resting in. */
+  landed() {
+    const p = this.activePiece;
+    if (!p) return true;
+    return Math.abs(p.pos.y - p.target.y) < 0.1 && Math.abs(p.pos.x - p.target.x) < 0.1;
+  }
+
+  /** True once every locked jelly sits in its cell (rows are only cleared after this). */
+  settled() {
+    return this.pieces.every((p) => p.active || p.falling || p.drop || (Math.abs(p.pos.y - p.target.y) < 0.1 && Math.abs(p.pos.x - p.target.x) < 0.1));
+  }
+
   /** Everything shivers when the stack tops out. */
   shiver() {
     for (const p of this.pieces) {
@@ -755,7 +772,7 @@ export class JellyView {
         }
       }
     } else if (p.active || p.settle) {
-      const k = p.active ? 520 : 360;
+      const k = p.active ? (p.chase ? 2600 : 520) : 360;
       const c = 2 * Math.sqrt(k) * (p.active ? 0.92 : 0.8);
       const ax = (p.target.x - p.pos.x) * k - p.vel.x * c;
       const ay = (p.target.y - p.pos.y) * k - p.vel.y * c;
