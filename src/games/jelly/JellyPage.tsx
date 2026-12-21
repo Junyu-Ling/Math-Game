@@ -144,7 +144,7 @@ export function JellyPage() {
         <div className="jelly-keys">
           <b>← →</b> move · <b>↑ / X</b> rotate · <b>Z</b> rotate back
           <br />
-          <b>↓</b> soft drop · <b>Space</b> hard drop
+          <b>↓</b> soft drop · <b>Space</b> fast drop
           <br />
           <b>C / Shift</b> hold · <b>P</b> pause
         </div>

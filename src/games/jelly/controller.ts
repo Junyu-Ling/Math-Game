@@ -24,6 +24,8 @@ const DAS = 0.155;
 const ARR = 0.035;
 const LOCK_DELAY = 0.5;
 const MAX_RESETS = 15;
+/** Seconds per row while a "drop" is running: a fast, constant-speed fall rather than an instant teleport. */
+const FAST_FALL = 0.026;
 
 export class JellyController {
   game = new Game();
@@ -38,6 +40,8 @@ export class JellyController {
   private pendingRows: number[] | null = null;
   private dropAcc = 0;
   private lockT = 0;
+  private fastFall = false;
+  private fastDist = 0;
   private resets = 0;
   private held = { left: false, right: false, down: false };
   private dasT = 0;
@@ -86,6 +90,7 @@ export class JellyController {
     this.phase = "play";
     this.pendingRows = null;
     this.dropAcc = 0;
+    this.fastFall = false;
     this.lockT = 0;
     this.resets = 0;
     this.toast = null;
@@ -181,9 +186,12 @@ export class JellyController {
         this.afterMove({ rotate: dir });
       }
     } else if (a === "drop") {
-      const dist = this.game.hardDrop();
-      this.syncActive(false, { drop: dist > 0 });
-      this.lockNow(Math.min(34, 6 + dist * 1.4));
+      // Not a teleport: the piece slides down at a steady, quick pace and locks when it lands.
+      if (!this.fastFall) {
+        this.fastFall = true;
+        this.fastDist = 0;
+        this.dropAcc = 0;
+      }
     } else if (a === "hold") {
       const swapped = this.game.swapHold();
       if (swapped) {
@@ -191,6 +199,7 @@ export class JellyController {
         if (this.game.over) this.finish();
         else this.syncActive(true);
         this.dropAcc = 0;
+        this.fastFall = false;
         this.lockT = 0;
         this.resets = 0;
         this.emit();
@@ -236,7 +245,7 @@ export class JellyController {
     if (this.phase !== "play" || !this.game.active) return;
 
     // sideways auto-repeat
-    if (this.dasDir) {
+    if (this.dasDir && !this.fastFall) {
       this.dasT += dt;
       if (this.dasT >= DAS) {
         let n = Math.floor((this.dasT - DAS) / ARR) + 1;
@@ -247,18 +256,25 @@ export class JellyController {
 
     // gravity
     const base = this.game.gravityMs() / 1000;
-    const interval = this.held.down ? Math.min(base, 0.04) : base;
+    const interval = this.fastFall ? FAST_FALL : this.held.down ? Math.min(base, 0.04) : base;
     this.dropAcc += dt;
     while (this.dropAcc >= interval) {
       this.dropAcc -= interval;
       if (this.game.softStep()) {
-        if (this.held.down) {
+        if (this.fastFall) {
+          this.fastDist++;
+          this.game.score += 2;
+        } else if (this.held.down) {
           this.game.score += 1;
-          this.emit();
         }
         this.syncActive(false);
+        this.emit();
       } else {
         this.dropAcc = 0;
+        if (this.fastFall) {
+          this.lockNow(Math.min(34, 6 + this.fastDist * 1.4));
+          return;
+        }
         break;
       }
     }
@@ -276,6 +292,7 @@ export class JellyController {
     this.lockT = 0;
     this.resets = 0;
     this.dropAcc = 0;
+    this.fastFall = false;
     this.view.lockActive(impact);
     this.view.setGhost(null, []);
     if (res.rows.length) {
