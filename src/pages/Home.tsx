@@ -7,7 +7,7 @@ import { CATALOG, CATEGORIES, categoryOf, type CatalogGame, type CatalogPreview 
 
 const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "bell", "orange", "plum"];
 
-const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "pac" | "iwanna" | "pvz" }[] = [
+const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "pac" | "iwanna" | "pvz" | "jelly" }[] = [
   {
     href: "/play/pacman",
     code: "PAC",
@@ -28,6 +28,13 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     name: "Lawn Guard",
     blurb: "Cute 2D lawn defense: levels 1-1 to 1-10, then Endless. Collect sun, plant the row, hold the house.",
     preview: "pvz",
+  },
+  {
+    href: "/play/jelly",
+    code: "JELLY",
+    name: "Jelly Stack",
+    blurb: "Tetris in a glass tank with squishy 3D jelly: blocks squash, wobble and burst when a row clears.",
+    preview: "jelly",
   },
 ];
 
@@ -277,7 +284,39 @@ function Preview({ kind }: { kind: CatalogPreview }) {
   );
 }
 
-function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" }) {
+function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
+  if (kind === "jelly") {
+    return (
+      <div className="preview-row preview-scene-row">
+        <div className="home-preview" aria-hidden>
+          <svg viewBox="0 0 120 78" className="home-preview-svg">
+            <defs>
+              <linearGradient id="jl-wall" x1="0" x2="1">
+                <stop offset="0" stopColor="#0f4f58" />
+                <stop offset="1" stopColor="#0c3d45" />
+              </linearGradient>
+              <radialGradient id="jl-shine" cx="0.3" cy="0.25" r="0.8">
+                <stop offset="0" stopColor="#fff" stopOpacity="0.75" />
+                <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="120" height="78" fill="#f4f6f5" />
+            <rect x="6" width="14" height="78" fill="url(#jl-wall)" />
+            <rect x="100" width="14" height="78" fill="url(#jl-wall)" />
+            <rect x="26" y="4" width="68" height="70" rx="3" fill="#fff" stroke="#d9dfdf" />
+            <rect x="30" y="52" width="38" height="18" rx="8" fill="#9026e0" />
+            <rect x="30" y="52" width="38" height="18" rx="8" fill="url(#jl-shine)" />
+            <rect x="68" y="40" width="22" height="30" rx="8" fill="#1d3fe8" />
+            <rect x="68" y="40" width="22" height="30" rx="8" fill="url(#jl-shine)" />
+            <rect x="34" y="34" width="34" height="18" rx="8" fill="#e4231c" />
+            <rect x="34" y="34" width="34" height="18" rx="8" fill="url(#jl-shine)" />
+            <rect x="50" y="14" width="20" height="20" rx="8" fill="#f4b400" />
+            <rect x="50" y="14" width="20" height="20" rx="8" fill="url(#jl-shine)" />
+          </svg>
+        </div>
+      </div>
+    );
+  }
   if (kind === "pac") {
     return (
       <div className="preview-row preview-scene-row">

@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState } from "react";
+import type { Action, Hud, JellyController } from "./controller";
+import { SHAPE_CELLS, type Kind } from "./engine";
+
+const COLORS: Record<Kind, string> = {
+  I: "#14b8d6",
+  O: "#f4b400",
+  T: "#9026e0",
+  S: "#20b62e",
+  Z: "#e4231c",
+  J: "#1d3fe8",
+  L: "#ff7a10",
+};
+
+const EMPTY: Hud = {
+  started: false,
+  paused: false,
+  over: false,
+  score: 0,
+  lines: 0,
+  level: 1,
+  best: 0,
+  hold: null,
+  canHold: true,
+  next: [],
+  toast: null,
+  toastId: 0,
+};
+
+function Mini({ kind, dim }: { kind: Kind | null; dim?: boolean }) {
+  if (!kind) return <div className="jelly-mini empty" />;
+  const cells = SHAPE_CELLS[kind][0]!;
+  const minX = Math.min(...cells.map((c) => c.x));
+  const minY = Math.min(...cells.map((c) => c.y));
+  const w = Math.max(...cells.map((c) => c.x)) - minX + 1;
+  const h = Math.max(...cells.map((c) => c.y)) - minY + 1;
+  return (
+    <div className={`jelly-mini${dim ? " dim" : ""}`} style={{ ["--jc" as string]: COLORS[kind] }}>
+      <div className="jelly-mini-grid" style={{ gridTemplateColumns: `repeat(${w}, 1fr)`, gridTemplateRows: `repeat(${h}, 1fr)`, aspectRatio: `${w} / ${h}` }}>
+        {cells.map((c, i) => (
+          <i key={i} style={{ gridColumn: c.x - minX + 1, gridRow: c.y - minY + 1 }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Pad({ ctl, a, children, label }: { ctl: React.RefObject<JellyController | null>; a: Action; children: React.ReactNode; label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        ctl.current?.press(a);
+      }}
+      onPointerUp={() => ctl.current?.release(a)}
+      onPointerCancel={() => ctl.current?.release(a)}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function JellyPage() {
+  const host = useRef<HTMLDivElement>(null);
+  const ctl = useRef<JellyController | null>(null);
+  const [hud, setHud] = useState<Hud>(EMPTY);
+  const [fail, setFail] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let dead = false;
+    let made: JellyController | null = null;
+    void import("./controller")
+      .then(({ JellyController }) => {
+        if (dead || !host.current) return;
+        try {
+          made = new JellyController(host.current, setHud);
+          ctl.current = made;
+          (window as unknown as { __jelly?: unknown }).__jelly = made;
+        } catch (err) {
+          setFail(err instanceof Error ? err.message : "WebGL is not available");
+        }
+      })
+      .catch((err) => setFail(err instanceof Error ? err.message : "Could not load the 3D engine"));
+    return () => {
+      dead = true;
+      made?.destroy();
+      ctl.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hud.toast) return;
+    setToast(hud.toast);
+    const t = window.setTimeout(() => setToast(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [hud.toastId, hud.toast]);
+
+  return (
+    <div className="arcade-frame jelly-page">
+      <div className="jelly-host" ref={host} />
+      {fail ? (
+        <div className="jelly-overlay">
+          <div className="jelly-card">
+            <h2>3D view unavailable</h2>
+            <p>{fail}. Jelly Stack needs WebGL — try another browser or enable hardware acceleration.</p>
+          </div>
+        </div>
+      ) : null}
+
+      <aside className="jelly-side left" aria-label="Hold and stats">
+        <div className="jelly-box">
+          <span>Hold</span>
+          <Mini kind={hud.hold} dim={!hud.canHold} />
+        </div>
+        <div className="jelly-box stat">
+          <span>Score</span>
+          <b>{hud.score.toLocaleString()}</b>
+        </div>
+        <div className="jelly-box stat">
+          <span>Lines</span>
+          <b>{hud.lines}</b>
+        </div>
+        <div className="jelly-box stat">
+          <span>Level</span>
+          <b>{hud.level}</b>
+        </div>
+        <div className="jelly-box stat">
+          <span>Best</span>
+          <b>{hud.best.toLocaleString()}</b>
+        </div>
+      </aside>
+
+      <aside className="jelly-side right" aria-label="Next pieces">
+        <div className="jelly-box">
+          <span>Next</span>
+          {hud.next.map((k, i) => (
+            <Mini key={i + k} kind={k} />
+          ))}
+        </div>
+        <div className="jelly-keys">
+          <b>← →</b> move · <b>↑ / X</b> rotate · <b>Z</b> rotate back
+          <br />
+          <b>↓</b> soft drop · <b>Space</b> hard drop
+          <br />
+          <b>C / Shift</b> hold · <b>P</b> pause
+        </div>
+      </aside>
+
+      {toast ? <div className="jelly-toast" key={hud.toastId}>{toast}</div> : null}
+
+      {!fail && (!hud.started || hud.over || hud.paused) ? (
+        <div className="jelly-overlay">
+          <div className="jelly-card">
+            {hud.over ? (
+              <>
+                <h2>Splat!</h2>
+                <p>
+                  Final score <b>{hud.score.toLocaleString()}</b> · {hud.lines} lines
+                </p>
+                <button className="btn btn-go" onClick={() => ctl.current?.start()}>
+                  Play again
+                </button>
+              </>
+            ) : hud.paused ? (
+              <>
+                <h2>Paused</h2>
+                <button className="btn btn-go" onClick={() => ctl.current?.togglePause()}>
+                  Resume
+                </button>
+              </>
+            ) : (
+              <>
+                <h2>Jelly Stack</h2>
+                <p>Real jelly physics: every block squashes, wobbles and jiggles its neighbours. Fill rows to pop them.</p>
+                <button className="btn btn-go" onClick={() => ctl.current?.start()}>
+                  Start
+                </button>
+                <small>Press Enter to start</small>
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="jelly-pad" aria-label="Touch controls">
+        <Pad ctl={ctl} a="left" label="Move left">◀</Pad>
+        <Pad ctl={ctl} a="rotateCcw" label="Rotate back">↺</Pad>
+        <Pad ctl={ctl} a="rotate" label="Rotate">↻</Pad>
+        <Pad ctl={ctl} a="right" label="Move right">▶</Pad>
+        <Pad ctl={ctl} a="down" label="Soft drop">▼</Pad>
+        <Pad ctl={ctl} a="drop" label="Hard drop">⤓</Pad>
+        <Pad ctl={ctl} a="hold" label="Hold">HOLD</Pad>
+      </div>
+    </div>
+  );
+}

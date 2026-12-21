@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { LobbyProvider } from "./context/LobbyContext";
@@ -26,6 +26,8 @@ import { SnakePage } from "./games/snake/SnakePage";
 import { RoulettePage } from "./games/roulette/RoulettePage";
 import { SlotsPage } from "./games/slots/SlotsPage";
 import { ArcadePage } from "./pages/ArcadePage";
+// Three.js is heavy; only load it when someone opens Jelly Stack.
+const JellyPage = lazy(() => import("./games/jelly/JellyPage").then((m) => ({ default: m.JellyPage })));
 // Deferred — Flying Chess
 // import { LudoPage } from "./games/ludo/LudoPage";
 // Deferred: Animal Chess / Army Chess
@@ -73,6 +75,14 @@ export function App() {
             <Route path="/play/pacman" element={<ArcadePage src="/arcade/pacman.html" title="Pac-Man" />} />
             <Route path="/play/iwanna" element={<ArcadePage src="/arcade/iwanna.html" title="I Wanna" />} />
             <Route path="/play/lawn" element={<ArcadePage src="/arcade/lawn.html" title="Lawn Guard" />} />
+            <Route
+              path="/play/jelly"
+              element={
+                <Suspense fallback={<div className="arcade-frame" />}>
+                  <JellyPage />
+                </Suspense>
+              }
+            />
             <Route path="/play/pvz" element={<Navigate to="/play/lawn" replace />} />
             {/* Deferred — Flying Chess: /play/ludo */}
             {/* Deferred: /play/animal, /play/army */}

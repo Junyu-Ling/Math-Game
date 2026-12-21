@@ -2973,3 +2973,68 @@ h1 {
     min-height: 0;
   }
 }
+
+/* ---- Jelly Stack (3D soft-body Tetris) ---- */
+.jelly-page { position: relative; overflow: hidden; background: #e9eeee; }
+.jelly-host { position: absolute; inset: 0; }
+.jelly-side {
+  position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px;
+  width: clamp(104px, 14vw, 168px); z-index: 3; pointer-events: none;
+}
+.jelly-side.left { left: clamp(6px, 3vw, 48px); }
+.jelly-side.right { right: clamp(6px, 3vw, 48px); }
+.jelly-box {
+  background: rgba(255, 255, 255, 0.94); border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch;
+  box-shadow: 0 6px 18px rgba(10, 40, 50, 0.12);
+}
+.jelly-box > span { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #52666b; font-weight: 700; }
+.jelly-box.stat b { font-size: clamp(16px, 2vw, 22px); font-variant-numeric: tabular-nums; color: #11262b; }
+.jelly-mini { display: flex; justify-content: center; align-items: center; min-height: 34px; padding: 2px 0; }
+.jelly-mini.dim { opacity: 0.35; }
+.jelly-mini-grid { display: grid; width: min(100%, 78px); gap: 2px; }
+.jelly-mini-grid i {
+  border-radius: 30%; aspect-ratio: 1;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.85) 0 12%, rgba(255, 255, 255, 0) 38%),
+    radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--jc) 70%, white) 0, var(--jc) 70%, color-mix(in srgb, var(--jc) 70%, black) 100%);
+  box-shadow: inset 0 -3px 5px rgba(0, 0, 0, 0.22), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.jelly-keys {
+  font-size: 11px; line-height: 1.7; color: #35494e; background: rgba(255, 255, 255, 0.7); border-radius: 12px; padding: 8px 10px;
+}
+.jelly-keys b { color: #0d2024; }
+.jelly-overlay {
+  position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(233, 238, 238, 0.55); backdrop-filter: blur(3px);
+}
+.jelly-card {
+  background: #fff; border-radius: 20px; padding: 26px 30px; text-align: center; max-width: min(88vw, 380px);
+  box-shadow: 0 20px 50px rgba(10, 40, 50, 0.25); display: flex; flex-direction: column; gap: 12px; align-items: center;
+}
+.jelly-card h2 { margin: 0; font-size: 28px; }
+.jelly-card p { margin: 0; color: #4a5d62; font-size: 14px; line-height: 1.5; }
+.jelly-card small { color: #7a8c91; }
+.jelly-toast {
+  position: absolute; left: 50%; top: 14%; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  background: rgba(17, 38, 43, 0.9); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px;
+  animation: jelly-toast 1.8s ease-out forwards; white-space: nowrap;
+}
+@keyframes jelly-toast {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); }
+  12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); }
+  22% { transform: translate(-50%, 0) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -16px); }
+}
+.jelly-pad { display: none; position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; padding: 8px; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.jelly-pad button {
+  min-width: 56px; height: 52px; border-radius: 16px; border: 0; background: rgba(255, 255, 255, 0.9); color: #11262b; font-size: 20px; font-weight: 800;
+  box-shadow: 0 4px 12px rgba(10, 40, 50, 0.2); touch-action: none; user-select: none;
+}
+.jelly-pad button:active { transform: scale(0.94); background: #dff3f3; }
+@media (pointer: coarse), (max-width: 760px) {
+  .jelly-pad { display: flex; }
+  .jelly-host { bottom: 74px; }
+  .jelly-keys { display: none; }
+  .jelly-side { width: 82px; top: 8px; transform: none; }
+  .jelly-box.stat:nth-of-type(n + 4) { display: none; }
+}

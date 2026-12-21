@@ -1,0 +1,264 @@
+// Jelly Stack rules: standard guideline Tetris (SRS rotation + kicks, 7-bag, hold, ghost, lock delay).
+// Pure logic only; the soft-body look lives in scene.ts.
+
+export type Kind = "I" | "O" | "T" | "S" | "Z" | "J" | "L";
+export const KINDS: Kind[] = ["I", "O", "T", "S", "Z", "J", "L"];
+
+/** Board: 10 wide, 20 visible rows + 2 hidden rows above. Row 0 is the TOP. */
+export const COLS = 10;
+export const VISIBLE = 20;
+export const HIDDEN = 2;
+export const ROWS = VISIBLE + HIDDEN;
+
+export type Cell = { x: number; y: number };
+
+// SRS spawn states, written in the piece's own box (I = 4x4, O = 2x2 (stored in 4x4), others 3x3).
+const SHAPES: Record<Kind, string[]> = {
+  I: ["....", "XXXX", "....", "...."],
+  O: [".XX.", ".XX.", "....", "...."],
+  T: [".X.", "XXX", "..."],
+  S: [".XX", "XX.", "..."],
+  Z: ["XX.", ".XX", "..."],
+  J: ["X..", "XXX", "..."],
+  L: ["..X", "XXX", "..."],
+};
+
+function parse(rows: string[]): Cell[] {
+  const out: Cell[] = [];
+  rows.forEach((r, y) => [...r].forEach((c, x) => c === "X" && out.push({ x, y })));
+  return out;
+}
+
+function rotateCW(cells: Cell[], size: number): Cell[] {
+  return cells.map(({ x, y }) => ({ x: size - 1 - y, y: x }));
+}
+
+const SIZE: Record<Kind, number> = { I: 4, O: 4, T: 3, S: 3, Z: 3, J: 3, L: 3 };
+
+/** SHAPE_CELLS[kind][rot] = cells inside the piece box. */
+export const SHAPE_CELLS: Record<Kind, Cell[][]> = (() => {
+  const out = {} as Record<Kind, Cell[][]>;
+  for (const k of KINDS) {
+    const rots: Cell[][] = [parse(SHAPES[k])];
+    for (let i = 1; i < 4; i++) rots.push(rotateCW(rots[i - 1]!, SIZE[k]));
+    out[k] = rots;
+  }
+  return out;
+})();
+
+// SRS wall kicks (x right, y DOWN in our board, so the guideline's +y is flipped).
+const KICKS_JLSTZ: Record<string, [number, number][]> = {
+  "0>1": [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]],
+  "1>0": [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]],
+  "1>2": [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]],
+  "2>1": [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]],
+  "2>3": [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]],
+  "3>2": [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]],
+  "3>0": [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]],
+  "0>3": [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]],
+};
+const KICKS_I: Record<string, [number, number][]> = {
+  "0>1": [[0, 0], [-2, 0], [1, 0], [-2, 1], [1, -2]],
+  "1>0": [[0, 0], [2, 0], [-1, 0], [2, -1], [-1, 2]],
+  "1>2": [[0, 0], [-1, 0], [2, 0], [-1, -2], [2, 1]],
+  "2>1": [[0, 0], [1, 0], [-2, 0], [1, 2], [-2, -1]],
+  "2>3": [[0, 0], [2, 0], [-1, 0], [2, -1], [-1, 2]],
+  "3>2": [[0, 0], [-2, 0], [1, 0], [-2, 1], [1, -2]],
+  "3>0": [[0, 0], [1, 0], [-2, 0], [1, 2], [-2, -1]],
+  "0>3": [[0, 0], [-1, 0], [2, 0], [-1, -2], [2, 1]],
+};
+
+export type Active = { kind: Kind; rot: number; x: number; y: number };
+
+export type LockResult = {
+  kind: Kind;
+  cells: Cell[]; // absolute board cells of the locked piece
+  rows: number[]; // rows cleared, ascending (top to bottom)
+  points: number;
+  combo: number;
+  b2b: boolean;
+  allClear: boolean;
+};
+
+export function cellsOf(a: Active): Cell[] {
+  return SHAPE_CELLS[a.kind][a.rot]!.map((c) => ({ x: c.x + a.x, y: c.y + a.y }));
+}
+
+function mulberry(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class Game {
+  board: (Kind | null)[][] = Array.from({ length: ROWS }, () => Array<Kind | null>(COLS).fill(null));
+  active: Active | null = null;
+  hold: Kind | null = null;
+  canHold = true;
+  queue: Kind[] = [];
+  score = 0;
+  lines = 0;
+  level = 1;
+  combo = -1;
+  b2b = false;
+  over = false;
+  private rng: () => number;
+
+  constructor(seed = (Math.random() * 2 ** 31) | 0) {
+    this.rng = mulberry(seed);
+    this.refill();
+    this.spawn();
+  }
+
+  private refill() {
+    while (this.queue.length < 8) {
+      const bag = [...KINDS];
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng() * (i + 1));
+        [bag[i], bag[j]] = [bag[j]!, bag[i]!];
+      }
+      this.queue.push(...bag);
+    }
+  }
+
+  next(n = 3): Kind[] {
+    return this.queue.slice(0, n);
+  }
+
+  /** Milliseconds per gravity row (guideline curve, a little gentler at the start). */
+  gravityMs(): number {
+    const l = Math.min(this.level, 20) - 1;
+    return Math.max(40, Math.round(1000 * Math.pow(0.8 - l * 0.007, l)));
+  }
+
+  fits(a: Active): boolean {
+    for (const c of cellsOf(a)) {
+      if (c.x < 0 || c.x >= COLS || c.y >= ROWS) return false;
+      if (c.y >= 0 && this.board[c.y]![c.x]) return false;
+    }
+    return true;
+  }
+
+  private place(kind: Kind) {
+    const a: Active = { kind, rot: 0, x: 3, y: kind === "I" ? 0 : 1 };
+    this.active = a;
+    if (!this.fits(a)) {
+      this.over = true;
+      return;
+    }
+    // Guideline: a fresh piece drops one row at once if it can.
+    const dropped = { ...a, y: a.y + 1 };
+    if (this.fits(dropped)) this.active = dropped;
+  }
+
+  spawn() {
+    this.refill();
+    const kind = this.queue.shift()!;
+    this.canHold = true;
+    this.place(kind);
+  }
+
+  move(dx: number): boolean {
+    if (!this.active || this.over) return false;
+    const n = { ...this.active, x: this.active.x + dx };
+    if (!this.fits(n)) return false;
+    this.active = n;
+    return true;
+  }
+
+  rotate(dir: 1 | -1): boolean {
+    const a = this.active;
+    if (!a || this.over || a.kind === "O") return false;
+    const to = (a.rot + dir + 4) % 4;
+    const table = a.kind === "I" ? KICKS_I : KICKS_JLSTZ;
+    const kicks = table[`${a.rot}>${to}`] ?? [[0, 0]];
+    for (const [kx, ky] of kicks) {
+      const n: Active = { ...a, rot: to, x: a.x + kx, y: a.y + ky };
+      if (this.fits(n)) {
+        this.active = n;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  grounded(): boolean {
+    if (!this.active) return false;
+    return !this.fits({ ...this.active, y: this.active.y + 1 });
+  }
+
+  softStep(): boolean {
+    if (!this.active || this.over) return false;
+    const n = { ...this.active, y: this.active.y + 1 };
+    if (!this.fits(n)) return false;
+    this.active = n;
+    return true;
+  }
+
+  ghostY(): number {
+    if (!this.active) return 0;
+    let y = this.active.y;
+    while (this.fits({ ...this.active, y: y + 1 })) y++;
+    return y;
+  }
+
+  /** Drops the active piece to its resting row. Returns the number of rows fallen. */
+  hardDrop(): number {
+    if (!this.active) return 0;
+    const y = this.ghostY();
+    const dist = y - this.active.y;
+    this.active = { ...this.active, y };
+    this.score += dist * 2;
+    return dist;
+  }
+
+  swapHold(): Kind | null {
+    if (!this.active || !this.canHold || this.over) return null;
+    const cur = this.active.kind;
+    const had = this.hold;
+    this.hold = cur;
+    if (had) {
+      this.place(had);
+    } else {
+      this.spawn();
+    }
+    this.canHold = false;
+    return cur;
+  }
+
+  /** Writes the active piece into the board, clears full rows, scores, and spawns the next piece. */
+  lock(): LockResult | null {
+    if (!this.active || this.over) return null;
+    const a = this.active;
+    const cells = cellsOf(a);
+    for (const c of cells) if (c.y >= 0) this.board[c.y]![c.x] = a.kind;
+    const rows: number[] = [];
+    for (let y = 0; y < ROWS; y++) if (this.board[y]!.every(Boolean)) rows.push(y);
+    let points = 0;
+    let allClear = false;
+    if (rows.length) {
+      for (const y of rows) this.board.splice(y, 1);
+      for (let i = 0; i < rows.length; i++) this.board.unshift(Array<Kind | null>(COLS).fill(null));
+      this.combo += 1;
+      const base = [0, 100, 300, 500, 800][rows.length]!;
+      const hard = rows.length === 4;
+      points = base * this.level + (this.b2b && hard ? Math.floor((base * this.level) / 2) : 0) + 50 * this.combo * this.level;
+      this.b2b = hard;
+      allClear = this.board.every((r) => r.every((c) => !c));
+      if (allClear) points += 1500 * this.level;
+      this.lines += rows.length;
+      this.level = 1 + Math.floor(this.lines / 10);
+      this.score += points;
+    } else {
+      this.combo = -1;
+    }
+    this.active = null;
+    const result: LockResult = { kind: a.kind, cells, rows, points, combo: this.combo, b2b: this.b2b, allClear };
+    return result;
+  }
+}

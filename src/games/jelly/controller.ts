@@ -1,0 +1,349 @@
+// Game loop + input for Jelly Stack: engine rules on the outside, JellyView on the inside.
+import { cellsOf, Game, type Kind } from "./engine";
+import { JellyView } from "./scene";
+
+export type Hud = {
+  started: boolean;
+  paused: boolean;
+  over: boolean;
+  score: number;
+  lines: number;
+  level: number;
+  best: number;
+  hold: Kind | null;
+  canHold: boolean;
+  next: Kind[];
+  toast: string | null;
+  toastId: number;
+};
+
+export type Action = "left" | "right" | "down" | "rotate" | "rotateCcw" | "drop" | "hold";
+
+const BEST_KEY = "bitefun-jelly-best";
+const DAS = 0.155;
+const ARR = 0.035;
+const LOCK_DELAY = 0.5;
+const MAX_RESETS = 15;
+
+export class JellyController {
+  game = new Game();
+  view: JellyView;
+  private onHud: (h: Hud) => void;
+  private raf = 0;
+  private last = 0;
+  private started = false;
+  private paused = false;
+  private phase: "idle" | "play" | "wait" | "over" = "idle";
+  private waitFor = 0;
+  private pendingRows: number[] | null = null;
+  private dropAcc = 0;
+  private lockT = 0;
+  private resets = 0;
+  private held = { left: false, right: false, down: false };
+  private dasT = 0;
+  private dasDir = 0;
+  private best = 0;
+  private toast: string | null = null;
+  private toastId = 0;
+  private keydown: (e: KeyboardEvent) => void;
+  private keyup: (e: KeyboardEvent) => void;
+  private blur: () => void;
+
+  constructor(host: HTMLElement, onHud: (h: Hud) => void) {
+    this.onHud = onHud;
+    this.view = new JellyView(host);
+    try {
+      this.best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    } catch {
+      this.best = 0;
+    }
+    this.keydown = (e) => this.onKey(e, true);
+    this.keyup = (e) => this.onKey(e, false);
+    this.blur = () => {
+      this.held = { left: false, right: false, down: false };
+    };
+    window.addEventListener("keydown", this.keydown);
+    window.addEventListener("keyup", this.keyup);
+    window.addEventListener("blur", this.blur);
+    this.last = performance.now();
+    const loop = (t: number) => {
+      this.raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (t - this.last) / 1000);
+      this.last = t;
+      this.tick(dt);
+    };
+    this.raf = requestAnimationFrame(loop);
+    this.emit();
+  }
+
+  // ---- public controls ----------------------------------------------------------------------
+
+  start() {
+    this.view.reset();
+    this.game = new Game();
+    this.started = true;
+    this.paused = false;
+    this.phase = "play";
+    this.pendingRows = null;
+    this.dropAcc = 0;
+    this.lockT = 0;
+    this.resets = 0;
+    this.toast = null;
+    this.syncActive(true);
+    this.emit();
+  }
+
+  togglePause() {
+    if (!this.started || this.phase === "over") return;
+    this.paused = !this.paused;
+    this.emit();
+  }
+
+  press(a: Action) {
+    this.act(a, true);
+  }
+
+  release(a: Action) {
+    this.act(a, false);
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener("keydown", this.keydown);
+    window.removeEventListener("keyup", this.keyup);
+    window.removeEventListener("blur", this.blur);
+    this.view.destroy();
+  }
+
+  // ---- input --------------------------------------------------------------------------------
+
+  private onKey(e: KeyboardEvent, down: boolean) {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    const map: Record<string, Action | undefined> = {
+      ArrowLeft: "left",
+      KeyA: "left",
+      ArrowRight: "right",
+      KeyD: "right",
+      ArrowDown: "down",
+      KeyS: "down",
+      ArrowUp: "rotate",
+      KeyW: "rotate",
+      KeyX: "rotate",
+      KeyZ: "rotateCcw",
+      ControlLeft: "rotateCcw",
+      Space: "drop",
+      KeyC: "hold",
+      ShiftLeft: "hold",
+      ShiftRight: "hold",
+    };
+    const a = map[e.code];
+    if (a) {
+      e.preventDefault();
+      if (down && e.repeat && a !== "down") return;
+      this.act(a, down);
+      return;
+    }
+    if (!down) return;
+    if (e.code === "KeyP" || e.code === "Escape") {
+      e.preventDefault();
+      this.togglePause();
+    } else if (e.code === "Enter" || e.code === "KeyR") {
+      if (!this.started || this.phase === "over" || e.code === "KeyR") {
+        e.preventDefault();
+        this.start();
+      }
+    }
+  }
+
+  private act(a: Action, down: boolean) {
+    if (a === "left" || a === "right") {
+      this.held[a] = down;
+      if (down) {
+        this.held[a === "left" ? "right" : "left"] = false;
+        this.dasDir = a === "left" ? -1 : 1;
+        this.dasT = 0;
+        this.shift(this.dasDir);
+      } else if (this.dasDir === (a === "left" ? -1 : 1)) {
+        this.dasDir = this.held.left ? -1 : this.held.right ? 1 : 0;
+        this.dasT = 0;
+      }
+      return;
+    }
+    if (a === "down") {
+      this.held.down = down;
+      return;
+    }
+    if (!down || this.phase !== "play" || this.paused || !this.game.active) return;
+    if (a === "rotate" || a === "rotateCcw") {
+      const dir = a === "rotate" ? 1 : -1;
+      if (this.game.rotate(dir)) {
+        this.afterMove({ rotate: dir });
+      }
+    } else if (a === "drop") {
+      const dist = this.game.hardDrop();
+      this.syncActive(false, { drop: dist > 0 });
+      this.lockNow(Math.min(34, 6 + dist * 1.4));
+    } else if (a === "hold") {
+      const swapped = this.game.swapHold();
+      if (swapped) {
+        this.view.discardActive();
+        if (this.game.over) this.finish();
+        else this.syncActive(true);
+        this.dropAcc = 0;
+        this.lockT = 0;
+        this.resets = 0;
+        this.emit();
+      }
+    }
+  }
+
+  private shift(dx: number) {
+    if (this.phase !== "play" || this.paused || !this.game.active) return;
+    if (this.game.move(dx)) this.afterMove({});
+  }
+
+  private afterMove(opts: { rotate?: 1 | -1 }) {
+    if (this.game.grounded() && this.resets < MAX_RESETS) {
+      this.lockT = 0;
+      this.resets++;
+    }
+    this.syncActive(false, opts);
+  }
+
+  private syncActive(spawn: boolean, opts: { rotate?: 1 | -1; drop?: boolean } = {}) {
+    const a = this.game.active;
+    if (!a) return;
+    this.view.setActive(a.kind, cellsOf(a), { spawn, rotate: opts.rotate ?? 0, drop: opts.drop });
+    const gy = this.game.ghostY();
+    this.view.setGhost(a.kind, cellsOf({ ...a, y: gy }));
+  }
+
+  // ---- loop ---------------------------------------------------------------------------------
+
+  private tick(dt: number) {
+    if (this.paused || !this.started) return;
+    if (this.phase === "wait") {
+      if (this.pendingRows) {
+        if (this.view.dropping()) return;
+        this.view.clearRows(this.pendingRows);
+        this.pendingRows = null;
+      }
+      this.waitFor -= dt;
+      if (this.waitFor <= 0) this.nextPiece();
+      return;
+    }
+    if (this.phase !== "play" || !this.game.active) return;
+
+    // sideways auto-repeat
+    if (this.dasDir) {
+      this.dasT += dt;
+      if (this.dasT >= DAS) {
+        let n = Math.floor((this.dasT - DAS) / ARR) + 1;
+        this.dasT -= n * ARR;
+        while (n-- > 0) this.shift(this.dasDir);
+      }
+    }
+
+    // gravity
+    const base = this.game.gravityMs() / 1000;
+    const interval = this.held.down ? Math.min(base, 0.04) : base;
+    this.dropAcc += dt;
+    while (this.dropAcc >= interval) {
+      this.dropAcc -= interval;
+      if (this.game.softStep()) {
+        if (this.held.down) {
+          this.game.score += 1;
+          this.emit();
+        }
+        this.syncActive(false);
+      } else {
+        this.dropAcc = 0;
+        break;
+      }
+    }
+
+    // lock delay
+    if (this.game.grounded()) {
+      this.lockT += dt;
+      if (this.lockT >= LOCK_DELAY || (this.held.down && this.lockT >= 0.12)) this.lockNow(2);
+    } else this.lockT = 0;
+  }
+
+  private lockNow(impact: number) {
+    const res = this.game.lock();
+    if (!res) return;
+    this.lockT = 0;
+    this.resets = 0;
+    this.dropAcc = 0;
+    this.view.lockActive(impact);
+    this.view.setGhost(null, []);
+    if (res.rows.length) {
+      this.pendingRows = res.rows;
+      this.phase = "wait";
+      this.waitFor = 0.62;
+      const names = ["", "Single", "Double", "Triple", "JELLY QUAD"];
+      const bits = [names[res.rows.length]!];
+      if (res.combo > 0) bits.push(`combo ×${res.combo}`);
+      if (res.allClear) bits.push("all clear!");
+      this.say(bits.join(" · ") + `  +${res.points}`);
+    } else {
+      this.phase = "wait";
+      this.waitFor = 0.1;
+    }
+    this.best = Math.max(this.best, this.game.score);
+    this.saveBest();
+    this.emit();
+  }
+
+  private nextPiece() {
+    this.game.spawn();
+    if (this.game.over) {
+      this.finish();
+      return;
+    }
+    this.phase = "play";
+    this.syncActive(true);
+    this.emit();
+  }
+
+  private finish() {
+    this.phase = "over";
+    this.view.shiver();
+    this.view.setGhost(null, []);
+    this.best = Math.max(this.best, this.game.score);
+    this.saveBest();
+    this.emit();
+  }
+
+  private saveBest() {
+    try {
+      localStorage.setItem(BEST_KEY, String(this.best));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private say(text: string) {
+    this.toast = text;
+    this.toastId++;
+  }
+
+  private emit() {
+    const g = this.game;
+    this.onHud({
+      started: this.started,
+      paused: this.paused,
+      over: this.phase === "over",
+      score: g.score,
+      lines: g.lines,
+      level: g.level,
+      best: Math.max(this.best, g.score),
+      hold: g.hold,
+      canHold: g.canHold,
+      next: g.next(3),
+      toast: this.toast,
+      toastId: this.toastId,
+    });
+  }
+}
