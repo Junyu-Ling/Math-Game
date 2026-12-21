@@ -399,12 +399,12 @@ function FeatTag({ on }: { on?: boolean }) {
 
 function Pro2048Tile({ n, featured }: { n: string; featured?: boolean }) {
   return (
-    <a className={`game-card${featured ? " featured" : ""}`} href="https://2048pro.online" target="_blank" rel="noopener noreferrer">
+    <a className={`game-card${featured ? " featured" : ""}`} href="https://2048pro.figma.site" target="_blank" rel="noopener noreferrer">
       <FeatTag on={featured} />
       <div>
         <div className="idx">{n} / 2048</div>
         <h2>2048 Pro</h2>
-        <p>A 2048 puzzle on 2048pro.online. Slide tiles and merge matching numbers.</p>
+        <p>A 2048 puzzle on 2048pro.figma.site. Slide tiles and merge matching numbers.</p>
         <div className="preview-row preview-2048" aria-hidden>
           <span className="t2">2</span>
           <span className="t4">4</span>
