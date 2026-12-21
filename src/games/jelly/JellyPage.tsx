@@ -192,7 +192,7 @@ export function JellyPage() {
         <Pad ctl={ctl} a="rotate" label="Rotate">↻</Pad>
         <Pad ctl={ctl} a="right" label="Move right">▶</Pad>
         <Pad ctl={ctl} a="down" label="Soft drop">▼</Pad>
-        <Pad ctl={ctl} a="drop" label="Hard drop">⤓</Pad>
+        <Pad ctl={ctl} a="drop" label="Fast drop">⤓</Pad>
         <Pad ctl={ctl} a="hold" label="Hold">HOLD</Pad>
       </div>
     </div>
