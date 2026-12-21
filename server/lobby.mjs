@@ -1871,7 +1871,7 @@ export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", tim
         else soonest = rec.cpuReadyAt - Date.now();
       }
       if (rec?.endsAt) {
-        const until = rec.endsAt - Date.now();
+        const until = arrangeDueAt(rec) - Date.now();
         if (until > 0) soonest = soonest > 0 ? Math.min(soonest, until) : until;
       }
       // Shared snake must keep stepping. A long idle wait left the world frozen until
@@ -1991,9 +1991,19 @@ async function withRoomLock(roomId, fn, opts = {}) {
   }
 }
 
+// A tap in the last second of the Da Vinci arrange window is already on its way when the clock hits 0.
+// Expiring exactly at endsAt finished the round first and the tap fell back to the default slot, so the
+// server waits a short grace period (client ticks also carry the final slot choice).
+const CODA_ARRANGE_GRACE_MS = 600;
+function arrangeDueAt(room) {
+  if (!room?.endsAt) return 0;
+  const grace = room.game === "coda" && room.state?.phase === "arrange" ? CODA_ARRANGE_GRACE_MS : 0;
+  return room.endsAt + grace;
+}
+
 async function expireArrange(room, force = false) {
   const skewMs = force ? 120 : 0;
-  if (!room?.endsAt || Date.now() + skewMs < room.endsAt) return;
+  if (!room?.endsAt || Date.now() + skewMs < arrangeDueAt(room)) return;
   // Every table, snake included, steps under the room lock. The unlocked snake tick used to lose
   // steps and aims to concurrent writers (the world ran at ~60% speed, so every client drifted
   // away from the server and "ate" food the server never gave it).
@@ -2052,7 +2062,7 @@ async function applySnakeControl(user, action) {
 async function expireArrangeCore(room, force = false) {
   // Client "tick" may run a hair early — allow a tiny skew, never skip the deadline entirely.
   const skewMs = force ? 120 : 0;
-  const due = Boolean(room.endsAt && Date.now() + skewMs >= room.endsAt);
+  const due = Boolean(room.endsAt && Date.now() + skewMs >= arrangeDueAt(room));
   if (!due) return;
   if (room.game === "coda") {
     if (room.state.phase === "arrange") {
@@ -2885,6 +2895,27 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
     return publicRoom(room, user.id);
   }
   if (action && action.type === "tick") {
+    // The ticking client reports the slot(s) it is showing, so a last-second tap that is still in flight
+    // (or was lost) cannot make the table fall back to the default slot.
+    if (room.game === "coda" && room.state?.phase === "arrange" && Array.isArray(action.slots) && action.slots.length) {
+      const prior = room.state;
+      for (const s of action.slots.slice(-8)) {
+        if (!s || typeof s !== "object") continue;
+        try {
+          room.state = mods.coda.applyAction(room.state, user.id, {
+            type: "slot",
+            index: Number(s.index),
+            tileId: s.tileId,
+            leftId: s.leftId ?? null,
+            rightId: s.rightId ?? null,
+          });
+        } catch {}
+      }
+      if (room.state !== prior) {
+        room.seq = (room.seq || 0) + 1;
+        await saveRoom(room, { skipRemember: true });
+      }
+    }
     await expireArrangeCore(room, true);
     return publicRoom(room, user.id);
   }

@@ -471,7 +471,8 @@ type Optimistic =
       leftId: string | null;
       rightId: string | null;
     }
-  | { kind: "select"; at: number; playerId: string; index: number; logLen: number };
+  | { kind: "select"; at: number; playerId: string; index: number; logLen: number }
+  | { kind: "again"; at: number; logLen: number };
 
 const OPTIMISTIC_MS = 2500;
 
@@ -540,6 +541,9 @@ function overlayOptimistic(view: CodaState, youId: string | null, pending: Optim
       } else if (v.pending?.id === o.tileId && v.pendingSlot !== o.index) {
         v = setPendingSlot(v, o.index, youId, o.tileId, o.leftId, o.rightId);
       }
+    } else if (o.kind === "again") {
+      // HIT AGAIN: an older snapshot (still "continue") must not undo the tap while the server catches up.
+      if (v.phase === "continue" && v.log.length === o.logLen && currentPlayer(v).id === youId) v = continueGuess(v);
     } else if (v.phase === "guess" && v.log.length === o.logLen && currentPlayer(v).id === youId) {
       if (v.selected?.playerId !== o.playerId || v.selected.index !== o.index) {
         v = selectTile(v, o.playerId, o.index);
@@ -570,6 +574,8 @@ export function DaVinciPage() {
   const clockOffsetRef = useRef(0);
   const clockSamplesRef = useRef<number[]>([]);
   const optimisticRef = useRef<Optimistic[]>([]);
+  /** Latest table the server confirmed, before any local optimistic overlay. */
+  const serverViewRef = useRef<CodaState | null>(null);
   const prevLog = useRef(0);
   const online = Boolean(codaRoom);
   usePracticeAbandon("coda", !online && state ? state : null);
@@ -661,8 +667,30 @@ export function DaVinciPage() {
           logLen: state.log.length,
         });
         setState((s) => (s ? selectTile(s, action.playerId, action.index) : s));
+      } else if (action.type === "continue" && state && myTurn && state.phase === "continue") {
+        optimisticRef.current.push({ kind: "again", at: Date.now(), logLen: state.log.length });
+        setState((s) => (s ? continueGuess(s) : s));
       }
-      lobby.sendAction(action).catch(() => {});
+      const send = () => lobby.sendAction(action);
+      if ((action.type === "continue" || action.type === "stay") && state?.phase === "continue") {
+        // HIT AGAIN / STAY are only valid in the "continue" phase, so repeating them is harmless.
+        // A lost or failed request used to leave the table frozen with the button doing nothing.
+        const sentLog = state.log.length;
+        const sentArrange = state.arrangeId;
+        const stuck = () => {
+          const s = serverViewRef.current;
+          return Boolean(s && s.phase === "continue" && s.log.length === sentLog && s.arrangeId === sentArrange);
+        };
+        const attempt = (left: number) => {
+          send().catch(() => {
+            if (left > 0) window.setTimeout(() => stuck() && attempt(left - 1), 400);
+          });
+          if (left > 0) window.setTimeout(() => stuck() && attempt(left - 1), 1500);
+        };
+        attempt(2);
+        return;
+      }
+      send().catch(() => {});
       return;
     }
     if (action.type === "draw") setState((s) => (s ? drawCard(s, action.color) : s));
@@ -718,6 +746,7 @@ export function DaVinciPage() {
     const deadline = online ? (roomEnds ?? Date.now()) : Date.now() + ARRANGE_MS;
     // Online the countdown runs on the server clock, so a fast/slow device clock cannot end it early or late.
     const nowMs = () => Date.now() + (online ? clockOffsetRef.current : 0);
+    const arrangeId = state?.arrangeId;
     let id = 0;
     let lastTick = 0;
     const tick = () => {
@@ -733,9 +762,14 @@ export function DaVinciPage() {
       // their tile in the wrong slot and it jumped when the real table arrived. Ask the server
       // (it also wakes on its own at the deadline) and keep asking until it answers.
       const t = Date.now();
-      if (t - lastTick >= 600) {
+      if (t - lastTick >= 300) {
         lastTick = t;
-        lobby.sendAction({ type: "tick" }).catch(() => {});
+        // Report the slot(s) this player is showing, in tap order. A last-second tap that is still in
+        // flight (or arrived out of order) can then never leave the server on its default slot.
+        const slots = optimisticRef.current
+          .filter((o): o is Extract<Optimistic, { kind: "slot" }> => o.kind === "slot" && o.arrangeId === arrangeId)
+          .map((o) => ({ index: o.index, tileId: o.tileId, leftId: o.leftId, rightId: o.rightId }));
+        lobby.sendAction(slots.length ? { type: "tick", slots } : { type: "tick" }).catch(() => {});
       }
     };
     tick();
@@ -893,6 +927,7 @@ export function DaVinciPage() {
       if (samples.length > 8) samples.shift();
       clockOffsetRef.current = Math.max(...samples);
     }
+    serverViewRef.current = view;
     const nowMs = Date.now();
     optimisticRef.current = optimisticRef.current.filter(
       (o) => nowMs - o.at <= (o.kind === "slot" ? ARRANGE_MS + 3000 : OPTIMISTIC_MS),
