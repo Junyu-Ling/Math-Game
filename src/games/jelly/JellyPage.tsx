@@ -26,6 +26,7 @@ const EMPTY: Hud = {
   next: [],
   toast: null,
   toastId: 0,
+  muted: false,
 };
 
 function Mini({ kind, dim }: { kind: Kind | null; dim?: boolean }) {
@@ -192,12 +193,15 @@ export function JellyPage() {
         <button type="button" className="jelly-pause" onClick={() => ctl.current?.togglePause()}>
           {hud.paused ? "Resume" : "Pause"}
         </button>
+        <button type="button" className="jelly-mute" onClick={() => ctl.current?.toggleMute()}>
+          {hud.muted ? "Sound off" : "Sound on"}
+        </button>
         <div className="jelly-keys">
           <b>← →</b> move · <b>↑ / X</b> rotate · <b>Z</b> rotate back
           <br />
           <b>↓</b> soft drop · <b>Space</b> fast drop
           <br />
-          <b>C / Shift</b> hold · <b>P</b> pause
+          <b>C / Shift</b> hold · <b>P</b> pause · <b>M</b> sound
         </div>
       </aside>
 
@@ -248,6 +252,9 @@ export function JellyPage() {
         <Pad ctl={ctl} a="hold" label="Hold">HOLD</Pad>
         <button type="button" className="jelly-pad-pause" onClick={() => ctl.current?.togglePause()}>
           {hud.paused ? "▶" : "II"}
+        </button>
+        <button type="button" className="jelly-mute jelly-pad-mute" onClick={() => ctl.current?.toggleMute()}>
+          {hud.muted ? "Off" : "On"}
         </button>
       </div>
     </div>

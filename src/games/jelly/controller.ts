@@ -1,6 +1,7 @@
 // Game loop + input for Jelly Stack: engine rules on the outside, JellyView on the inside.
 import { cellsOf, Game, type Kind } from "./engine";
 import { JellyView } from "./scene";
+import { JellySfx } from "./sfx";
 
 export type Hud = {
   started: boolean;
@@ -15,6 +16,7 @@ export type Hud = {
   next: Kind[];
   toast: string | null;
   toastId: number;
+  muted: boolean;
 };
 
 export type Action = "left" | "right" | "down" | "rotate" | "rotateCcw" | "drop" | "hold";
@@ -34,6 +36,7 @@ const FAST_FALL = 0.026;
 export class JellyController {
   game = new Game();
   view: JellyView;
+  private sfx = new JellySfx();
   private onHud: (h: Hud) => void;
   private raf = 0;
   private last = 0;
@@ -100,6 +103,13 @@ export class JellyController {
     this.resets = 0;
     this.toast = null;
     this.syncActive(true);
+    this.sfx.unlock();
+    this.emit();
+  }
+
+  toggleMute() {
+    this.sfx.setMuted(!this.sfx.muted);
+    if (!this.sfx.muted) this.sfx.unlock();
     this.emit();
   }
 
@@ -110,6 +120,7 @@ export class JellyController {
   }
 
   press(a: Action) {
+    this.sfx.unlock();
     this.act(a, true);
   }
 
@@ -123,6 +134,7 @@ export class JellyController {
     window.removeEventListener("keyup", this.keyup);
     window.removeEventListener("blur", this.blur);
     this.view.destroy();
+    this.sfx.close();
   }
 
   // ---- input --------------------------------------------------------------------------------
@@ -150,12 +162,16 @@ export class JellyController {
     const a = map[e.code];
     if (a) {
       e.preventDefault();
+      if (down) this.sfx.unlock();
       if (down && e.repeat && a !== "down") return;
       this.act(a, down);
       return;
     }
     if (!down) return;
-    if (e.code === "KeyP" || e.code === "Escape") {
+    if (e.code === "KeyM") {
+      e.preventDefault();
+      this.toggleMute();
+    } else if (e.code === "KeyP" || e.code === "Escape") {
       e.preventDefault();
       this.togglePause();
     } else if (e.code === "Enter" || e.code === "KeyR") {
@@ -188,6 +204,7 @@ export class JellyController {
     if (a === "rotate" || a === "rotateCcw") {
       const dir = a === "rotate" ? 1 : -1;
       if (this.game.rotate(dir)) {
+        this.sfx.rotate();
         this.afterMove({ rotate: dir });
       }
     } else if (a === "drop") {
@@ -196,10 +213,12 @@ export class JellyController {
         this.fastFall = true;
         this.fastDist = 0;
         this.dropAcc = 0;
+        this.sfx.drop();
       }
     } else if (a === "hold") {
       const swapped = this.game.swapHold();
       if (swapped) {
+        this.sfx.hold();
         this.view.discardActive();
         if (this.game.over) this.finish();
         else this.syncActive(true);
@@ -214,8 +233,13 @@ export class JellyController {
 
   private shift(dx: number) {
     if (this.phase !== "play" || this.paused || !this.game.active) return;
-    if (this.game.move(dx)) this.afterMove({});
-    else this.view.bump(dx);
+    if (this.game.move(dx)) {
+      this.sfx.move();
+      this.afterMove({});
+    } else {
+      this.sfx.bump();
+      this.view.bump(dx);
+    }
   }
 
   private afterMove(opts: { rotate?: 1 | -1 }) {
@@ -243,6 +267,7 @@ export class JellyController {
       if (this.pendingRows) {
         // Rows are only cleared once every jelly has actually come to rest in its cell.
         if (this.view.dropping() || !this.view.settled()) return;
+        this.sfx.pop(this.pendingRows.length);
         this.view.clearRows(this.pendingRows);
         this.pendingRows = null;
       }
@@ -297,7 +322,10 @@ export class JellyController {
 
     // touch-down feedback the moment the piece meets the stack
     const grounded = this.game.grounded();
-    if (grounded && !this.wasGrounded) this.view.touch(this.fastFall ? 10 : 3);
+    if (grounded && !this.wasGrounded) {
+      this.view.touch(this.fastFall ? 10 : 3);
+      this.sfx.touch(this.fastFall);
+    }
     this.wasGrounded = grounded;
 
     // lock delay
@@ -314,6 +342,7 @@ export class JellyController {
     this.resets = 0;
     this.dropAcc = 0;
     this.fastFall = false;
+    this.sfx.lock(impact);
     this.view.lockActive(impact, res.cells);
     this.view.setGhost(null, []);
     if (res.rows.length) {
@@ -347,6 +376,7 @@ export class JellyController {
 
   private finish() {
     this.phase = "over";
+    this.sfx.over();
     this.view.shiver();
     this.view.setGhost(null, []);
     this.best = Math.max(this.best, this.game.score);
@@ -382,6 +412,7 @@ export class JellyController {
       next: g.next(3),
       toast: this.toast,
       toastId: this.toastId,
+      muted: this.sfx.muted,
     });
   }
 }
