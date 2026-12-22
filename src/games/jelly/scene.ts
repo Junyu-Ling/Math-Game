@@ -496,36 +496,26 @@ export class JellyView {
     }
   }
 
-  /** Cells slide off a too-tall cliff one by one: each tips over the edge and plops onto the lower side. */
-  slump(moves: { kind: Kind; from: Cell; to: Cell }[]) {
+  /** A whole jelly slides off a too-tall cliff and falls as one piece onto the lower side. */
+  slump(moves: { kind: Kind; from: Cell[]; dx: number; dy: number }[]) {
     moves.forEach((m, i) => {
-      const p = this.pieces.find((q) => !q.active && q.cells.some((c) => c.x === m.from.x && c.y === m.from.y));
+      const hit = m.from[0];
+      if (!hit) return;
+      const p = this.pieces.find((q) => !q.active && q.cells.some((c) => c.x === hit.x && c.y === hit.y));
       if (!p) return;
-      let mover = p;
-      if (p.cells.length > 1) {
-        const off = { x: p.pos.x - p.target.x, y: p.pos.y - p.target.y };
-        const rest = p.cells.filter((c) => c.x !== m.from.x || c.y !== m.from.y);
-        this.dispose(p);
-        for (const comp of components(rest)) {
-          const np = this.makePiece(p.kind, comp, false);
-          np.pos.set(np.target.x + off.x, np.target.y + off.y);
-          np.sv += 1.2;
-          np.lv += (m.to.x > m.from.x ? -1 : 1) * 3;
-          np.settle = true;
-        }
-        mover = this.makePiece(p.kind, [m.from], false);
-        mover.pos.set(mover.target.x + off.x, mover.target.y + off.y);
-      }
-      this.retarget(mover, [m.to]);
-      mover.fall = 0.15 + Math.min(i, 8) * 0.08;
-      mover.falling = true;
-      mover.settle = false;
-      mover.vel.set(0, 4);
-      mover.lv += (m.to.x > m.from.x ? 1 : -1) * 6;
-      mover.sv -= 1.5;
-      mover.awake = true;
+      this.retarget(
+        p,
+        p.cells.map((c) => ({ x: c.x + m.dx, y: c.y + m.dy })),
+      );
+      p.fall = 0.12 + Math.min(i, 6) * 0.1;
+      p.falling = true;
+      p.settle = false;
+      p.vel.set(m.dx * 3.2, 2.4);
+      p.lv += m.dx * 7;
+      p.sv -= 1.2;
+      p.awake = true;
     });
-    if (moves.length) this.shakeT = Math.max(this.shakeT, 0.2);
+    if (moves.length) this.shakeT = Math.max(this.shakeT, 0.22);
     this.updateGridLookup();
   }
 
