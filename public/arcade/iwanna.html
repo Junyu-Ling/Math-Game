@@ -231,9 +231,9 @@ function build(id) {
     spikes.push({ x: 280, y: 228, w: 16, h: 20, dir: "up", lure: true, homeX: 280, homeY: 228, peak: 16, phase: "wait", t: 0, shift: 0 });
     portals.push({ x: 352, y: 118, w: 22, h: 32, to: 2 });
   } else if (id === 2) {
-    g(0, 0, 400, 16); g(0, 200, 150, 40); g(242, 188, 158, 52);
-    // The lip looks like the path continues. It shakes, then drops away, and the gap has to be jumped.
-    solids.push({ x: 150, y: 200, w: 34, h: 16, grass: true, vanish: true, phase: "idle", t: 0, ox: 0 });
+    g(0, 0, 400, 16); g(0, 200, 64, 40); g(92, 200, 58, 40); g(242, 188, 158, 52);
+    // Same platform, one short middle slice. It looks solid until the player walks up, then it drops out.
+    solids.push({ x: 64, y: 200, w: 28, h: 40, grass: true, vanish: true, phase: "idle", t: 0, ox: 0 });
     spikes.push({ x: 158, y: 226, w: 56, h: 14, dir: "up", backstab: true, homeX: 158, homeY: 226, peak: 202, stabY: 174, phase: "rest", t: 20 });
     spikes.push({ x: 228, y: 148, w: 14, h: 50, dir: "left", patrol: true, minX: 156, maxX: 276, vx: -1.35, pause: 0 });
     plat = { x: 118, y: 188, w: 50, h: 12, vx: 0.8, boost: false, boostAt: 168, limit: 180, prev: 118 };
@@ -386,7 +386,7 @@ function updateWorld() {
     if (!s.vanish || s.on === false) continue;
     if (s.phase === "idle") {
       const near = player.x + player.w > s.x - 10 && player.x < s.x + s.w && player.y + player.h >= s.y - 2 && player.y < s.y + s.h + 8;
-      if (near) { s.phase = "shake"; s.t = 16; }
+      if (near) { s.phase = "shake"; s.t = 10; }
     } else if (s.phase === "shake") {
       s.ox = Math.sin(frame * 1.7) * 1.5;
       if (--s.t <= 0) { s.on = false; s.phase = "gone"; s.ox = 0; }
