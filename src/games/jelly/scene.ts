@@ -496,6 +496,39 @@ export class JellyView {
     }
   }
 
+  /** Cells slide off a too-tall cliff one by one: each tips over the edge and plops onto the lower side. */
+  slump(moves: { kind: Kind; from: Cell; to: Cell }[]) {
+    moves.forEach((m, i) => {
+      const p = this.pieces.find((q) => !q.active && q.cells.some((c) => c.x === m.from.x && c.y === m.from.y));
+      if (!p) return;
+      let mover = p;
+      if (p.cells.length > 1) {
+        const off = { x: p.pos.x - p.target.x, y: p.pos.y - p.target.y };
+        const rest = p.cells.filter((c) => c.x !== m.from.x || c.y !== m.from.y);
+        this.dispose(p);
+        for (const comp of components(rest)) {
+          const np = this.makePiece(p.kind, comp, false);
+          np.pos.set(np.target.x + off.x, np.target.y + off.y);
+          np.sv += 1.2;
+          np.lv += (m.to.x > m.from.x ? -1 : 1) * 3;
+          np.settle = true;
+        }
+        mover = this.makePiece(p.kind, [m.from], false);
+        mover.pos.set(mover.target.x + off.x, mover.target.y + off.y);
+      }
+      this.retarget(mover, [m.to]);
+      mover.fall = 0.15 + Math.min(i, 8) * 0.08;
+      mover.falling = true;
+      mover.settle = false;
+      mover.vel.set(0, 4);
+      mover.lv += (m.to.x > m.from.x ? 1 : -1) * 6;
+      mover.sv -= 1.5;
+      mover.awake = true;
+    });
+    if (moves.length) this.shakeT = Math.max(this.shakeT, 0.2);
+    this.updateGridLookup();
+  }
+
   /** The piece pushed sideways into a wall or another jelly: it boings back and the neighbour wobbles. */
   bump(dx: number) {
     const p = this.activePiece;
@@ -584,7 +617,7 @@ export class JellyView {
 
   private jolt(p: Piece, amount: number, direct: boolean) {
     if (amount < 0.2) return;
-    p.sv += Math.min(5.4, amount * 0.17) * (direct ? 1 : 0.8);
+    p.sv += Math.min(6, amount * 0.21) * (direct ? 1 : 0.8);
     p.lv += (Math.random() - 0.5) * Math.min(4, amount * 0.12);
     for (let i = 0; i < p.data.centers.length; i++) {
       p.offv[i * 3] = (p.offv[i * 3] ?? 0) + (Math.random() - 0.5) * amount * 0.075;
@@ -826,7 +859,7 @@ export class JellyView {
       }
     } else if (p.active || p.settle) {
       const k = p.active ? (p.chase ? 2600 : 520) : 360;
-      const c = 2 * Math.sqrt(k) * (p.active ? 0.92 : 0.8);
+      const c = 2 * Math.sqrt(k) * (p.active ? 0.92 : 0.62);
       const ax = (p.target.x - p.pos.x) * k - p.vel.x * c;
       const ay = (p.target.y - p.pos.y) * k - p.vel.y * c;
       p.vel.x += ax * dt;
@@ -844,14 +877,14 @@ export class JellyView {
 
     // soft body: squash (volume-ish preserving), lean, twist, and per-cell wobble
     const leanTarget = p.active && !p.tight ? THREE.MathUtils.clamp(-p.vel.x * 0.05, -0.4, 0.4) : 0;
-    p.sv += (-240 * p.s - 6.5 * p.sv) * dt;
+    p.sv += (-260 * p.s - 4.2 * p.sv) * dt;
     p.s += p.sv * dt;
-    p.lv += (-190 * (p.l - leanTarget) - 5.5 * p.lv) * dt;
+    p.lv += (-190 * (p.l - leanTarget) - 3.8 * p.lv) * dt;
     p.l += p.lv * dt;
     p.rzv += (-260 * p.rz - 10 * p.rzv) * dt;
     p.rz += p.rzv * dt;
     // Mashing keys must not stack up impulses into wild stretches.
-    p.s = THREE.MathUtils.clamp(p.s, -0.5, 0.45);
+    p.s = THREE.MathUtils.clamp(p.s, -0.55, 0.5);
     p.l = THREE.MathUtils.clamp(p.l, -0.5, 0.5);
     if (p.active) p.vel.x = THREE.MathUtils.clamp(p.vel.x, -14, 14);
     if (p.active && p.tight) {
@@ -861,7 +894,7 @@ export class JellyView {
     // y-stretch from vertical speed while steering
     const n = p.data.centers.length;
     for (let i = 0; i < n * 3; i++) {
-      p.offv[i] = p.offv[i]! + (-160 * p.off[i]! - 4.2 * p.offv[i]!) * dt;
+      p.offv[i] = p.offv[i]! + (-170 * p.off[i]! - 3 * p.offv[i]!) * dt;
       p.off[i] = p.off[i]! + p.offv[i]! * dt;
     }
     let energy = Math.abs(p.s) + Math.abs(p.sv) * 0.05 + Math.abs(p.l - leanTarget) + Math.abs(p.lv) * 0.05 + Math.abs(p.rz) + Math.abs(p.rzv) * 0.05;

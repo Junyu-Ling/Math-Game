@@ -70,9 +70,15 @@ const KICKS_I: Record<string, [number, number][]> = {
 
 export type Active = { kind: Kind; rot: number; x: number; y: number };
 
+/** A column standing this many cells above a neighbour is too tall for jelly and slumps. */
+export const SLUMP_DROP = 6;
+
+export type Slump = { kind: Kind; from: Cell; to: Cell };
+
 export type LockResult = {
   kind: Kind;
-  cells: Cell[]; // absolute board cells of the locked piece
+  cells: Cell[]; // absolute board cells of the locked piece, as placed
+  slumps: Slump[]; // cells that slid off a too-tall cliff afterwards, in order
   rows: number[]; // rows cleared, ascending (top to bottom)
   points: number;
   combo: number;
@@ -237,6 +243,9 @@ export class Game {
     const a = this.active;
     const cells = cellsOf(a);
     for (const c of cells) if (c.y >= 0) this.board[c.y]![c.x] = a.kind;
+    const fullNow = this.board.some((r) => r.every(Boolean));
+    // A finished row always pops as placed; jelly only slumps on placements that clear nothing.
+    const slumps = fullNow ? [] : this.slump();
     const rows: number[] = [];
     for (let y = 0; y < ROWS; y++) if (this.board[y]!.every(Boolean)) rows.push(y);
     let points = 0;
@@ -259,7 +268,39 @@ export class Game {
       this.combo = -1;
     }
     this.active = null;
-    const result: LockResult = { kind: a.kind, cells, rows, points, combo: this.combo, b2b: this.b2b, allClear };
+    const result: LockResult = { kind: a.kind, cells, slumps, rows, points, combo: this.combo, b2b: this.b2b, allClear };
     return result;
+  }
+
+  /**
+   * Jelly can't hold a cliff: while a column stands SLUMP_DROP or more cells above a neighbour,
+   * its top cell slides off onto that neighbour. Moves are returned in the order they happen.
+   */
+  private slump(): Slump[] {
+    const height = (x: number) => {
+      if (x < 0 || x >= COLS) return Infinity;
+      for (let y = 0; y < ROWS; y++) if (this.board[y]![x]) return ROWS - y;
+      return 0;
+    };
+    const moves: Slump[] = [];
+    for (let guard = 0; guard < COLS * ROWS; guard++) {
+      let best: { x: number; to: number; drop: number } | null = null;
+      for (let x = 0; x < COLS; x++) {
+        const h = height(x);
+        if (!h) continue;
+        for (const nx of [x - 1, x + 1]) {
+          const drop = h - height(nx);
+          if (drop >= SLUMP_DROP && (!best || drop > best.drop)) best = { x, to: nx, drop };
+        }
+      }
+      if (!best) break;
+      const fy = ROWS - height(best.x);
+      const ty = ROWS - height(best.to) - 1;
+      const kind = this.board[fy]![best.x]!;
+      this.board[fy]![best.x] = null;
+      this.board[ty]![best.to] = kind;
+      moves.push({ kind, from: { x: best.x, y: fy }, to: { x: best.to, y: ty } });
+    }
+    return moves;
   }
 }
