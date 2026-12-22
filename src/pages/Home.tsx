@@ -391,7 +391,7 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
 }
 
 const FEATURED_PATHS = ["/play/davinci"];
-const FEATURED_ARCADE = ["IWANNA"];
+const FEATURED_ARCADE = ["JELLY", "IWANNA"];
 
 function FeatTag({ on }: { on?: boolean }) {
   return on ? <span className="feat-tag">Featured</span> : null;
@@ -487,11 +487,14 @@ export function Home() {
           <span className="cat-note">Our headline picks. Start here.</span>
         </div>
         <div className="game-grid">
+          {ARCADE.filter((g) => g.code === "JELLY").map((g) => (
+            <ArcadeTile key={g.code} game={g} n={next()} featured />
+          ))}
           {CATALOG.filter((g) => FEATURED_PATHS.includes(g.to)).map((g) => (
             <GameTile key={g.code} game={g} n={next()} featured />
           ))}
           <Pro2048Tile n={next()} featured />
-          {ARCADE.filter((g) => FEATURED_ARCADE.includes(g.code)).map((g) => (
+          {ARCADE.filter((g) => FEATURED_ARCADE.includes(g.code) && g.code !== "JELLY").map((g) => (
             <ArcadeTile key={g.code} game={g} n={next()} featured />
           ))}
         </div>
