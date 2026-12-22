@@ -155,8 +155,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, logout, loading } = useAuth();
   const { room } = useLobby();
   const watching = Boolean(room?.spectate);
+  const { pathname } = useLocation();
+  // Jelly Stack is a tall well, so phones may hold it upright.
+  const upright = pathname === "/play/jelly";
   return (
-    <div className={`shell${watching ? " is-watching" : ""}`}>
+    <div className={`shell${watching ? " is-watching" : ""}${upright ? " allow-portrait" : ""}`}>
       <header className="topbar">
         <NavLink to="/" className="brand">
           <strong>ByteGame</strong>
@@ -185,7 +188,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <InviteToasts />
-      <RotateGate />
+      {upright ? null : <RotateGate />}
       <main>
         <StageWatch>{children}</StageWatch>
         <WatchBar />

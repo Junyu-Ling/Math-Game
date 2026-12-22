@@ -246,7 +246,7 @@ export class JellyController {
         this.view.clearRows(this.pendingRows);
         this.pendingRows = null;
       }
-      // The next piece waits for slumping jelly to land.
+      // The next piece waits until cleared jelly has finished falling into the gap.
       if (this.view.dropping()) return;
       this.view.reconcile(this.game.board);
       this.waitFor -= dt;
@@ -315,7 +315,6 @@ export class JellyController {
     this.dropAcc = 0;
     this.fastFall = false;
     this.view.lockActive(impact, res.cells);
-    this.view.slump(res.slumps);
     this.view.setGhost(null, []);
     if (res.rows.length) {
       this.pendingRows = res.rows;
@@ -323,14 +322,12 @@ export class JellyController {
       this.waitFor = 0.62;
       const names = ["", "Single", "Double", "Triple", "JELLY QUAD"];
       const bits = [names[res.rows.length]!];
-      if (res.slumps.length) bits.unshift("slump");
       if (res.combo > 0) bits.push(`combo ×${res.combo}`);
       if (res.allClear) bits.push("all clear!");
       this.say(bits.join(" · ") + `  +${res.points}`);
     } else {
       this.phase = "wait";
       this.waitFor = 0.1;
-      if (res.slumps.length) this.say("Too tall! The jelly slumps");
     }
     this.best = Math.max(this.best, this.game.score);
     this.saveBest();

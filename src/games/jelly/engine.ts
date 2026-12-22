@@ -70,16 +70,9 @@ const KICKS_I: Record<string, [number, number][]> = {
 
 export type Active = { kind: Kind; rot: number; x: number; y: number };
 
-/** A column standing this many cells above a neighbour is too tall for jelly and slumps. */
-export const SLUMP_DROP = 6;
-
-/** One whole jelly sliding off a cliff: every cell of the piece moves by the same offset. */
-export type Slump = { kind: Kind; from: Cell[]; to: Cell[]; dx: number; dy: number };
-
 export type LockResult = {
   kind: Kind;
-  cells: Cell[]; // absolute board cells of the locked piece, as placed
-  slumps: Slump[]; // whole jellies that slid off a too-tall cliff afterwards, in order
+  cells: Cell[]; // absolute board cells of the locked piece
   rows: number[]; // rows cleared, ascending (top to bottom)
   points: number;
   combo: number;
@@ -104,9 +97,6 @@ function mulberry(seed: number) {
 
 export class Game {
   board: (Kind | null)[][] = Array.from({ length: ROWS }, () => Array<Kind | null>(COLS).fill(null));
-  /** Which locked jelly owns each cell. A piece keeps its id until a clear cuts it apart. */
-  ids: (number | null)[][] = Array.from({ length: ROWS }, () => Array<number | null>(COLS).fill(null));
-  private nextId = 1;
   active: Active | null = null;
   hold: Kind | null = null;
   canHold = true;
@@ -246,30 +236,15 @@ export class Game {
     if (!this.active || this.over) return null;
     const a = this.active;
     const cells = cellsOf(a);
-    const id = this.nextId++;
-    for (const c of cells) {
-      if (c.y < 0) continue;
-      this.board[c.y]![c.x] = a.kind;
-      this.ids[c.y]![c.x] = id;
-    }
-    const fullNow = this.board.some((r) => r.every(Boolean));
-    // A finished row always pops as placed; jelly only slumps on placements that clear nothing.
-    const slumps = fullNow ? [] : this.slump();
+    for (const c of cells) if (c.y >= 0) this.board[c.y]![c.x] = a.kind;
     const rows: number[] = [];
     for (let y = 0; y < ROWS; y++) if (this.board[y]!.every(Boolean)) rows.push(y);
     let points = 0;
     let allClear = false;
     if (rows.length) {
       // Bottom-up, so earlier splices don't shift the indices of rows still to be removed.
-      for (let i = rows.length - 1; i >= 0; i--) {
-        this.board.splice(rows[i]!, 1);
-        this.ids.splice(rows[i]!, 1);
-      }
-      for (let i = 0; i < rows.length; i++) {
-        this.board.unshift(Array<Kind | null>(COLS).fill(null));
-        this.ids.unshift(Array<number | null>(COLS).fill(null));
-      }
-      this.splitCutPieces();
+      for (let i = rows.length - 1; i >= 0; i--) this.board.splice(rows[i]!, 1);
+      for (let i = 0; i < rows.length; i++) this.board.unshift(Array<Kind | null>(COLS).fill(null));
       this.combo += 1;
       const base = [0, 100, 300, 500, 800][rows.length]!;
       const hard = rows.length === 4;
@@ -284,115 +259,8 @@ export class Game {
       this.combo = -1;
     }
     this.active = null;
-    const result: LockResult = { kind: a.kind, cells, slumps, rows, points, combo: this.combo, b2b: this.b2b, allClear };
+    const result: LockResult = { kind: a.kind, cells, rows, points, combo: this.combo, b2b: this.b2b, allClear };
     return result;
   }
-
-  /** After a clear, a jelly that was cut into separate bits becomes separate jellies. */
-  private splitCutPieces() {
-    const key = (x: number, y: number) => x + "," + y;
-    // The first connected bit keeps the id; any other bit of the same id becomes a new jelly.
-    const claimed = new Set<number>();
-    const visited = new Set<string>();
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        const id = this.ids[y]![x];
-        if (id == null || visited.has(key(x, y))) continue;
-        const group: Cell[] = [{ x, y }];
-        visited.add(key(x, y));
-        for (let i = 0; i < group.length; i++) {
-          const c = group[i]!;
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-            const nx = c.x + dx;
-            const ny = c.y + dy;
-            if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
-            if (this.ids[ny]![nx] !== id || visited.has(key(nx, ny))) continue;
-            visited.add(key(nx, ny));
-            group.push({ x: nx, y: ny });
-          }
-        }
-        const use = claimed.has(id) ? this.nextId++ : id;
-        claimed.add(id);
-        if (use !== id) for (const c of group) this.ids[c.y]![c.x] = use;
-      }
-    }
-  }
-
-  private cellsOfId(id: number): Cell[] {
-    const cells: Cell[] = [];
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (this.ids[y]![x] === id) cells.push({ x, y });
-    return cells;
-  }
-
-  private canShift(id: number, cells: Cell[], dx: number, dy: number) {
-    for (const c of cells) {
-      const x = c.x + dx;
-      const y = c.y + dy;
-      if (x < 0 || x >= COLS || y >= ROWS) return false;
-      if (y < 0) continue;
-      const occ = this.ids[y]![x];
-      if (occ != null && occ !== id) return false;
-    }
-    return true;
-  }
-
-  private shiftId(id: number, dx: number, dy: number) {
-    const cells = this.cellsOfId(id);
-    const kind = this.board[cells[0]!.y]![cells[0]!.x]!;
-    for (const c of cells) {
-      this.board[c.y]![c.x] = null;
-      this.ids[c.y]![c.x] = null;
-    }
-    for (const c of cells) {
-      const y = c.y + dy;
-      if (y < 0) continue;
-      this.board[y]![c.x + dx] = kind;
-      this.ids[y]![c.x + dx] = id;
-    }
-  }
-
-  /**
-   * Jelly can't hold a cliff: while a column stands SLUMP_DROP or more cells above a neighbour,
-   * the whole jelly on top of that column slides toward the lower side and falls as one piece.
-   * A jelly that is wedged in stays put; it is never split. Moves are returned in order.
-   */
-  private slump(): Slump[] {
-    const height = (x: number) => {
-      if (x < 0 || x >= COLS) return Infinity;
-      for (let y = 0; y < ROWS; y++) if (this.board[y]![x]) return ROWS - y;
-      return 0;
-    };
-    const moves: Slump[] = [];
-    const stuck = new Set<number>();
-    for (let guard = 0; guard < COLS * ROWS; guard++) {
-      let best: { x: number; dir: number; drop: number } | null = null;
-      for (let x = 0; x < COLS; x++) {
-        const h = height(x);
-        if (!h) continue;
-        const id = this.ids[ROWS - h]![x];
-        if (id == null || stuck.has(id)) continue;
-        for (const dir of [-1, 1]) {
-          const drop = h - height(x + dir);
-          if (drop >= SLUMP_DROP && (!best || drop > best.drop)) best = { x, dir, drop };
-        }
-      }
-      if (!best) break;
-      const id = this.ids[ROWS - height(best.x)]![best.x]!;
-      const from = this.cellsOfId(id);
-      const kind = this.board[from[0]!.y]![from[0]!.x]!;
-      if (!this.canShift(id, from, best.dir, 0)) {
-        stuck.add(id);
-        continue;
-      }
-      this.shiftId(id, best.dir, 0);
-      let dy = 0;
-      while (this.canShift(id, this.cellsOfId(id), 0, 1)) {
-        this.shiftId(id, 0, 1);
-        dy++;
-      }
-      stuck.clear();
-      moves.push({ kind, from, to: this.cellsOfId(id), dx: best.dir, dy });
-    }
-    return moves;
-  }
 }
+

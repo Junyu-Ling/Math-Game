@@ -67,6 +67,7 @@ function Pad({ ctl, a, children, label }: { ctl: React.RefObject<JellyController
 export function JellyPage() {
   const host = useRef<HTMLDivElement>(null);
   const ctl = useRef<JellyController | null>(null);
+  const swipe = useRef({ id: -1, x: 0, y: 0, moved: false, axis: "" as "" | "x" | "y" });
   const [hud, setHud] = useState<Hud>(EMPTY);
   const [fail, setFail] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -102,8 +103,53 @@ export function JellyPage() {
 
   return (
     <div className="arcade-frame jelly-page">
-      <div className="jelly-host" ref={host} />
+      <div className="jelly-stage">
+      <div
+        className="jelly-host"
+        ref={host}
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse") return;
+          swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, axis: "" };
+        }}
+        onPointerMove={(e) => {
+          const s = swipe.current;
+          if (s.id !== e.pointerId) return;
+          const dx = e.clientX - s.x;
+          const dy = e.clientY - s.y;
+          if (!s.axis && Math.hypot(dx, dy) > 18) s.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+          if (s.axis === "x" && Math.abs(dx) > 28) {
+            const dir = dx > 0 ? "right" : "left";
+            ctl.current?.press(dir);
+            ctl.current?.release(dir);
+            s.x = e.clientX;
+            s.moved = true;
+          } else if (s.axis === "y" && dy > 36) {
+            ctl.current?.press("down");
+            s.moved = true;
+          } else if (s.axis === "y" && dy < -42) {
+            ctl.current?.press("drop");
+            ctl.current?.release("drop");
+            s.moved = true;
+            s.id = -1;
+          }
+        }}
+        onPointerUp={(e) => {
+          const s = swipe.current;
+          if (s.id !== e.pointerId) return;
+          ctl.current?.release("down");
+          if (!s.moved && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 16) {
+            ctl.current?.press("rotate");
+            ctl.current?.release("rotate");
+          }
+          s.id = -1;
+        }}
+        onPointerCancel={() => {
+          ctl.current?.release("down");
+          swipe.current.id = -1;
+        }}
+      />
       <Snow />
+      </div>
       {fail ? (
         <div className="jelly-overlay">
           <div className="jelly-card">
@@ -143,6 +189,9 @@ export function JellyPage() {
             <Mini key={i + k} kind={k} />
           ))}
         </div>
+        <button type="button" className="jelly-pause" onClick={() => ctl.current?.togglePause()}>
+          {hud.paused ? "Resume" : "Pause"}
+        </button>
         <div className="jelly-keys">
           <b>← →</b> move · <b>↑ / X</b> rotate · <b>Z</b> rotate back
           <br />
@@ -181,7 +230,8 @@ export function JellyPage() {
                 <button className="btn btn-go" onClick={() => ctl.current?.start()}>
                   Start
                 </button>
-                <small>Press Enter to start</small>
+                <small>Tap Start, or press Enter</small>
+                <small className="jelly-touch-hint">Swipe to move, tap to rotate, swipe up to drop</small>
               </>
             )}
           </div>
@@ -196,6 +246,9 @@ export function JellyPage() {
         <Pad ctl={ctl} a="down" label="Soft drop">▼</Pad>
         <Pad ctl={ctl} a="drop" label="Fast drop">⤓</Pad>
         <Pad ctl={ctl} a="hold" label="Hold">HOLD</Pad>
+        <button type="button" className="jelly-pad-pause" onClick={() => ctl.current?.togglePause()}>
+          {hud.paused ? "▶" : "II"}
+        </button>
       </div>
     </div>
   );

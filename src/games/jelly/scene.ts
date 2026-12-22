@@ -203,16 +203,17 @@ export class JellyView {
 
   constructor(host: HTMLElement) {
     this.host = host;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const renderer = new THREE.WebGLRenderer({ antialias: !coarse, alpha: false, powerPreference: "high-performance" });
     this.renderer = renderer;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !coarse;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const anyR = renderer as unknown as { transmissionResolutionScale?: number };
-    if ("transmissionResolutionScale" in anyR) anyR.transmissionResolutionScale = 0.6;
+    if ("transmissionResolutionScale" in anyR) anyR.transmissionResolutionScale = coarse ? 0.4 : 0.6;
     renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
     host.appendChild(renderer.domElement);
 
@@ -319,8 +320,10 @@ export class JellyView {
     const aspect = w / h;
     this.camera.aspect = aspect;
     const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const needH = WALL_TOP + 1.6;
-    const needW = COLS + 1.9;
+    // Phones crop the side decorations so the well itself stays large enough to play.
+    const tight = w < 560 || h < 560;
+    const needH = tight ? VISIBLE + 2.6 : WALL_TOP + 1.6;
+    const needW = tight ? COLS + 0.7 : COLS + 1.9;
     const dist = Math.max(needH / 2 / Math.tan(fov / 2), needW / 2 / (Math.tan(fov / 2) * aspect));
     this.camera.position.set(0, needH / 2 - 0.9 + 1.4, dist);
     this.camera.lookAt(0, needH / 2 - 0.9 - 0.4, 0);
@@ -494,29 +497,6 @@ export class JellyView {
       p.vel.y += Math.min(5, 1 + impact * 0.09);
       this.shakeT = Math.min(0.25, 0.04 + impact * 0.006);
     }
-  }
-
-  /** A whole jelly slides off a too-tall cliff and falls as one piece onto the lower side. */
-  slump(moves: { kind: Kind; from: Cell[]; dx: number; dy: number }[]) {
-    moves.forEach((m, i) => {
-      const hit = m.from[0];
-      if (!hit) return;
-      const p = this.pieces.find((q) => !q.active && q.cells.some((c) => c.x === hit.x && c.y === hit.y));
-      if (!p) return;
-      this.retarget(
-        p,
-        p.cells.map((c) => ({ x: c.x + m.dx, y: c.y + m.dy })),
-      );
-      p.fall = 0.12 + Math.min(i, 6) * 0.1;
-      p.falling = true;
-      p.settle = false;
-      p.vel.set(m.dx * 3.2, 2.4);
-      p.lv += m.dx * 7;
-      p.sv -= 1.2;
-      p.awake = true;
-    });
-    if (moves.length) this.shakeT = Math.max(this.shakeT, 0.22);
-    this.updateGridLookup();
   }
 
   /** The piece pushed sideways into a wall or another jelly: it boings back and the neighbour wobbles. */
