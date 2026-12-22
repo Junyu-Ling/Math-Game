@@ -475,9 +475,12 @@ export class JellyView {
   }
 
   /** The active piece lands and becomes part of the stack. */
-  lockActive(impact: number) {
+  lockActive(impact: number, cells: Cell[]) {
     const p = this.activePiece;
     if (!p) return;
+    // The board is the truth: the jelly takes exactly the cells the rules locked it into.
+    if (shapeSig(p.cells) !== shapeSig(cells)) this.swapShape(p, cells);
+    this.retarget(p, cells);
     this.activePiece = null;
     p.active = false;
     p.chase = false;
@@ -693,12 +696,62 @@ export class JellyView {
   landed() {
     const p = this.activePiece;
     if (!p) return true;
-    return Math.abs(p.pos.y - p.target.y) < 0.1 && Math.abs(p.pos.x - p.target.x) < 0.1;
+    return Math.abs(p.pos.y - p.target.y) < 0.1 && Math.abs(p.pos.x - p.target.x) < 0.1 && Math.abs(p.vel.y) < 1.5;
   }
 
   /** True once every locked jelly sits in its cell (rows are only cleared after this). */
   settled() {
-    return this.pieces.every((p) => p.active || p.falling || p.drop || (Math.abs(p.pos.y - p.target.y) < 0.1 && Math.abs(p.pos.x - p.target.x) < 0.1));
+    return this.pieces.every(
+      (p) => p.active || (!p.falling && !p.drop && Math.abs(p.pos.y - p.target.y) < 0.08 && Math.abs(p.pos.x - p.target.x) < 0.08 && Math.abs(p.vel.y) < 0.8),
+    );
+  }
+
+  /**
+   * Make the settled jelly match the board cell for cell: drop any jelly cell the board does not have,
+   * and grow jelly for any board cell that has none. Runs only while nothing is in the air.
+   */
+  reconcile(board: (Kind | null)[][]) {
+    if (this.dropping()) return;
+    const key = (c: Cell) => c.x + "," + c.y;
+    const covered = new Set<string>();
+    let changed = false;
+    for (const p of [...this.pieces]) {
+      if (p.active) continue;
+      const keep: Cell[] = [];
+      const drop: Cell[] = [];
+      for (const c of p.cells) {
+        if (board[c.y]?.[c.x] === p.kind && !covered.has(key(c))) keep.push(c);
+        else drop.push(c);
+      }
+      for (const c of keep) covered.add(key(c));
+      if (!drop.length) continue;
+      changed = true;
+      for (const c of drop) this.burst(worldX(c.x), worldY(c.y), p.kind);
+      this.dispose(p);
+      for (const comp of components(keep)) {
+        const np = this.makePiece(p.kind, comp, false);
+        np.sv += 0.8;
+      }
+    }
+    const missing = new Map<Kind, Cell[]>();
+    for (let y = 0; y < board.length; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const k = board[y]![x];
+        if (!k || covered.has(x + "," + y)) continue;
+        const list = missing.get(k) ?? [];
+        list.push({ x, y });
+        missing.set(k, list);
+      }
+    }
+    for (const [k, cells] of missing) {
+      changed = true;
+      for (const comp of components(cells)) {
+        const np = this.makePiece(k, comp, false);
+        np.sv += 0.8;
+      }
+    }
+    if (changed) this.updateGridLookup();
+    return changed;
   }
 
   /** Everything shivers when the stack tops out. */

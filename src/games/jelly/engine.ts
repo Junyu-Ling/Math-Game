@@ -242,7 +242,8 @@ export class Game {
     let points = 0;
     let allClear = false;
     if (rows.length) {
-      for (const y of rows) this.board.splice(y, 1);
+      // Bottom-up, so earlier splices don't shift the indices of rows still to be removed.
+      for (let i = rows.length - 1; i >= 0; i--) this.board.splice(rows[i]!, 1);
       for (let i = 0; i < rows.length; i++) this.board.unshift(Array<Kind | null>(COLS).fill(null));
       this.combo += 1;
       const base = [0, 100, 300, 500, 800][rows.length]!;

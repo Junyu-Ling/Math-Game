@@ -246,11 +246,13 @@ export class JellyController {
         this.view.clearRows(this.pendingRows);
         this.pendingRows = null;
       }
+      this.view.reconcile(this.game.board);
       this.waitFor -= dt;
       if (this.waitFor <= 0) this.nextPiece();
       return;
     }
     if (this.phase !== "play" || !this.game.active) return;
+    this.view.reconcile(this.game.board);
 
     // sideways auto-repeat
     if (this.dasDir && !this.fastFall) {
@@ -310,7 +312,7 @@ export class JellyController {
     this.resets = 0;
     this.dropAcc = 0;
     this.fastFall = false;
-    this.view.lockActive(impact);
+    this.view.lockActive(impact, res.cells);
     this.view.setGhost(null, []);
     if (res.rows.length) {
       this.pendingRows = res.rows;
