@@ -45,6 +45,8 @@ export class JellyController {
   private phase: "idle" | "play" | "wait" | "over" = "idle";
   private waitFor = 0;
   private pendingRows: number[] | null = null;
+  private pendingCombo = 0;
+  private pendingAllClear = false;
   private dropAcc = 0;
   private lockT = 0;
   private fastFall = false;
@@ -97,6 +99,8 @@ export class JellyController {
     this.paused = false;
     this.phase = "play";
     this.pendingRows = null;
+    this.pendingCombo = 0;
+    this.pendingAllClear = false;
     this.dropAcc = 0;
     this.fastFall = false;
     this.lockT = 0;
@@ -267,9 +271,11 @@ export class JellyController {
       if (this.pendingRows) {
         // Rows are only cleared once every jelly has actually come to rest in its cell.
         if (this.view.dropping() || !this.view.settled()) return;
-        this.sfx.pop(this.pendingRows.length);
+        this.sfx.pop(this.pendingRows.length, this.pendingCombo, this.pendingAllClear);
         this.view.clearRows(this.pendingRows);
         this.pendingRows = null;
+        this.pendingCombo = 0;
+        this.pendingAllClear = false;
       }
       // The next piece waits until cleared jelly has finished falling into the gap.
       if (this.view.dropping()) return;
@@ -347,6 +353,8 @@ export class JellyController {
     this.view.setGhost(null, []);
     if (res.rows.length) {
       this.pendingRows = res.rows;
+      this.pendingCombo = res.combo;
+      this.pendingAllClear = res.allClear;
       this.phase = "wait";
       this.waitFor = 0.62;
       const names = ["", "Single", "Double", "Triple", "JELLY QUAD"];

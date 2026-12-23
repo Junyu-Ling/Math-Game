@@ -1,4 +1,4 @@
-// Soft jelly sounds, made in the browser: short wet plops, wobbles and pops. No audio files.
+// Bright arcade jelly sounds, made in the browser: crisp ticks, rising chimes and clear fanfares. No audio files.
 
 const MUTE_KEY = "bitefun-jelly-mute";
 
@@ -37,26 +37,27 @@ export class JellySfx {
     const now = performance.now();
     if (now - this.lastMove < 45) return;
     this.lastMove = now;
-    this.blip(380 + Math.random() * 40, 280, 0.05, 0.045, "sine");
+    this.blip(980 + Math.random() * 60, 1240, 0.04, 0.038, "triangle");
   }
 
   rotate() {
-    this.blip(520, 340, 0.07, 0.06, "triangle");
-    this.blip(300, 460, 0.06, 0.035, "sine", 0.04);
+    this.blip(784, 1175, 0.055, 0.055, "triangle");
+    this.blip(1175, 1568, 0.05, 0.032, "sine", 0.028);
   }
 
   bump() {
-    this.blip(180, 140, 0.09, 0.08, "sine");
-    this.wobble(220, 0.12, 0.05);
+    this.blip(660, 880, 0.06, 0.055, "triangle");
+    this.blip(1320, 990, 0.045, 0.028, "sine", 0.018);
   }
 
   touch(hard: boolean) {
-    this.plop(hard ? 150 : 190, hard ? 0.11 : 0.07, hard ? 0.16 : 0.09);
+    this.tink(hard ? 587 : 698, hard ? 0.08 : 0.055, hard ? 0.11 : 0.075);
   }
 
   lock(impact: number) {
     const heavy = Math.min(1, impact / 28);
-    this.plop(130 - heavy * 30, 0.12 + heavy * 0.06, 0.12 + heavy * 0.08);
+    this.tink(523 + heavy * 90, 0.09, 0.09 + heavy * 0.03);
+    this.blip(1046, 1318, 0.07, 0.04, "sine", 0.02);
   }
 
   drop() {
@@ -64,18 +65,27 @@ export class JellySfx {
   }
 
   hold() {
-    this.blip(260, 180, 0.08, 0.06, "triangle");
-    this.blip(200, 320, 0.07, 0.04, "sine", 0.05);
+    this.blip(698, 1046, 0.06, 0.05, "triangle");
+    this.blip(1046, 1397, 0.055, 0.032, "sine", 0.035);
   }
 
-  pop(rows: number) {
+  pop(rows: number, combo = 0, allClear = false) {
     const n = Math.max(1, Math.min(4, rows));
-    for (let i = 0; i < n; i++) this.burst(0.02 + i * 0.07, 700 + i * 90);
+    const lift = 1 + Math.min(4, combo) * 0.04;
+    const notes = [784, 988, 1175, 1568, 1976];
+    for (let i = 0; i < n + 1; i++) this.chime(notes[i]! * lift, 0.13, 0.068, i * 0.052);
+    this.sparkle(0.01, 0.07 + n * 0.018);
+    if (n >= 3) this.chime(2093 * lift, 0.16, 0.05, 0.2);
+    if (n >= 4 || allClear) {
+      this.chime(2349, 0.18, 0.055, 0.26);
+      this.chime(2637, 0.22, 0.048, 0.32);
+      this.sparkle(0.28, 0.08);
+    }
   }
 
   over() {
-    this.blip(320, 140, 0.28, 0.1, "sine");
-    this.wobble(160, 0.32, 0.06);
+    this.blip(988, 784, 0.14, 0.06, "triangle");
+    this.blip(784, 587, 0.2, 0.05, "sine", 0.1);
   }
 
   close() {
@@ -111,7 +121,7 @@ export class JellySfx {
     osc.frequency.setValueAtTime(from, t);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
     g.connect(this.master);
@@ -119,44 +129,25 @@ export class JellySfx {
     osc.stop(t + dur + 0.02);
   }
 
-  /** A damped wobble, like jelly settling after a bump. */
-  private wobble(freq: number, dur: number, gain: number) {
-    const ctx = this.ensure();
-    if (!ctx || !this.master || this.muted) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    const lfo = ctx.createOscillator();
-    const depth = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    lfo.frequency.value = 14;
-    depth.gain.value = 28;
-    lfo.connect(depth);
-    depth.connect(osc.frequency);
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g);
-    g.connect(this.master);
-    osc.start(t);
-    lfo.start(t);
-    osc.stop(t + dur + 0.02);
-    lfo.stop(t + dur + 0.02);
+  private chime(freq: number, dur: number, gain: number, delay = 0) {
+    this.blip(freq, freq * 1.01, dur, gain, "triangle", delay);
+    this.blip(freq * 2, freq * 2.02, dur * 0.7, gain * 0.28, "sine", delay);
   }
 
-  private plop(freq: number, dur: number, gain: number) {
-    this.blip(freq * 1.8, freq, dur, gain, "sine");
-    this.noiseHit(dur * 0.7, gain * 0.35, 500);
+  private tink(freq: number, dur: number, gain: number) {
+    this.blip(freq, freq * 1.18, dur, gain, "triangle");
+    this.blip(freq * 2.01, freq * 2.2, dur * 0.65, gain * 0.32, "sine");
+    this.noiseHit(dur * 0.35, gain * 0.16, 2800);
   }
 
-  private burst(delay: number, freq: number) {
-    this.blip(freq, freq * 0.45, 0.09, 0.07, "triangle", delay);
-    this.noiseHit(0.08, 0.05, freq, delay);
+  private sparkle(delay: number, gain: number) {
+    this.noiseHit(0.09, gain, 4200, delay);
+    this.blip(1760, 2349, 0.08, gain * 0.55, "sine", delay);
   }
 
   private whoosh() {
-    this.noiseHit(0.16, 0.045, 900);
-    this.blip(240, 520, 0.14, 0.035, "sine");
+    this.noiseHit(0.12, 0.04, 2600);
+    this.blip(880, 1480, 0.11, 0.04, "triangle");
   }
 
   private noiseHit(dur: number, gain: number, freq: number, delay = 0) {
@@ -169,7 +160,7 @@ export class JellySfx {
     src.buffer = this.noise;
     filter.type = "bandpass";
     filter.frequency.value = freq;
-    filter.Q.value = 1.4;
+    filter.Q.value = 1.1;
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter);
