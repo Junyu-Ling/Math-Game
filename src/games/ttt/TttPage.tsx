@@ -151,6 +151,15 @@ export function TttPage() {
                       type="button"
                       className={mark(teaching, lesson?.aim, `cell-${i}`, `ttt-cell${v ? " filled" : ""}${onWin ? " win" : ""}${state.last === i ? " last" : ""}${fading ? " fade" : ""}`)}
                       disabled={Boolean(v) || state.phase !== "play"}
+                      aria-label={
+                        fading
+                          ? `${v === 1 ? "X" : "O"}, leaves on the next mark`
+                          : v === 1
+                            ? "X"
+                            : v === 2
+                              ? "O"
+                              : `Empty cell ${i + 1}`
+                      }
                       onClick={() => {
                         if (!myTurn) return;
                         act({ type: "place", i });

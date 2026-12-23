@@ -94,7 +94,7 @@ function UnoSeat({
 }) {
   const armed = needsUnoCall(player);
   return (
-    <div className={`seat ${className}${vertical ? " seat-side" : ""}`}>
+    <div className={`seat ${className}${vertical ? " seat-side" : ""}${turn ? " is-turn" : ""}`}>
       <div className="seat-label">
         <SeatTalk playerId={player.id} name={player.name}>
           <span>
@@ -277,7 +277,7 @@ export function UnoPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className={`table table-uno ${multi ? "uno-multi" : ""}`}>
+        <div className={`table table-uno ${multi ? "uno-multi" : ""}${state?.color ? ` color-${state.color}` : ""}`}>
           {!playing || !state || !me || !seated ? (
             <>
             <LobbyDecor game="uno" />

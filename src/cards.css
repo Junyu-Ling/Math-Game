@@ -1942,8 +1942,15 @@
 .table-uno {
   --cw: 86px;
   --ch: 130px;
-  grid-template-rows: minmax(0, 1fr) minmax(300px, auto) minmax(0, 1.4fr);
+  --uno-felt: rgba(17, 17, 17, 0.04);
+  grid-template-rows: auto minmax(280px, 1fr) auto;
+  align-content: center;
 }
+
+.table-uno.color-red { --uno-felt: rgba(226, 59, 59, 0.12); }
+.table-uno.color-yellow { --uno-felt: rgba(240, 193, 46, 0.16); }
+.table-uno.color-green { --uno-felt: rgba(46, 154, 74, 0.12); }
+.table-uno.color-blue { --uno-felt: rgba(42, 111, 214, 0.12); }
 
 .page-wide .table.table-uno {
   overflow: visible;
@@ -2047,7 +2054,20 @@
 .table-uno .seat-label,
 .table-hg .seat-label {
   text-align: center;
-  color: #9ca3af;
+  color: #6b7280;
+}
+
+.table-uno .seat.is-turn .seat-label {
+  color: #111;
+  font-weight: 800;
+}
+
+.table-uno .seat.is-turn .seat-label span {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
 }
 
 .table-coda .seat-label {
@@ -2759,8 +2779,8 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 248px;
-  height: 248px;
+  width: 318px;
+  height: 318px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 0;
@@ -2977,10 +2997,12 @@
   align-items: center;
   align-content: center;
   gap: 10px 0;
-  padding: 8px 0 14px;
+  padding: 18px 16px 16px;
   position: relative;
   overflow: visible;
   z-index: 2;
+  border-radius: 28px;
+  background: radial-gradient(ellipse at center, var(--uno-felt), transparent 72%);
 }
 
 .table-uno .center-cards {
@@ -2989,8 +3011,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 36px;
-  min-height: 160px;
+  gap: 42px;
+  min-height: 318px;
   width: auto;
   margin-inline: auto;
   position: relative;
@@ -3017,6 +3039,13 @@
   grid-row: 2;
   position: relative;
   z-index: 3;
+  margin-top: 2px;
+}
+
+.table-uno .uno-color-chip {
+  font-size: 13px;
+  padding: 7px 16px;
+  box-shadow: 0 2px 8px rgba(17, 17, 17, 0.12);
 }
 
 .table-uno .status-line {
@@ -3025,9 +3054,11 @@
   position: relative;
   z-index: 3;
   margin: 0;
-  padding: 2px 12px;
+  padding: 6px 14px;
   text-align: center;
-  background: rgba(255, 255, 255, 0.82);
+  color: #111;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e5e7eb;
   border-radius: 999px;
 }
 
@@ -3052,6 +3083,11 @@
   padding-top: 10px;
   overflow: visible;
   min-height: 166px;
+}
+
+.table-uno .card-svg-btn:disabled {
+  opacity: 0.72;
+  filter: saturate(0.7);
 }
 
 .table-uno .card-svg-btn.playable {
@@ -3433,9 +3469,10 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
 
 .uno-color-chip {
   font-family: "IBM Plex Mono", monospace;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.14em;
-  padding: 4px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
   color: #111;
 }
@@ -5189,8 +5226,12 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
     --tile-h: 48px;
   }
   .uno-dir-ring {
-    width: 160px;
-    height: 160px;
+    width: 196px;
+    height: 196px;
+  }
+  .table-uno .center-cards {
+    min-height: 196px;
+    gap: 22px;
   }
   .table-flip.flip-ring {
     --flip-card-scale: 0.72;
@@ -5257,13 +5298,79 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
     --tile-w: 36px;
     --tile-h: 54px;
   }
-  .table-uno {
-    --cw: 48px;
-    --ch: 72px;
+  .page-wide:has(.table-uno) .game-head {
+    margin-bottom: 0;
+  }
+  .page-wide:has(.table-uno) .game-head .kicker {
+    display: none;
+  }
+  .page-wide:has(.table-uno) .game-head h1 {
+    font-size: 18px;
+  }
+  .page-wide .table.table-uno,
+  .table-uno,
+  .table-uno.uno-multi {
+    --cw: 36px;
+    --ch: 54px;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+    grid-template-rows: auto minmax(108px, 1fr) auto;
+    padding: 4px 8px 6px;
+    row-gap: 2px;
+    align-content: stretch;
   }
   .table-uno .seat-you {
-    --cw: 42px;
-    --ch: 64px;
+    --cw: 36px;
+    --ch: 54px;
+    padding-top: 0;
+    gap: 2px;
+  }
+  .table-uno .seat {
+    gap: 2px;
+  }
+  .table-uno .seat:first-child .pcards,
+  .table-uno .seat:last-child .pcards {
+    min-height: 0;
+    padding-top: 0;
+  }
+  .table-uno .center-well {
+    grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    padding: 2px 6px;
+    gap: 2px 8px;
+    min-height: 108px;
+    overflow: visible;
+  }
+  .table-uno .center-cards {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 62px;
+    gap: 10px;
+  }
+  .table-uno .uno-center-actions {
+    grid-column: 3;
+    grid-row: 1;
+    width: auto;
+    min-height: 0;
+    margin: 0;
+  }
+  .table-uno .status-line {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+  .uno-dir-ring {
+    width: 84px;
+    height: 84px;
+  }
+  .table-uno .uno-shout {
+    width: 36px;
+  }
+  .table-uno.uno-multi > .seat-partner {
+    min-height: 0;
   }
   .gomoku-board {
     --cell: clamp(14px, 4.2vh, 22px);
