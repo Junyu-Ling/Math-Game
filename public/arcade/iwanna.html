@@ -548,15 +548,8 @@ function updateWorld() {
   }
   for (const a of apples) {
     if (a.scripted && a.armed) {
-      const underApple = player.x + player.w > a.x + 2 && player.x < a.x + a.w - 2 && player.y > a.y;
-      if (underApple) { a.armed = false; a.falling = true; }
+      if (!player.grounded && player.vy * player.grav < 0) { a.armed = false; a.falling = true; }
       continue;
-    }
-    if (a.hold) {
-      const underHold = player.x + player.w > a.x && player.x < a.x + a.w && player.y > a.y;
-      if (!underHold) { a.vy = 0; continue; }
-      a.hold = false;
-      a.vy = 1.8;
     }
     a.vy += a.up ? -0.02 : 0.18;
     if (!a.up && a.vy > 3.4) a.vy = 3.4;
@@ -571,7 +564,7 @@ function updateWorld() {
     appleTick++;
     if (appleTick % 34 === 0 && apples.length < 16) {
       const k = Math.random();
-      if (k < 0.5) apples.push({ x: 16 + Math.random() * 360, y: 2, w: 16, h: 16, vx: 0, vy: 0, up: false, hold: true });
+      if (k < 0.5) apples.push({ x: 16 + Math.random() * 360, y: -18, w: 16, h: 16, vx: 0, vy: 1.3 + Math.random(), up: false });
       else if (k < 0.78) {
         const left = Math.random() < 0.5;
         apples.push({ x: left ? -16 : VW, y: 36 + Math.random() * 140, w: 16, h: 16, vx: left ? 2.3 : -2.3, vy: 0.35, up: false });
