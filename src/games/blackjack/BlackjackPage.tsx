@@ -85,7 +85,7 @@ export function BlackjackPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className="table table-bj">
+        <div data-fit="fluid" className="table table-bj">
           {!state || !me || waiting ? (
             <>
               <LobbyDecor game="bj" />

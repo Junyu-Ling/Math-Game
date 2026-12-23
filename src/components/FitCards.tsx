@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 function axisPad(style: CSSStyleDeclaration, vertical: boolean) {
   return vertical
@@ -18,6 +18,10 @@ function laneRoom(wrap: HTMLElement, vertical: boolean) {
   }
   const pStyle = getComputedStyle(parent);
   const pSize = (vertical ? parent.clientHeight : parent.clientWidth) - axisPad(pStyle, vertical);
+  // Siblings only eat room when the parent lays them out along the same axis. A name label
+  // stacked above a row of cards takes no width, and subtracting it shrank hands to nothing.
+  const along = pStyle.display.includes("flex") && pStyle.flexDirection.startsWith(vertical ? "column" : "row");
+  if (!along) return pSize - pad - 6;
   let siblings = 0;
   let count = 0;
   for (const el of parent.children) {
@@ -67,30 +71,64 @@ export function measureFit(wrap: HTMLElement, row: HTMLElement, vertical: boolea
   return Math.max(0.28, Math.min(alongScale, crossScale));
 }
 
+/** Distance between card left edges: `max` when there is room, never tighter than `min`. */
+export type Fan = { min: number; max?: number };
+
 export function FitCards({
   vertical = false,
   lockSize = false,
   holdZoom = false,
+  wrap: wraps = false,
+  fan,
   className = "",
   children,
 }: {
   vertical?: boolean;
   lockSize?: boolean;
   holdZoom?: boolean;
+  /** Keep cards at full size and break onto more lines. */
+  wrap?: boolean;
+  /** Keep cards at full size and overlap them like a held hand. */
+  fan?: Fan;
   className?: string;
   children: ReactNode;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
+  const [step, setStep] = useState<number | null>(null);
+  const [scroll, setScroll] = useState(false);
+  const fanMin = fan?.min;
+  const fanMax = fan?.max;
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     const row = rowRef.current;
     if (!wrap || !row) return;
-    if (lockSize) {
+    if (wraps || lockSize) {
       setZoom((z) => (z === 1 ? z : 1));
       return;
+    }
+    if (fanMin != null) {
+      const spread = () => {
+        const first = row.firstElementChild;
+        if (!(first instanceof HTMLElement || first instanceof SVGElement)) return;
+        const room = laneRoom(wrap, false);
+        const card = first.getBoundingClientRect().width;
+        const count = row.children.length;
+        if (card <= 0 || room <= 0) return;
+        const widest = fanMax ?? card + 8;
+        const fit = count > 1 ? (room - card) / (count - 1) : widest;
+        const next = Math.min(widest, Math.max(fanMin, fit));
+        setStep((s) => (s != null && Math.abs(s - next) < 0.5 ? s : next));
+        setScroll(card + next * (count - 1) > room + 1);
+      };
+      spread();
+      const ro = new ResizeObserver(() => requestAnimationFrame(spread));
+      ro.observe(wrap);
+      if (wrap.parentElement) ro.observe(wrap.parentElement);
+      if (row.firstElementChild) ro.observe(row.firstElementChild);
+      return () => ro.disconnect();
     }
     if (holdZoom) return;
     const fit = () => {
@@ -103,11 +141,16 @@ export function FitCards({
     ro.observe(wrap);
     ro.observe(row);
     return () => ro.disconnect();
-  }, [children, vertical, lockSize, holdZoom]);
+  }, [children, vertical, lockSize, holdZoom, wraps, fanMin, fanMax]);
+
+  const mode = `${vertical ? " is-vertical" : ""}${wraps ? " is-wrap" : ""}${fan ? " is-fan" : ""}${scroll ? " is-scroll" : ""}`;
+  const rowStyle = fan
+    ? ({ "--fan-step": step == null ? undefined : `${step}px` } as CSSProperties)
+    : { zoom };
 
   return (
-    <div className={`cards-fit ${vertical ? "is-vertical" : ""} ${className}`.trim()} ref={wrapRef}>
-      <div className="pcards" ref={rowRef} style={{ zoom }}>
+    <div className={`cards-fit${mode} ${className}`.trim()} ref={wrapRef}>
+      <div className="pcards" ref={rowRef} style={rowStyle}>
         {children}
       </div>
     </div>

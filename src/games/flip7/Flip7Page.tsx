@@ -19,7 +19,7 @@ import {
   type FlipState,
 } from "./engine";
 import { DeckStack, FlipFace } from "../../components/PlayingCard";
-import { FitCards, SideCard } from "../../components/FitCards";
+import { FitCards } from "../../components/FitCards";
 import { ClickPop, RulesButton } from "../../components/GameRules";
 import { lessonFlip } from "../../components/ruleLessons";
 import { mark, useRule, useRuleLesson, useRulePractice } from "../../components/RuleSession";
@@ -32,43 +32,25 @@ import { usePracticeAbandon } from "../../lib/practiceExit";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, uid, wait } from "../../lib/shuffle";
 
-function aroundYou<T extends { id: string }>(players: T[], youId: string) {
-  const i = Math.max(0, players.findIndex((p) => String(p.id) === youId));
-  const n = players.length;
-  const at = (d: number) => players[(i + d) % n] ?? null;
-  if (n <= 1) return { rival: null as T | null, left: null as T | null, right: null as T | null, partner: null as T | null, extras: [] as T[] };
-  if (n === 2) return { rival: at(1), left: null as T | null, right: null as T | null, partner: null as T | null, extras: [] as T[] };
-  if (n === 3) return { rival: null as T | null, left: at(1), partner: null as T | null, right: at(2), extras: [] as T[] };
-  const shown = new Set([youId, at(1)?.id, at(2)?.id, at(3)?.id].filter(Boolean));
-  const extras = players.filter((p) => !shown.has(p.id));
-  return { rival: null as T | null, left: at(1), partner: at(2), right: at(3), extras };
-}
-
-/** Opponents on an ellipse; bottom ~80° arc reserved for you. Angles: 0 = top, clockwise. */
-function ringOpponents<T extends { id: string }>(players: T[], youId: string) {
+/** Everyone else, in turn order starting with the next player. */
+function opponentsOf<T extends { id: string }>(players: T[], youId: string) {
   const i = Math.max(0, players.findIndex((p) => String(p.id) === youId));
   const others: T[] = [];
   for (let d = 1; d < players.length; d++) others.push(players[(i + d) % players.length]!);
-  const startDeg = -145;
-  const endDeg = 145;
-  const rx = 42;
-  const ry = 36;
-  return others.map((player, idx) => {
-    const deg = startDeg + ((endDeg - startDeg) * (idx + 0.5)) / others.length;
-    const rad = (deg * Math.PI) / 180;
-    return {
-      player,
-      xPct: Math.sin(rad) * rx,
-      yPct: -Math.cos(rad) * ry,
-    };
-  });
+  return others;
+}
+
+/** Board columns for the opponents. Cards stay a fixed size; more rivals add panels, not zoom. */
+function boardColumns(opponents: number) {
+  if (opponents <= 4) return Math.max(1, opponents);
+  if (opponents <= 6) return 3;
+  if (opponents <= 8) return 4;
+  return 5;
 }
 
 function FlipSeat({
   player,
   className,
-  vertical,
-  lockSize,
   turn,
   lead,
   burst,
@@ -77,8 +59,6 @@ function FlipSeat({
 }: {
   player: FlipPlayer;
   className: string;
-  vertical?: boolean;
-  lockSize?: boolean;
   turn: boolean;
   lead?: boolean;
   burst: FlipState["burst"];
@@ -101,7 +81,7 @@ function FlipSeat({
   const bustFade = Boolean(bustShow && fx?.fade);
   return (
     <div
-      className={`seat ${className}${vertical ? " seat-side" : ""}${turn ? " is-turn" : ""}${lead ? " is-lead" : ""}${
+      className={`seat ${className}${turn ? " is-turn" : ""}${lead ? " is-lead" : ""}${
         bustShake ? " is-bust-boom" : bustShow && fx?.hold ? " is-bust-hold" : ""
       }`}
     >
@@ -128,7 +108,7 @@ function FlipSeat({
           </span>
         </SeatTalk>
       </div>
-      <FitCards vertical={vertical} lockSize={lockSize} holdZoom={bustShow} className={bustFade ? "is-bust-fade" : ""}>
+      <FitCards wrap className={bustFade ? "is-bust-fade" : ""}>
         {shownArea.map((c) => {
           const face = <FlipFace key={c.id} card={c} />;
           const node =
@@ -137,7 +117,7 @@ function FlipSeat({
             ) : (
               face
             );
-          return vertical ? <SideCard key={c.id}>{node}</SideCard> : <span key={c.id}>{node}</span>;
+          return <span key={c.id}>{node}</span>;
         })}
       </FitCards>
     </div>
@@ -157,9 +137,7 @@ export function Flip7Page() {
   const waiting = Boolean(state && state.phase === "lobby");
   const me = state ? state.players.find((p) => String(p.id) === youId) ?? (waiting ? state.players[0] : currentFlip(state)) : null;
   const playerN = state?.players.length ?? 0;
-  const useRing = Boolean(state && me && !waiting && playerN >= 5);
-  const seated = state && me && !useRing ? aroundYou(state.players, me.id) : null;
-  const ring = state && me && useRing ? ringOpponents(state.players, me.id) : null;
+  const opponents = state && me && !waiting ? opponentsOf(state.players, me.id) : [];
   const cur = state && state.phase !== "lobby" ? currentFlip(state) : null;
   const myTurn = Boolean(state && me && cur?.id === me.id && state.phase !== "over" && state.phase !== "lobby");
   const teaching = useRule().game === "flip7";
@@ -334,10 +312,11 @@ export function Flip7Page() {
   }
 
   const playing = Boolean(state && me && !waiting);
-  const multi = Boolean(playing && !useRing && playerN > 2);
+  const board = Boolean(playing && playerN > 2);
   const solo = Boolean(playing && playerN === 1);
-  const cardScale = useRing ? Math.max(0.5, Math.min(0.95, 1.15 - 0.04 * playerN)) : 1;
-  const ready = Boolean(playing && state && me && (useRing ? ring : seated));
+  const ready = Boolean(playing && state && me);
+  const cols = boardColumns(opponents.length);
+  const density = opponents.length <= 4 ? "roomy" : opponents.length <= 6 ? "mid" : "dense";
 
   const statusText = (() => {
     if (!state || !me) return "";
@@ -462,8 +441,9 @@ export function Flip7Page() {
       </div>
       <div className="game-layout">
         <div
-          className={`table table-flip ${multi ? "flip-multi" : ""} ${solo ? "flip-solo" : ""} ${useRing ? "flip-ring" : ""}`}
-          style={useRing ? ({ ["--flip-card-scale"]: String(cardScale) } as CSSProperties) : undefined}
+          data-fit="fluid"
+          className={`table table-flip ${board ? `flip-board flip-${density}` : ""} ${solo ? "flip-solo" : ""}`}
+          style={board ? ({ ["--flip-cols"]: String(cols) } as CSSProperties) : undefined}
         >
           {!ready || !state || !me ? (
             <>
@@ -504,7 +484,7 @@ export function Flip7Page() {
                 </div>
               </div>
             </>
-          ) : useRing && ring ? (
+          ) : (
             <>
               {freezeFx ? <FreezeSplash /> : null}
               {flip7Fx ? (
@@ -513,93 +493,34 @@ export function Flip7Page() {
                   <span>+15</span>
                 </div>
               ) : null}
-              <div className="flip-ring-arena">
-                {centerWell}
-                {ring.map(({ player, xPct, yPct }) => (
-                  <div
-                    key={player.id}
-                    className="seat-ring-slot"
-                    style={{ ["--x"]: `${xPct}%`, ["--y"]: `${yPct}%` } as CSSProperties}
-                  >
+              {board ? (
+                <div className="flip-board-rivals">
+                  {opponents.map((player) => (
                     <FlipSeat
+                      key={player.id}
                       player={player}
-                      className="seat-ring"
+                      className="seat-board"
                       turn={cur?.id === player.id}
                       lead={leadId === player.id}
                       burst={viewBurst}
                       fx={liveFx}
                     />
-                  </div>
-                ))}
-              </div>
-              {youSeat}
-            </>
-          ) : seated ? (
-            <>
-              {freezeFx ? <FreezeSplash /> : null}
-              {flip7Fx ? (
-                <div className="flip7-overlay" aria-live="polite">
-                  <b>FLIP 7</b>
-                  <span>+15</span>
-                </div>
-              ) : null}
-              {seated.extras.length ? (
-                <div className="flip-extras" aria-label="Other players">
-                  {seated.extras.map((p) => (
-                    <span key={p.id} className={`${cur?.id === p.id ? "on" : ""}${leadId === p.id ? " lead" : ""}`}>
-                      <SeatTalk playerId={p.id} name={p.name}>
-                        {p.total}
-                      </SeatTalk>
-                    </span>
                   ))}
                 </div>
-              ) : null}
-              {seated.partner ? (
+              ) : opponents[0] ? (
                 <FlipSeat
-                  player={seated.partner}
-                  className="seat-partner"
-                  turn={cur?.id === seated.partner.id}
-                  lead={leadId === seated.partner.id}
-                  burst={viewBurst}
-                  fx={liveFx}
-                />
-              ) : null}
-              {seated.rival ? (
-                <FlipSeat
-                  player={seated.rival}
+                  player={opponents[0]}
                   className="seat-rival"
-                  turn={cur?.id === seated.rival.id}
-                  lead={leadId === seated.rival.id}
-                  burst={viewBurst}
-                  fx={liveFx}
-                />
-              ) : null}
-              {seated.left ? (
-                <FlipSeat
-                  player={seated.left}
-                  className="seat-left"
-                  vertical
-                  turn={cur?.id === seated.left.id}
-                  lead={leadId === seated.left.id}
+                  turn={cur?.id === opponents[0].id}
+                  lead={leadId === opponents[0].id}
                   burst={viewBurst}
                   fx={liveFx}
                 />
               ) : null}
               {centerWell}
-              {seated.right ? (
-                <FlipSeat
-                  player={seated.right}
-                  className="seat-right"
-                  vertical
-                  turn={cur?.id === seated.right.id}
-                  lead={leadId === seated.right.id}
-                  burst={viewBurst}
-                  fx={liveFx}
-                />
-              ) : null}
               {youSeat}
             </>
-          ) : null}
+          )}
         </div>
       </div>
     </div>

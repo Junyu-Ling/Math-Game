@@ -284,7 +284,7 @@ export function EcardPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className="table table-ecard">
+        <div data-fit="fluid" className="table table-ecard">
           {!state || !me || waiting ? (
             <>
               <LobbyDecor game="ecard" />

@@ -112,7 +112,7 @@ export function HoldemPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className="table table-holdem">
+        <div data-fit="fluid" className="table table-holdem">
           {!state || !me || waiting ? (
             <>
               <LobbyDecor game="holdem" />

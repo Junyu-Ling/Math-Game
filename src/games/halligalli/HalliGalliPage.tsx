@@ -198,7 +198,7 @@ export function HalliGalliPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className={`table table-hg ${multi ? "hg-multi" : ""}`}>
+        <div data-fit="fluid" className={`table table-hg ${multi ? "hg-multi" : ""}`}>
           {!playing || !state || !me || !seated ? (
             <>
               <LobbyDecor game="halli" />

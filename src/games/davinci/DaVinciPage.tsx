@@ -205,61 +205,7 @@ function Row({
   }
   const fitRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
-  // Long rows used to overflow a clipped, centred box: both edge tiles ended up outside the
-  // clip rect and could not be clicked. Shrink the whole row to the box so every tile stays hittable.
-  useLayoutEffect(() => {
-    const fit = fitRef.current;
-    const row = rowRef.current;
-    if (!fit || !row) return;
-    const table = vertical ? fit.closest<HTMLElement>(".table-coda") : null;
-    const reset = () => {
-      if (row.style.transform) row.style.transform = "";
-      if (row.style.transformOrigin) row.style.transformOrigin = "";
-      if (fit.style.height) fit.style.height = "";
-      if (fit.style.alignItems) fit.style.alignItems = "";
-    };
-    /** Side hands shrink to the column the table actually gave them, so the page never has to scroll. */
-    const sideHeight = (): number | null => {
-      const seat = fit.closest<HTMLElement>(".seat-left, .seat-right");
-      if (!seat) return null;
-      const plaque = seat.querySelector<HTMLElement>(".seat-plaque");
-      const avail = seat.clientHeight - (plaque ? plaque.offsetHeight + 8 : 0);
-      return avail > 40 ? avail : null;
-    };
-    const apply = () => {
-      const cs = getComputedStyle(fit);
-      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-      let scale = 1;
-      if (vertical) {
-        const avail = sideHeight();
-        const natural = row.offsetHeight;
-        if (avail !== null && natural > 0) scale = Math.max(0.34, Math.min(1, (avail - padY) / natural));
-      } else {
-        const avail = fit.clientWidth - padX;
-        const natural = row.offsetWidth;
-        if (natural > 0 && avail > 0) scale = Math.max(0.3, Math.min(1, avail / natural));
-      }
-      if (scale >= 0.999) {
-        reset();
-        return;
-      }
-      const t = `scale(${scale.toFixed(4)})`;
-      if (row.style.transform !== t) row.style.transform = t;
-      row.style.transformOrigin = "top center";
-      fit.style.alignItems = "flex-start";
-      const h = `${Math.ceil(row.offsetHeight * scale + padY)}px`;
-      if (fit.style.height !== h) fit.style.height = h;
-    };
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(fit);
-    ro.observe(row);
-    const seat = fit.closest<HTMLElement>(".seat");
-    if (seat) ro.observe(seat);
-    if (table) ro.observe(table);
-    return () => ro.disconnect();
-  }, [vertical, tiles.length, gapSet.size]);
+  // Tiles keep their size and wrap onto another line rather than shrinking to fit.
   return (
     <div ref={fitRef} className={`tiles-fit ${vertical ? "is-vertical" : ""}`}>
       <div ref={rowRef} className="tiles">
@@ -308,7 +254,7 @@ function OppSeat({
   guesses?: CodaValue[][];
   hotTile?: number | null;
 }) {
-  const order = className === "seat-left" || className === "seat-right" ? "down" : "right";
+  const order = "right" as const;
   return (
     <div className={`seat ${className} ${opening ? "veiled" : ""}`}>
       <div className="seat-plaque">
@@ -332,7 +278,7 @@ function OppSeat({
           flash={flash}
           reserveSlot
           fresh={fresh}
-          vertical={className === "seat-left" || className === "seat-right"}
+          vertical={false}
           lockSize={lockSize}
           guesses={guesses}
           onTile={onTile}
@@ -976,6 +922,7 @@ export function DaVinciPage() {
       </div>
       <div className={`game-layout${playing && state ? " coda-live" : ""}`}>
         <div
+          data-fit="fluid"
           className={`table table-coda ${flash ? `table-${flash.kind}` : ""}${
             playing && state?.phase === "over" && flash?.kind !== "win" && flash?.kind !== "lose" ? " table-showdown" : ""
           } ${playing && state && state.players.length > 2 ? "coda-multi" : ""}`}

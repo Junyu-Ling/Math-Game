@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   applyUnoAction,
   aiUno,
@@ -14,7 +14,7 @@ import {
   type UnoState,
 } from "./engine";
 import { DeckStack, UnoColorPick, UnoFace } from "../../components/PlayingCard";
-import { FitCards, SideCard } from "../../components/FitCards";
+import { FitCards } from "../../components/FitCards";
 import { RulesButton } from "../../components/GameRules";
 import { lessonUno } from "../../components/ruleLessons";
 import { mark, useRule, useRuleLesson, useRulePractice } from "../../components/RuleSession";
@@ -75,7 +75,6 @@ function UnoSeat({
   hidden,
   turn,
   mine,
-  vertical,
   playable,
   onPlay,
   onRing,
@@ -86,7 +85,6 @@ function UnoSeat({
   hidden: boolean;
   turn: boolean;
   mine: boolean;
-  vertical?: boolean;
   playable?: (id: string) => boolean;
   onPlay?: (id: string) => void;
   onRing?: () => void;
@@ -94,7 +92,7 @@ function UnoSeat({
 }) {
   const armed = needsUnoCall(player);
   return (
-    <div className={`seat ${className}${vertical ? " seat-side" : ""}${turn ? " is-turn" : ""}`}>
+    <div className={`seat ${className}${turn ? " is-turn" : ""}`}>
       <div className="seat-label">
         <SeatTalk playerId={player.id} name={player.name}>
           <span>
@@ -103,9 +101,10 @@ function UnoSeat({
           </span>
         </SeatTalk>
       </div>
-      <div className={`uno-seat-row ${vertical ? "is-vertical" : ""}`}>
+      <div className="uno-seat-row">
         <UnoShoutButton rung={player.calledUno} armed={armed} mine={mine} onRing={onRing} />
-        <FitCards vertical={vertical}>
+        {/* Card backs carry no information, so rivals overlap tightly instead of shrinking. */}
+        <FitCards fan={mine ? { min: 24 } : { min: 5, max: 20 }}>
           {player.hand.map((c) => {
             const face = (
               <UnoFace
@@ -116,7 +115,7 @@ function UnoSeat({
               />
             );
             const marked = hotId === c.id ? <span className="coach-hot">{face}</span> : face;
-            return vertical ? <SideCard key={c.id}>{marked}</SideCard> : marked;
+            return marked;
           })}
         </FitCards>
       </div>
@@ -131,72 +130,44 @@ const DIR_INK: Record<UnoColor, { light: string; mid: string; deep: string }> = 
   blue: { light: "#6aa8ff", mid: "#2a6fd6", deep: "#1848b0" },
 };
 
-function ellipsePoint(cx: number, cy: number, rx: number, ry: number, deg: number) {
-  const rad = ((deg - 90) * Math.PI) / 180;
-  return { x: cx + rx * Math.cos(rad), y: cy + ry * Math.sin(rad) };
-}
+const ORBIT = { cx: 140, cy: 100, rx: 132, ry: 88 };
+const ORBIT_SECONDS = 5;
 
-function ellipseTangent(rx: number, ry: number, deg: number, clockwise: boolean) {
-  const rad = ((deg - 90) * Math.PI) / 180;
-  const dx = -rx * Math.sin(rad);
-  const dy = ry * Math.cos(rad);
-  const len = Math.hypot(dx, dy) || 1;
-  const sign = clockwise ? 1 : -1;
-  return { nx: (dx / len) * sign, ny: (dy / len) * sign };
-}
-
-function dirArc(
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  startDeg: number,
-  endDeg: number,
-  clockwise: boolean,
-) {
-  const from = clockwise ? startDeg : endDeg;
-  const to = clockwise ? endDeg : startDeg;
-  const a = ellipsePoint(cx, cy, rx, ry, from);
-  const b = ellipsePoint(cx, cy, rx, ry, to);
+function orbitPath(clockwise: boolean) {
+  const { cx, cy, rx, ry } = ORBIT;
   const sweep = clockwise ? 1 : 0;
-  const tip = ellipseTangent(rx, ry, to, clockwise);
-  const px = -tip.ny;
-  const py = tip.nx;
-  const len = 13;
-  const w = 7.5;
-  const bx = b.x - tip.nx * len;
-  const by = b.y - tip.ny * len;
-  return {
-    d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)}A${rx} ${ry} 0 0 ${sweep} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`,
-    head: `M${b.x.toFixed(1)} ${b.y.toFixed(1)}L${(bx + px * w).toFixed(1)} ${(by + py * w).toFixed(1)}L${(bx - px * w).toFixed(1)} ${(by - py * w).toFixed(1)}Z`,
-  };
+  return `M${cx + rx} ${cy}A${rx} ${ry} 0 1 ${sweep} ${cx - rx} ${cy}A${rx} ${ry} 0 1 ${sweep} ${cx + rx} ${cy}`;
 }
 
+/** Two arrows that travel around the piles. The orbit stays put; only the arrows move. */
 function DirMark({ dir, color }: { dir: 1 | -1; color: UnoColor }) {
   // dir 1 seats left → counterclockwise on the table; dir -1 → clockwise.
   const clockwise = dir === -1;
   const ink = DIR_INK[color] ?? DIR_INK.green;
-  const gradId = `unoRefresh-${useId().replace(/:/g, "")}`;
-  const a = dirArc(140, 100, 132, 88, 208, 332, clockwise);
-  const b = dirArc(140, 100, 132, 88, 28, 152, clockwise);
+  const path = orbitPath(clockwise);
+  // Each arrow is a 20% tail with its head on the leading end, half a lap apart.
+  const tail = 20;
   return (
     <div
       className={`uno-dir-ring ${clockwise ? "cw" : "ccw"} color-${color}`}
       aria-label={clockwise ? "Clockwise" : "Counterclockwise"}
     >
-      <svg viewBox="0 0 280 200" aria-hidden>
-        <defs>
-          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={ink.light} />
-            <stop offset="100%" stopColor={ink.deep} />
-          </linearGradient>
-        </defs>
-        <ellipse className="uno-dir-track" cx="140" cy="100" rx="132" ry="88" />
-        <ellipse className="uno-dir-flow" cx="140" cy="100" rx="132" ry="88" />
-        <path d={a.d} fill="none" stroke={`url(#${gradId})`} strokeWidth="5.5" strokeLinecap="round" />
-        <path d={a.head} fill={ink.mid} />
-        <path d={b.d} fill="none" stroke={`url(#${gradId})`} strokeWidth="5.5" strokeLinecap="round" />
-        <path d={b.head} fill={ink.mid} />
+      <svg key={clockwise ? "cw" : "ccw"} viewBox="0 0 280 200" aria-hidden>
+        <path className="uno-dir-track" d={path} />
+        <path d={path} pathLength={100} fill="none" stroke={ink.mid} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${tail} ${50 - tail}`}>
+          <animate attributeName="stroke-dashoffset" from="0" to="-100" dur={`${ORBIT_SECONDS}s`} repeatCount="indefinite" />
+        </path>
+        {[0, 50].map((lead) => (
+          <path key={lead} d="M11 0L-7 -10L-7 10Z" fill={ink.deep}>
+            <animateMotion
+              path={path}
+              rotate="auto"
+              dur={`${ORBIT_SECONDS}s`}
+              begin={`-${((lead + tail) / 100) * ORBIT_SECONDS}s`}
+              repeatCount="indefinite"
+            />
+          </path>
+        ))}
       </svg>
     </div>
   );
@@ -292,7 +263,7 @@ export function UnoPage() {
         </div>
       </div>
       <div className="game-layout">
-        <div className={`table table-uno ${multi ? "uno-multi" : ""}${state?.color ? ` color-${state.color}` : ""}`}>
+        <div data-fit="fluid" className={`table table-uno ${multi ? "uno-multi" : ""}${state?.color ? ` color-${state.color}` : ""}`}>
           {!playing || !state || !me || !seated ? (
             <>
             <LobbyDecor game="uno" />
@@ -353,7 +324,6 @@ export function UnoPage() {
                   player={seated.left}
                   className="seat-left"
                   hidden={!seated.left.out}
-                  vertical
                   turn={cur?.id === seated.left.id}
                   mine={false}
                 />
@@ -415,7 +385,6 @@ export function UnoPage() {
                   player={seated.right}
                   className="seat-right"
                   hidden={!seated.right.out}
-                  vertical
                   turn={cur?.id === seated.right.id}
                   mine={false}
                 />

@@ -90,7 +90,8 @@ export function StageWatch({ children }: { children: ReactNode }) {
       if (root.style.getPropertyValue("--app-h") !== nextH) root.style.setProperty("--app-h", nextH);
 
       const page = stage.querySelector<HTMLElement>(".page-wide");
-      const sig = `${w}x${h}|${window.devicePixelRatio || 1}|${page ? "game" : "home"}|${pathname}`;
+      const fluid = Boolean(stage.querySelector('[data-fit="fluid"]'));
+      const sig = `${w}x${h}|${window.devicePixelRatio || 1}|${page ? "game" : "home"}|${fluid ? "fluid" : "fit"}|${pathname}`;
       if (sig === lastSig) return;
       lastSig = sig;
 
@@ -100,6 +101,17 @@ export function StageWatch({ children }: { children: ReactNode }) {
       }
 
       frame.classList.add("is-fit");
+      // Card tables size themselves and scroll inside. Scaling the whole page on top of that
+      // is what turned big multiplayer hands into unreadable miniatures.
+      if (fluid) {
+        stage.classList.remove("is-measuring");
+        sizer.style.width = "100%";
+        sizer.style.height = "100%";
+        stage.style.width = "100%";
+        stage.style.height = "100%";
+        stage.style.transform = "";
+        return;
+      }
       stage.classList.add("is-measuring");
       stage.style.transform = "none";
       stage.style.width = "100%";
@@ -144,6 +156,9 @@ export function StageWatch({ children }: { children: ReactNode }) {
     window.addEventListener("orientationchange", schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(document.documentElement);
+    // The lobby and the live table share a pathname, so notice when the table itself mounts.
+    const mo = new MutationObserver(schedule);
+    mo.observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-fit"] });
     const late = window.setTimeout(() => {
       lastSig = "";
       apply();
@@ -154,6 +169,7 @@ export function StageWatch({ children }: { children: ReactNode }) {
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);
       ro.disconnect();
+      mo.disconnect();
     };
   }, [pathname]);
 
