@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Needle Hop</title>
+<title>I Gonna</title>
 <style>
   html, body {
     margin: 0;
@@ -737,13 +737,12 @@ function drawSpike(s) {
 }
 function drawApple(a, big) {
   const x = a.x, y = a.y, w = a.w, h = a.h;
-  ctx.fillStyle = big && boss && boss.flash ? "#fff" : "#7C5CFF";
-  ctx.fillRect(x + 3, y + 4, w - 6, h - 7);
-  ctx.fillRect(x + 5, y + 2, w - 10, h - 4);
-  ctx.fillStyle = "#C9B6FF"; ctx.fillRect(x + 6, y + 5, 4, 3);
-  ctx.fillStyle = "#E8EEF8";
-  ctx.fillRect(x + 1, y + 8, 3, 2); ctx.fillRect(x + w - 4, y + 8, 3, 2);
-  ctx.fillRect(x + 8, y, 2, 3); ctx.fillRect(x + w - 10, y + h - 3, 2, 3);
+  ctx.fillStyle = big && boss && boss.flash ? "#fff" : "#E01818";
+  ctx.fillRect(x + 2, y + 3, w - 4, h - 5);
+  ctx.fillRect(x + 4, y + 1, w - 8, h - 3);
+  ctx.fillStyle = "#FF5A5A"; ctx.fillRect(x + 5, y + 4, 4, 3);
+  ctx.fillStyle = "#2E7D32"; ctx.fillRect(x + (w / 2) - 1, y, 2, 4);
+  ctx.fillStyle = "#8BC34A"; ctx.fillRect(x + (w / 2) + 1, y + 1, 3, 2);
 }
 function drawKid() {
   if (mode === "dead" || mode === "clear") return;
@@ -754,27 +753,28 @@ function drawKid() {
   const dots = [];
   const put = (x, y, c) => dots.push([x, y, c]);
   const rect = (x, y, w, h, c) => { for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) put(x + xx, y + yy, c); };
-  rect(4, 0, 8, 2, "#145C4C"); rect(3, 1, 10, 3, "#1F8A70"); rect(5, 0, 4, 1, "#3DDCB0");
-  rect(4, 4, 7, 5, "#F0C2A0");
-  put(5, 6, "#1A1A1A"); put(8, 6, "#1A1A1A");
-  put(6, 8, "#A05040"); put(7, 8, "#A05040");
-  rect(3, 9, 9, 5, "#1F8A70"); rect(4, 10, 7, 2, "#3DDCB0");
-  rect(12, 10, 4, 2, "#E8EEF8"); rect(15, 9, 1, 4, "#C9D4E8");
+  rect(4, 0, 8, 2, "#6B3A1F"); rect(3, 1, 10, 2, "#6B3A1F"); rect(5, 0, 4, 1, "#8A5328");
+  rect(4, 3, 7, 5, "#F0C2A0");
+  put(5, 5, "#1A1A1A"); put(8, 5, "#1A1A1A");
+  put(6, 7, "#A05040"); put(7, 7, "#A05040");
+  rect(1, 7, 3, 8, "#D42020"); rect(0, 9, 2, 6, "#8E1010");
+  rect(4, 8, 7, 5, "#2F5BD6"); rect(5, 9, 5, 2, "#7FA2FF");
+  rect(11, 9, 5, 2, "#1A1A1A"); rect(15, 8, 2, 2, "#2A2A2A");
   if (pose === "jump") {
-    rect(4, 14, 3, 4, "#1A2438"); rect(8, 14, 3, 3, "#1A2438");
-    rect(4, 18, 3, 2, "#111"); rect(8, 17, 3, 2, "#111");
+    rect(4, 13, 3, 4, "#1A1A2E"); rect(8, 13, 3, 3, "#1A1A2E");
+    rect(4, 17, 3, 2, "#111"); rect(8, 16, 3, 2, "#111");
   } else if (pose === "fall") {
-    rect(4, 14, 3, 5, "#1A2438"); rect(8, 15, 3, 5, "#1A2438");
-    rect(3, 19, 3, 2, "#111"); rect(9, 20, 3, 2, "#111");
+    rect(4, 13, 3, 5, "#1A1A2E"); rect(8, 14, 3, 5, "#1A1A2E");
+    rect(3, 18, 3, 2, "#111"); rect(9, 19, 3, 2, "#111");
   } else if (pose === "run" && leg === 0) {
-    rect(4, 14, 3, 6, "#1A2438"); rect(8, 14, 3, 4, "#1A2438");
-    rect(3, 20, 4, 2, "#111"); rect(9, 18, 3, 2, "#111");
+    rect(4, 13, 3, 6, "#1A1A2E"); rect(8, 13, 3, 4, "#1A1A2E");
+    rect(3, 19, 4, 2, "#111"); rect(9, 17, 3, 2, "#111");
   } else if (pose === "run") {
-    rect(5, 14, 3, 4, "#1A2438"); rect(8, 14, 3, 6, "#1A2438");
-    rect(5, 18, 3, 2, "#111"); rect(8, 20, 4, 2, "#111");
+    rect(5, 13, 3, 4, "#1A1A2E"); rect(8, 13, 3, 6, "#1A1A2E");
+    rect(5, 17, 3, 2, "#111"); rect(8, 19, 4, 2, "#111");
   } else {
-    rect(4, 14, 3, 6, "#1A2438"); rect(8, 14, 3, 6, "#1A2438");
-    rect(4, 20, 3, 2, "#111"); rect(8, 20, 3, 2, "#111");
+    rect(4, 13, 3, 6, "#1A1A2E"); rect(8, 13, 3, 6, "#1A1A2E");
+    rect(4, 19, 3, 2, "#111"); rect(8, 19, 3, 2, "#111");
   }
   for (const [x, y, c] of dots) {
     const dx = flip ? 15 - x : x;
@@ -783,10 +783,9 @@ function drawKid() {
   }
 }
 function drawSave(sv) {
-  ctx.fillStyle = "#6B4124"; ctx.fillRect(sv.x + 6, sv.y + 10, 3, sv.h - 10);
-  ctx.fillStyle = sv.on ? "#F2C14E" : "#8A93A6"; ctx.fillRect(sv.x + 2, sv.y + 2, 10, 9);
-  ctx.fillStyle = sv.on ? "#FFF4C2" : "#C5CDD8"; ctx.fillRect(sv.x + 4, sv.y + 4, 6, 5);
-  ctx.fillStyle = "#3A2418"; ctx.fillRect(sv.x + 1, sv.y, 12, 2);
+  ctx.fillStyle = "#6B4124"; ctx.fillRect(sv.x + 6, sv.y + 8, 4, sv.h - 8);
+  ctx.fillStyle = sv.on ? "#3DDC5A" : "#C8C8C8"; ctx.fillRect(sv.x, sv.y, 14, 10);
+  ctx.fillStyle = sv.on ? "#083018" : "#666"; ctx.fillRect(sv.x + 2, sv.y + 2, 8, 6);
   if (!sv.on) pix(sv.touch ? "STEP" : "SHOOT", sv.x - (sv.touch ? 4 : 8), Math.max(2, sv.y - 10), 1, "#F4E27A");
   if (sv.on && savedT > 0 && checkpoint.room === room) pix("SAVED!", sv.x - 18, sv.y - 16, 1, "#3DDC5A");
 }
@@ -846,18 +845,18 @@ function draw() {
   for (const s of seeds) { ctx.fillStyle = "#FF4040"; ctx.fillRect(s.x, s.y, s.w, s.h); }
   for (const sv of saves) drawSave(sv);
   for (const p of portals) drawPortal(p);
-  for (const q of particles) if (q.room === room) { ctx.fillStyle = q.stuck ? "#145C4C" : "#3DDCB0"; ctx.fillRect(q.x | 0, q.y | 0, q.stuck ? 2 : 2, 2); }
+  for (const q of particles) if (q.room === room) { ctx.fillStyle = q.stuck ? "#8E1010" : "#FF2020"; ctx.fillRect(q.x | 0, q.y | 0, q.stuck ? 2 : 2, 2); }
   for (const b of bullets) { ctx.fillStyle = "#F4F7FF"; ctx.fillRect(b.x, b.y, b.w, b.h); }
   drawKid();
   pix("DEATHS", 8, 8, 1, "#F4F7FF"); num(deaths, 52, 8);
   pix("TIME", 250, 8, 1, "#F4F7FF"); drawClock(278, 8);
   if (mode === "dead") {
-    centerPix("CAUGHT", 88, 4, "#F2C14E");
-    centerPix("Press R to retry", 132, 2, "#F4F7FF");
+    centerPix("GAME OVER", 88, 4, "#FF1A1A");
+    centerPix("Press R to Restart", 132, 2, "#FF1A1A");
   }
   if (mode === "clear") {
     centerPix("CLEAR", 96, 4, "#7DDE55");
-    centerPix("Press R to retry", 140, 2, "#F4F7FF");
+    centerPix("Press R to Restart", 140, 2, "#F4F7FF");
   }
 }
 let last = performance.now(), acc = 0;

@@ -16,9 +16,9 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     preview: "pac",
   },
   {
-    href: "/play/needlehop",
-    code: "HOP",
-    name: "Needle Hop",
+    href: "/play/igonna",
+    code: "IGONNA",
+    name: "I Gonna",
     blurb: "Four needle rooms. Shift or Space jumps, Z shoots, R restarts at the last save.",
     preview: "iwanna",
   },
@@ -379,11 +379,10 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
           <polygon points="70,58 74,48 78,58" fill="#ddd" />
           <rect x="46" y="40" width="8" height="18" fill="#6B4124" />
           <rect x="44" y="40" width="12" height="6" fill="#3DDC5A" />
-          <rect x="42" y="34" width="10" height="12" rx="2" fill="#1F8A70" />
-          <rect x="45" y="28" width="8" height="8" fill="#F0C2A0" />
-          <rect x="44" y="24" width="10" height="5" fill="#145C4C" />
-          <rect x="54" y="36" width="8" height="2" fill="#E8EEF8" />
-          <circle cx="88" cy="30" r="6" fill="#7C5CFF" />
+          <rect x="40" y="36" width="6" height="10" fill="#D42020" />
+          <rect x="46" y="28" width="8" height="8" fill="#2F5BD6" />
+          <rect x="46" y="24" width="8" height="5" fill="#6B3A1F" />
+          <circle cx="88" cy="30" r="6" fill="#E02020" />
         </svg>
       </div>
     </div>
@@ -391,7 +390,7 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
 }
 
 const FEATURED_PATHS = ["/play/davinci"];
-const FEATURED_ARCADE = ["JELLY", "HOP"];
+const FEATURED_ARCADE = ["JELLY", "IGONNA"];
 
 function FeatTag({ on }: { on?: boolean }) {
   return on ? <span className="feat-tag">Featured</span> : null;
