@@ -1,4 +1,4 @@
-// Jelly Stack rules: standard guideline Tetris (SRS rotation + kicks, 7-bag, hold, ghost, lock delay).
+// Jelly Stack rules: falling-block play with wall kicks, 7-bag, hold, ghost, and lock delay.
 // Pure logic only; the soft-body look lives in scene.ts.
 
 export type Kind = "I" | "O" | "T" | "S" | "Z" | "J" | "L";

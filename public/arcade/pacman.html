@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Pac-Man</title>
+<title>Dot Dash</title>
 <style>
   html, body {
     margin: 0;
@@ -70,7 +70,7 @@
     padding: 0 4px;
     background: #111;
     color: #fff;
-    border: 2px solid #2121DE;
+    border: 2px solid #1F8A70;
     border-radius: 8px;
     font: 14px ui-monospace, monospace;
   }
@@ -93,34 +93,34 @@ ctx.imageSmoothingEnabled = false;
 const TS = 8, HUD = 24;
 const MAZE = [
   "############################",
-  "#............##............#",
-  "#.####.#####.##.#####.####.#",
-  "#o####.#####.##.#####.####o#",
-  "#.####.#####.##.#####.####.#",
+  "#o....#......##......#....o#",
+  "#.###.#.####.##.####.#.###.#",
+  "#.#...#..............#...#.#",
+  "#.#.###.##.######.##.###.#.#",
+  "#.#.....##...##...##.....#.#",
+  "#.###.######.##.######.###.#",
   "#..........................#",
-  "#.####.##.########.##.####.#",
-  "#.####.##.########.##.####.#",
-  "#......##....##....##......#",
-  "######.##### ## #####.######",
-  "     #.##### ## #####.#     ",
-  "     #.##          ##.#     ",
-  "     #.## ###--### ##.#     ",
-  "######.## #      # ##.######",
-  "      .   #      #   .      ",
-  "######.## #      # ##.######",
-  "     #.## ######## ##.#     ",
-  "     #.##          ##.#     ",
-  "     #.## ######## ##.#     ",
-  "######.## ######## ##.######",
-  "#............##............#",
-  "#.####.#####.##.#####.####.#",
-  "#.####.#####.##.#####.####.#",
-  "#o..##................##..o#",
   "###.##.##.########.##.##.###",
-  "###.##.##.########.##.##.###",
+  "#...##.##..........##.##...#",
+  "#.####.##.########.##.####.#",
+  "#......##..........##......#",
+  "#.####.##..........##.####.#",
+  "#.#....##.###--###.##....#.#",
+  "#.#.##....#      #....##.#.#",
+  "  .##..##.#      #.##..##.  ",
+  "#.#.##....#      #....##.#.#",
+  "#.#....##.########.##....#.#",
+  "#.####.##..........##.####.#",
   "#......##....##....##......#",
-  "#.##########.##.##########.#",
-  "#.##########.##.##########.#",
+  "#.####.##.########.##.####.#",
+  "#...##.##..........##.##...#",
+  "###.##.##.########.##.##.###",
+  "#o........................o#",
+  "#.###.#####.####.#####.###.#",
+  "#.#......................#.#",
+  "#.#.#####.########.#####.#.#",
+  "#..........................#",
+  "#.####.######..######.####.#",
   "#..........................#",
   "############################"
 ];
@@ -254,8 +254,8 @@ function makeGhost(name, color, scatter, tx, ty, release, out) {
 }
 function resetActors() {
   door = findDoor();
-  TUNNEL = grid.findIndex((r) => r.includes(".   #") && r.includes("#   ."));
-  if (TUNNEL < 0) TUNNEL = 14;
+  TUNNEL = grid.findIndex((r, y) => y > 0 && y < 30 && r[0] !== "#" && r[27] !== "#");
+  if (TUNNEL < 0) TUNNEL = 15;
   let start = null;
   for (let y = door.y + 1; y < 30 && !start; y++) {
     for (const x of [door.x, door.x + 1, door.x - 1, door.x + 2]) {
@@ -266,10 +266,10 @@ function resetActors() {
   if (!start) start = nearest(14, 23, true);
   pac = { cx: start.x * TS + 4, cy: start.y * TS + 4, tx: start.x, ty: start.y, dir: null, want: null };
   ghosts = [
-    makeGhost("blinky", "#FF0000", { x: 25, y: 0 }, door.x, door.y - 2, 0, true),
-    makeGhost("pinky", "#FFB8FF", { x: 2, y: 0 }, door.x, door.y + 1, 90, false),
-    makeGhost("inky", "#00FFFF", { x: 27, y: 30 }, door.x - 2, door.y + 2, 240, false),
-    makeGhost("clyde", "#FFB852", { x: 0, y: 30 }, door.x + 2, door.y + 2, 420, false)
+    makeGhost("blinky", "#7C5CFF", { x: 25, y: 0 }, door.x, door.y - 2, 0, true),
+    makeGhost("pinky", "#FF6B4A", { x: 2, y: 0 }, door.x, door.y + 1, 90, false),
+    makeGhost("inky", "#F2C14E", { x: 27, y: 30 }, door.x - 2, door.y + 2, 240, false),
+    makeGhost("clyde", "#4ECDC4", { x: 0, y: 30 }, door.x + 2, door.y + 2, 420, false)
   ];
   phase = "scatter"; phaseT = WAVES[0][0] * 60; waveI = 0;
   fright = 0; frightGen++; ghostScore = 200; dotSlow = 0; freeze = 0;
@@ -477,55 +477,59 @@ function syncAudio() {
   frightG.gain.setValueAtTime(scared && freeze === 0 ? 0.045 : 0, t);
 }
 
-function ghostMask(x, y, skirt) {
-  if (y < 2) return x > 4 && x < 11;
-  if (y < 4) return x > 2 && x < 13;
-  if (y < 13) return x > 1 && x < 14;
-  if (y === 13) return x > 1 && x < 14;
-  const wave = skirt ? [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1] : [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0];
-  return y === 14 && wave[x] === 1 && x > 0 && x < 15;
-}
 function drawGhost(px, py, color, dir, kind) {
-  const skirt = (frame >> 3) & 1;
-  const body = kind === "fright" ? "#2121FF" : kind === "flash" ? "#FFFFFF" : color;
+  const bob = (frame >> 3) & 1;
   if (kind !== "eyes") {
+    const body = kind === "fright" ? "#3D4CFF" : kind === "flash" ? "#FFFFFF" : color;
     ctx.fillStyle = body;
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (ghostMask(x, y, skirt)) ctx.fillRect(px + x, py + y, 1, 1);
+    ctx.fillRect(px + 5, py + 1, 2, 3); ctx.fillRect(px + 9, py + 1, 2, 3);
+    for (let y = 3; y < 14; y++) for (let x = 2; x < 14; x++) {
+      const dx = x - 7.5, dy = y - 8.2 + bob * 0.4;
+      if (dx * dx / 30 + dy * dy / 24 > 1) continue;
+      ctx.fillRect(px + x, py + y, 1, 1);
+    }
+    ctx.fillRect(px + 4, py + 13, 3, 2); ctx.fillRect(px + 9, py + 13 - bob, 3, 2);
   }
   if (kind === "fright" || kind === "flash") {
-    ctx.fillStyle = kind === "flash" ? "#2121DE" : "#FCFCFC";
-    ctx.fillRect(px + 4, py + 6, 2, 2); ctx.fillRect(px + 10, py + 6, 2, 2);
-    ctx.fillRect(px + 3, py + 10, 2, 1); ctx.fillRect(px + 6, py + 11, 2, 1); ctx.fillRect(px + 9, py + 10, 2, 1); ctx.fillRect(px + 12, py + 11, 2, 1);
+    ctx.fillStyle = kind === "flash" ? "#1F8A70" : "#FCFCFC";
+    ctx.fillRect(px + 5, py + 7, 2, 2); ctx.fillRect(px + 9, py + 7, 2, 2);
+    ctx.fillRect(px + 6, py + 11, 4, 1);
     return;
   }
   const ox = dir === "left" ? -1 : dir === "right" ? 1 : 0;
   const oy = dir === "up" ? -1 : dir === "down" ? 1 : 0;
   ctx.fillStyle = "#FCFCFC";
-  ctx.fillRect(px + 3, py + 4, 4, 5); ctx.fillRect(px + 9, py + 4, 4, 5);
-  ctx.fillStyle = "#2121DE";
-  ctx.fillRect(px + 4 + ox, py + 6 + oy, 2, 2); ctx.fillRect(px + 10 + ox, py + 6 + oy, 2, 2);
+  ctx.fillRect(px + 4, py + 6, 3, 3); ctx.fillRect(px + 9, py + 6, 3, 3);
+  ctx.fillStyle = "#1F8A70";
+  ctx.fillRect(px + 5 + ox, py + 7 + oy, 2, 2); ctx.fillRect(px + 10 + ox, py + 7 + oy, 2, 2);
 }
 function drawPac(px, py, dir, open, sweep) {
+  const shrink = sweep != null ? Math.max(0.15, 1 - sweep / (Math.PI * 2)) : 1;
+  const rad = 6.1 * shrink;
   const base = dir === "left" ? Math.PI : dir === "up" ? -Math.PI / 2 : dir === "down" ? Math.PI / 2 : 0;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const dx = x - 7.5, dy = y - 7.5;
-    if (dx * dx + dy * dy > 46) continue;
-    if (sweep != null) {
-      let ang = Math.atan2(dy, dx); if (ang < 0) ang += Math.PI * 2;
-      if (ang > sweep) continue;
-    } else if (open) {
+    if (Math.abs(dx) > rad || Math.abs(dy) > rad) continue;
+    if (Math.abs(dx) > rad - 1.5 && Math.abs(dy) > rad - 1.5) continue;
+    if (sweep == null && open) {
       let ang = Math.atan2(dy, dx) - base;
       while (ang > Math.PI) ang -= Math.PI * 2;
       while (ang < -Math.PI) ang += Math.PI * 2;
-      if (Math.abs(ang) < open) continue;
+      if (Math.abs(ang) < open * 0.55 && Math.hypot(dx, dy) > 1.4) continue;
     }
-    ctx.fillStyle = "#FFE400";
+    ctx.fillStyle = "#FF8A3D";
     ctx.fillRect(px + x, py + y, 1, 1);
+  }
+  if (sweep == null) {
+    ctx.fillStyle = "#3A2418";
+    const ex = dir === "left" ? 5 : dir === "right" ? 9 : 7;
+    const ey = dir === "up" ? 5 : dir === "down" ? 9 : 6;
+    ctx.fillRect(px + ex, py + ey, 2, 2);
   }
 }
 function drawMaze() {
   ctx.fillStyle = "#000"; ctx.fillRect(0, HUD, 224, 248);
-  ctx.fillStyle = "#2121DE";
+  ctx.fillStyle = "#1F8A70";
   const openEdge = (x, y, dx, dy) => {
     if (y + dy === TUNNEL && (x + dx < 0 || x + dx > 27)) return true;
     if (y + dy < 0 || y + dy > 30 || x + dx < 0 || x + dx > 27) return false;
@@ -539,7 +543,7 @@ function drawMaze() {
       if (openEdge(x, y, -1, 0)) { ctx.fillRect(X, Y, 1, TS); ctx.fillRect(X + 3, Y, 1, TS); }
       if (openEdge(x, y, 1, 0)) { ctx.fillRect(X + 7, Y, 1, TS); ctx.fillRect(X + 4, Y, 1, TS); }
     } else if (grid[y][x] === "-") {
-      ctx.fillStyle = "#FFB8FF"; ctx.fillRect(x * TS, HUD + y * TS + 3, TS, 2); ctx.fillStyle = "#2121DE";
+      ctx.fillStyle = "#FF6B4A"; ctx.fillRect(x * TS, HUD + y * TS + 3, TS, 2); ctx.fillStyle = "#1F8A70";
     }
   }
   for (let y = 0; y < 31; y++) for (let x = 0; x < 28; x++) {
@@ -551,7 +555,7 @@ function drawMaze() {
 }
 function glyph(s, x, y, color) {
   ctx.fillStyle = color || "#FCFCFC";
-  const F = { "0": "111101101101111", "1": "110010010010111", "2": "111001111100111", "3": "111001111001111", "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001", "8": "111101111101111", "9": "111101111001111", "U": "101101101101111", "P": "111101111100100", "H": "101101111101101", "I": "111010010010111", "G": "111100101101111", "S": "111100111001111", "C": "111100100100111", "O": "111101101101111", "R": "111101110101101", "E": "111100111100111", "A": "010101111101101", "D": "110101101101110", "M": "101111101101101", "V": "101101101010010", "Y": "101101010010010" };
+  const F = { "0": "111101101101111", "1": "110010010010111", "2": "111001111100111", "3": "111001111001111", "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001", "8": "111101111101111", "9": "111101111001111", "U": "101101101101111", "P": "111101111100100", "H": "101101111101101", "I": "111010010010111", "G": "111100101101111", "S": "111100111001111", "C": "111100100100111", "O": "111101101101111", "R": "111101110101101", "E": "111100111100111", "A": "010101111101101", "D": "110101101101110", "M": "101111101101101", "V": "101101101010010", "Y": "101101010010010", "B": "110101110101110", "T": "111010010010010" };
   let cx = x;
   for (const ch of s) {
     if (ch === " ") { cx += 4; continue; }
@@ -560,21 +564,22 @@ function glyph(s, x, y, color) {
     cx += 4;
   }
 }
-function drawCherry(x, y) {
-  ctx.fillStyle = "#22AA22"; ctx.fillRect(x + 2, y - 3, 2, 3); ctx.fillRect(x + 5, y - 2, 2, 2);
-  ctx.fillStyle = "#FF2040"; ctx.fillRect(x, y, 4, 4); ctx.fillRect(x + 4, y + 1, 4, 4);
+function drawBerry(x, y) {
+  ctx.fillStyle = "#1F8A70"; ctx.fillRect(x + 3, y - 2, 2, 3);
+  ctx.fillStyle = "#F2C14E"; ctx.fillRect(x + 2, y + 1, 5, 5); ctx.fillRect(x + 1, y + 2, 7, 3);
+  ctx.fillStyle = "#FFE08A"; ctx.fillRect(x + 3, y + 2, 2, 2);
 }
 function draw() {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 224, 288);
   const blink = (frame >> 4) & 1;
-  glyph("1UP", 16, 4, blink ? "#000" : "#FCFCFC");
-  glyph("HIGH SCORE", 72, 4);
+  glyph("SCORE", 16, 4, blink ? "#000" : "#FCFCFC");
+  glyph("BEST", 88, 4);
   glyph(String(score).padStart(2, "0"), 16, 12);
   glyph(String(high).padStart(2, "0"), 88, 12);
   if (!levelFlash) drawMaze();
   else { ctx.fillStyle = "#FFF"; ctx.fillRect(0, HUD, 224, 248); ctx.fillStyle = "#000"; }
-  if (fruit) drawCherry(fruit.x - 4, HUD + fruit.y - 2);
+  if (fruit) drawBerry(fruit.x - 4, HUD + fruit.y - 2);
   for (const g of ghosts) {
     const scared = g.mode === "out" && g.frightened === frightGen && fright > 0;
     const flash = scared && fright < 120 && ((frame >> 3) & 1);
@@ -587,7 +592,7 @@ function draw() {
     drawPac(Math.round(pac.cx) - 8, HUD + Math.round(pac.cy) - 8, pac.dir || "left", open, sweep);
   }
   for (let i = 0; i < lives; i++) drawPac(8 + i * 16, 268, "left", 0.5, null);
-  if (fruitHud > 0) drawCherry(176, 270);
+  if (fruitHud > 0) drawBerry(176, 270);
   if (mode === "over") { glyph("GAME OVER", 68, 148, "#FF0000"); glyph("PRESS R", 80, 164); }
 }
 boot(true);

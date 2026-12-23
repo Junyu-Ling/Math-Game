@@ -72,8 +72,10 @@ export function App() {
             <Route path="/play/slots" element={<WeekGate path="/play/slots"><SlotsPage /></WeekGate>} />
             {/* Deferred — Super Mario Bros.: /play/mario */}
             <Route path="/play/mario" element={<Navigate to="/" replace />} />
-            <Route path="/play/pacman" element={<ArcadePage src="/arcade/pacman.html" title="Pac-Man" />} />
-            <Route path="/play/iwanna" element={<ArcadePage src="/arcade/iwanna.html" title="I Wanna" />} />
+            <Route path="/play/dotdash" element={<ArcadePage src="/arcade/pacman.html" title="Dot Dash" />} />
+            <Route path="/play/pacman" element={<Navigate to="/play/dotdash" replace />} />
+            <Route path="/play/needlehop" element={<ArcadePage src="/arcade/iwanna.html" title="Needle Hop" />} />
+            <Route path="/play/iwanna" element={<Navigate to="/play/needlehop" replace />} />
             <Route path="/play/lawn" element={<ArcadePage src="/arcade/lawn.html" title="Lawn Guard" />} />
             <Route
               path="/play/jelly"

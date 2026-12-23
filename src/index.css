@@ -2974,7 +2974,7 @@ h1 {
   }
 }
 
-/* ---- Jelly Stack (3D soft-body Tetris) ---- */
+/* ---- Jelly Stack (3D soft-body falling blocks) ---- */
 .jelly-page { position: relative; overflow: hidden; background: var(--bg); width: 100%; height: 100%; touch-action: none; }
 .jelly-stage { position: absolute; inset: 0; }
 .jelly-host { position: absolute; inset: 0; touch-action: none; }

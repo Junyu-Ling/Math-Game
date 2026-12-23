@@ -9,16 +9,16 @@ const SLOT_PREVIEW: SymbolId[] = ["cherry", "seven", "bar", "wild", "lemon", "be
 
 const ARCADE: { href: string; code: string; name: string; blurb: string; preview: "pac" | "iwanna" | "pvz" | "jelly" }[] = [
   {
-    href: "/play/pacman",
-    code: "PAC",
-    name: "Pac-Man",
-    blurb: "Maze chase on a 28×31 board. Corner early, eat the dots, and read the four ghosts. Arrow keys.",
+    href: "/play/dotdash",
+    code: "DASH",
+    name: "Dot Dash",
+    blurb: "Eat every dot in the maze while four chasers hunt you. Corner early. Arrow keys.",
     preview: "pac",
   },
   {
-    href: "/play/iwanna",
-    code: "IWANNA",
-    name: "I Wanna",
+    href: "/play/needlehop",
+    code: "HOP",
+    name: "Needle Hop",
     blurb: "Four needle rooms. Shift or Space jumps, Z shoots, R restarts at the last save.",
     preview: "iwanna",
   },
@@ -33,7 +33,7 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     href: "/play/jelly",
     code: "JELLY",
     name: "Jelly Stack",
-    blurb: "Tetris in a glass tank with squishy 3D jelly: blocks squash, wobble and burst when a row clears.",
+    blurb: "A glass tank of squishy 3D jelly: blocks squash, wobble and burst when a row clears.",
     preview: "jelly",
   },
 ];
@@ -323,13 +323,12 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
         <div className="home-preview" aria-hidden>
           <svg viewBox="0 0 120 78" className="home-preview-svg">
             <rect width="120" height="78" fill="#000" />
-            <path d="M8 10 H112 V68 H8 Z M20 20 H48 V32 H20 Z M72 20 H100 V32 H72 Z M20 44 H100 V58 H20 Z" fill="none" stroke="#2121DE" strokeWidth="2" />
-            <path d="M12 14 H108 V64 H12 Z M24 24 H44 V28 H24 Z M76 24 H96 V28 H76 Z M24 48 H96 V54 H24 Z" fill="none" stroke="#2121DE" strokeWidth="1" />
-            <circle cx="36" cy="40" r="7" fill="#FFE400" />
-            <path d="M36 40 L44 36 L44 44 Z" fill="#000" />
-            <circle cx="70" cy="38" r="6" fill="#FF0000" />
-            <circle cx="86" cy="38" r="6" fill="#FFB8FF" />
-            <circle cx="78" cy="52" r="6" fill="#00FFFF" />
+            <path d="M8 10 H112 V68 H8 Z M18 18 H40 V30 H18 Z M80 18 H102 V30 H80 Z M46 40 H74 V52 H46 Z M18 50 H36 V60 H18 Z M84 50 H102 V60 H84 Z" fill="none" stroke="#1F8A70" strokeWidth="2" />
+            <rect x="28" y="34" width="14" height="14" rx="4" fill="#FF8A3D" />
+            <path d="M35 41 L43 37 L43 45 Z" fill="#000" />
+            <circle cx="70" cy="28" r="6" fill="#7C5CFF" />
+            <circle cx="88" cy="40" r="6" fill="#FF6B4A" />
+            <circle cx="64" cy="56" r="6" fill="#F2C14E" />
             <rect x="16" y="36" width="2" height="2" fill="#FFB897" />
             <rect x="22" y="36" width="2" height="2" fill="#FFB897" />
           </svg>
@@ -380,10 +379,11 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
           <polygon points="70,58 74,48 78,58" fill="#ddd" />
           <rect x="46" y="40" width="8" height="18" fill="#6B4124" />
           <rect x="44" y="40" width="12" height="6" fill="#3DDC5A" />
-          <rect x="40" y="36" width="6" height="10" fill="#D42020" />
-          <rect x="46" y="28" width="8" height="8" fill="#2F5BD6" />
-          <rect x="46" y="24" width="8" height="5" fill="#6B3A1F" />
-          <circle cx="88" cy="30" r="6" fill="#E02020" />
+          <rect x="42" y="34" width="10" height="12" rx="2" fill="#1F8A70" />
+          <rect x="45" y="28" width="8" height="8" fill="#F0C2A0" />
+          <rect x="44" y="24" width="10" height="5" fill="#145C4C" />
+          <rect x="54" y="36" width="8" height="2" fill="#E8EEF8" />
+          <circle cx="88" cy="30" r="6" fill="#7C5CFF" />
         </svg>
       </div>
     </div>
@@ -391,7 +391,7 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
 }
 
 const FEATURED_PATHS = ["/play/davinci"];
-const FEATURED_ARCADE = ["JELLY", "IWANNA"];
+const FEATURED_ARCADE = ["JELLY", "HOP"];
 
 function FeatTag({ on }: { on?: boolean }) {
   return on ? <span className="feat-tag">Featured</span> : null;
