@@ -420,7 +420,7 @@ function updateWorld() {
   const lures = spikes.filter((s) => s.lure);
   if (lures.length) {
     const lead = lures[0];
-    const near = player.x + player.w > 248 && player.x < 296 && player.y > 150;
+    const near = player.x + player.w > 200 && player.x < 340;
     if (lead.phase === "wait") {
       if (near) lead.phase = lead.strikes ? "rise" : "up";
     } else if (lead.phase === "rise") {
@@ -482,7 +482,7 @@ function updateWorld() {
         else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = s.pauseMax ?? 16; }
       }
     } else if (s.ambush) {
-      const onRight = player.x + player.w > s.x - 18 && player.x < s.x + s.w && player.y > (s.armY0 ?? 145) && player.y < (s.armY1 ?? 190);
+      const onRight = player.x > (s.armX ?? 258) && player.y > (s.armY0 ?? 145) && player.y < (s.armY1 ?? 190);
       if (onRight) s.go = true;
       if (s.go) {
         s.x -= 3.3;
