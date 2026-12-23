@@ -99,7 +99,7 @@ const deathNodes = [];
 let mode = "play", room = 1, frame = 0, deaths = 0, time = 0, savedT = 0, wasJump = false, wasZ = false, wasR = false;
 let rain = false;
 let solids = [], spikes = [], apples = [], saves = [], portals = [], decos = [], orbs = [], seeds = [], bullets = [], pits = [];
-let plat = null, boss = null, safe = null, appleTick = 0, riding = false;
+let plat = null, boss = null, safe = null, appleTick = 0, riding = false, risePlat = null;
 const particles = [];
 const checkpoint = { room: 1, x: 24, y: 178 };
 const player = { x: 24, y: 178, w: 16, h: 22, vx: 0, vy: 0, grav: 1, grounded: false, jumps: 0, holding: false, hold: 0, jumpKind: 0, coyote: 0, buffer: 0, face: 1, shoot: 0 };
@@ -220,7 +220,7 @@ function S(x, y, w, h) { return { x, y, w, h }; }
 
 function build(id) {
   solids = []; spikes = []; apples = []; saves = []; portals = []; decos = []; orbs = []; seeds = []; bullets = [];
-  plat = null; boss = null; safe = null; appleTick = 0; riding = false; pits = []; rain = false;
+  plat = null; boss = null; safe = null; appleTick = 0; riding = false; pits = []; rain = false; risePlat = null;
   const g = (x, y, w, h) => solids.push({ x, y, w, h, grass: true });
   if (id === 1) {
     g(0, 208, 400, 32); g(28, 176, 52, 16); g(96, 144, 88, 16); g(196, 176, 40, 16); g(312, 150, 72, 16);
@@ -252,7 +252,10 @@ function build(id) {
     safe = { x: 266, y: 68, w: 32, h: 28 };
     saves.push({ x: 274, y: 74, w: 16, h: 18, on: false, sx: 270, sy: 78 });
     g(348, 136, 52, 12);
-    portals.push({ x: 366, y: 104, w: 16, h: 32, to: 4 });
+    risePlat = solids[solids.length - 1];
+    risePlat.rise = true;
+    risePlat.homeY = 136;
+    portals.push({ x: 366, y: 104, w: 16, h: 32, to: 4, ride: true, homeY: 104 });
   } else {
     g(0, 188, 54, 52);
     g(70, 86, 180, 10);
@@ -385,12 +388,25 @@ function updateWorld() {
   for (const s of solids) {
     if (!s.vanish || s.on === false) continue;
     if (s.phase === "idle") {
-      const near = player.x + player.w > s.x - 10 && player.x < s.x + s.w && player.y + player.h >= s.y - 2 && player.y < s.y + s.h + 8;
+      const near = player.grounded && player.x + player.w > s.x + 2 && player.x < s.x + s.w - 2 && Math.abs(player.y + player.h - s.y) < 3;
       if (near) { s.phase = "shake"; s.t = 10; }
     } else if (s.phase === "shake") {
       s.ox = Math.sin(frame * 1.7) * 1.5;
       if (--s.t <= 0) { s.on = false; s.phase = "gone"; s.ox = 0; }
     }
+  }
+  if (risePlat) {
+    const saved = checkpoint.room === 3;
+    const portal = portals.find((p) => p.ride);
+    if (!saved) {
+      const close = !player.grounded && player.x + player.w > risePlat.x - 6 && player.x < risePlat.x + risePlat.w + 4 && player.y + player.h > risePlat.y - 28 && player.y < risePlat.y + 36;
+      if (close) risePlat.going = true;
+      if (risePlat.going) risePlat.y -= 5;
+    } else {
+      risePlat.y = risePlat.homeY;
+      risePlat.going = false;
+    }
+    if (portal) portal.y = portal.homeY + (risePlat.y - risePlat.homeY);
   }
   if (plat) {
     const before = plat.x;
@@ -404,7 +420,7 @@ function updateWorld() {
   const lures = spikes.filter((s) => s.lure);
   if (lures.length) {
     const lead = lures[0];
-    const near = player.x + player.w > 200 && player.x < 340;
+    const near = player.x + player.w > 248 && player.x < 296 && player.y > 150;
     if (lead.phase === "wait") {
       if (near) lead.phase = lead.strikes ? "rise" : "up";
     } else if (lead.phase === "rise") {
@@ -466,7 +482,7 @@ function updateWorld() {
         else if (s.x >= s.maxX) { s.x = s.maxX; s.vx = -Math.abs(s.vx); s.pause = s.pauseMax ?? 16; }
       }
     } else if (s.ambush) {
-      const onRight = player.x > (s.armX ?? 258) && player.y > (s.armY0 ?? 145) && player.y < (s.armY1 ?? 190);
+      const onRight = player.x + player.w > s.x - 18 && player.x < s.x + s.w && player.y > (s.armY0 ?? 145) && player.y < (s.armY1 ?? 190);
       if (onRight) s.go = true;
       if (s.go) {
         s.x -= 3.3;
@@ -477,14 +493,11 @@ function updateWorld() {
         s.x = s.homeX;
         s.y = s.strike;
       } else {
-        const under = player.y > s.homeY + 10 && player.x + player.w > s.homeX - 12 && player.x < s.homeX + s.w + 12;
+        const under = player.y > s.homeY + 10 && player.x + player.w > s.homeX + 1 && player.x < s.homeX + s.w - 1;
         if (s.phase === "rest") {
           s.x = s.homeX;
           s.y = s.homeY;
-          if (under) {
-            if (s.kind === "drop") s.phase = "drop";
-            else { s.phase = "shake"; s.t = 16; }
-          }
+          if (under) s.phase = "drop";
         } else if (s.phase === "shake") {
           s.x = s.homeX + Math.sin(frame * 1.35 + s.homeX) * 4;
           s.y = s.homeY;
@@ -503,10 +516,9 @@ function updateWorld() {
       s.t += 0.07;
       s.y = s.base + Math.sin(s.t + s.phase) * s.amp;
     } else if (s.backstab) {
-      const overPit = !riding && player.x > 140 && player.x < 248 && player.y > 168 && player.y < 236;
-      const onRight = player.grounded && player.x > 248 && player.y > 140 && player.y < 190;
+      const overSpike = player.x + player.w > s.x + 4 && player.x < s.x + s.w - 4 && player.y < s.y && player.y > s.y - 70;
       if (s.phase === "rest") {
-        if ((overPit || onRight) && --s.t <= 0) s.phase = "up";
+        if (overSpike && --s.t <= 0) s.phase = "up";
       } else if (s.phase === "up") {
         s.y = Math.max(s.peak, s.y - 4);
         if (s.y <= s.peak) { s.phase = "hold"; s.t = 8; }
@@ -536,8 +548,15 @@ function updateWorld() {
   }
   for (const a of apples) {
     if (a.scripted && a.armed) {
-      if (!player.grounded && player.vy * player.grav < 0) { a.armed = false; a.falling = true; }
+      const underApple = player.x + player.w > a.x + 2 && player.x < a.x + a.w - 2 && player.y > a.y;
+      if (underApple) { a.armed = false; a.falling = true; }
       continue;
+    }
+    if (a.hold) {
+      const underHold = player.x + player.w > a.x && player.x < a.x + a.w && player.y > a.y;
+      if (!underHold) { a.vy = 0; continue; }
+      a.hold = false;
+      a.vy = 1.8;
     }
     a.vy += a.up ? -0.02 : 0.18;
     if (!a.up && a.vy > 3.4) a.vy = 3.4;
@@ -552,7 +571,7 @@ function updateWorld() {
     appleTick++;
     if (appleTick % 34 === 0 && apples.length < 16) {
       const k = Math.random();
-      if (k < 0.5) apples.push({ x: 16 + Math.random() * 360, y: -18, w: 16, h: 16, vx: 0, vy: 1.3 + Math.random(), up: false });
+      if (k < 0.5) apples.push({ x: 16 + Math.random() * 360, y: 2, w: 16, h: 16, vx: 0, vy: 0, up: false, hold: true });
       else if (k < 0.78) {
         const left = Math.random() < 0.5;
         apples.push({ x: left ? -16 : VW, y: 36 + Math.random() * 140, w: 16, h: 16, vx: left ? 2.3 : -2.3, vy: 0.35, up: false });
