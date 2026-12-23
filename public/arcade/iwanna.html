@@ -269,8 +269,8 @@ function build(id) {
       spikes.push({ x, y: 96, w: 8, h: 16, dir: "down", tease: true, kind: kinds[i], homeX: x, homeY: 96, strike: 198, phase: "rest", t: 0 });
     });
     g(256, 188, 144, 52);
-    saves.push({ x: 272, y: 156, w: 16, h: 32, on: false, sx: 266, sy: 166, touch: true });
-    boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 40, flash: 0, awake: false };
+    saves.push({ x: 34, y: 156, w: 16, h: 32, on: checkpoint.room === 4, sx: 28, sy: 166, touch: true });
+    boss = { x: 340, y: 140, w: 34, h: 34, vx: 1.15, hp: 6, maxHp: 6, cool: 40, flash: 0, awake: false, wakeX: 256 };
     pits.push({ x0: 54, x1: 256, y: 180 });
     portals.push({ x: 360, y: 150, w: 22, h: 36, to: 0, needsBoss: true });
   }
@@ -595,8 +595,8 @@ function updateWorld() {
   }
   bullets = bullets.filter((b) => b.life > 0);
   if (boss && boss.hp > 0) {
-    const wakeX = boss.wakeX ?? 256, wakeY0 = boss.wakeY0 ?? 150, wakeY1 = boss.wakeY1 ?? 176;
-    if (!boss.awake && player.x >= wakeX && player.y >= wakeY0 && player.y <= wakeY1) boss.awake = true;
+    const wakeX = boss.wakeX ?? 256;
+    if (!boss.awake && player.x + player.w > wakeX && player.y + player.h >= 188 && player.y + player.h <= 200) boss.awake = true;
     boss.x += boss.vx;
     if (boss.x < (boss.minX ?? 328) || boss.x > (boss.maxX ?? 362)) boss.vx *= -1;
     if (boss.flash > 0) boss.flash--;
