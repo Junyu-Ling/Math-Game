@@ -131,31 +131,44 @@ const DIR_INK: Record<UnoColor, { light: string; mid: string; deep: string }> = 
   blue: { light: "#6aa8ff", mid: "#2a6fd6", deep: "#1848b0" },
 };
 
-function dirArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number, clockwise: boolean) {
-  const rad = (d: number) => ((d - 90) * Math.PI) / 180;
-  // Travel along the short arc in the play direction.
+function ellipsePoint(cx: number, cy: number, rx: number, ry: number, deg: number) {
+  const rad = ((deg - 90) * Math.PI) / 180;
+  return { x: cx + rx * Math.cos(rad), y: cy + ry * Math.sin(rad) };
+}
+
+function ellipseTangent(rx: number, ry: number, deg: number, clockwise: boolean) {
+  const rad = ((deg - 90) * Math.PI) / 180;
+  const dx = -rx * Math.sin(rad);
+  const dy = ry * Math.cos(rad);
+  const len = Math.hypot(dx, dy) || 1;
+  const sign = clockwise ? 1 : -1;
+  return { nx: (dx / len) * sign, ny: (dy / len) * sign };
+}
+
+function dirArc(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  startDeg: number,
+  endDeg: number,
+  clockwise: boolean,
+) {
   const from = clockwise ? startDeg : endDeg;
   const to = clockwise ? endDeg : startDeg;
-  const x1 = cx + r * Math.cos(rad(from));
-  const y1 = cy + r * Math.sin(rad(from));
-  const x2 = cx + r * Math.cos(rad(to));
-  const y2 = cy + r * Math.sin(rad(to));
+  const a = ellipsePoint(cx, cy, rx, ry, from);
+  const b = ellipsePoint(cx, cy, rx, ry, to);
   const sweep = clockwise ? 1 : 0;
+  const tip = ellipseTangent(rx, ry, to, clockwise);
+  const px = -tip.ny;
+  const py = tip.nx;
+  const len = 13;
+  const w = 7.5;
+  const bx = b.x - tip.nx * len;
+  const by = b.y - tip.ny * len;
   return {
-    d: `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 0 ${sweep} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-    // Tangent at tip: +90° for CW, -90° for CCW so the arrowhead points along travel.
-    head: (() => {
-      const t = rad(to + (clockwise ? 90 : -90));
-      const nx = Math.cos(t);
-      const ny = Math.sin(t);
-      const px = -ny;
-      const py = nx;
-      const len = 16;
-      const w = 11;
-      const bx = x2 - nx * len;
-      const by = y2 - ny * len;
-      return `M${x2.toFixed(1)} ${y2.toFixed(1)}L${(bx + px * w).toFixed(1)} ${(by + py * w).toFixed(1)}L${(bx - px * w).toFixed(1)} ${(by - py * w).toFixed(1)}Z`;
-    })(),
+    d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)}A${rx} ${ry} 0 0 ${sweep} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`,
+    head: `M${b.x.toFixed(1)} ${b.y.toFixed(1)}L${(bx + px * w).toFixed(1)} ${(by + py * w).toFixed(1)}L${(bx - px * w).toFixed(1)} ${(by - py * w).toFixed(1)}Z`,
   };
 }
 
@@ -164,23 +177,25 @@ function DirMark({ dir, color }: { dir: 1 | -1; color: UnoColor }) {
   const clockwise = dir === -1;
   const ink = DIR_INK[color] ?? DIR_INK.green;
   const gradId = `unoRefresh-${useId().replace(/:/g, "")}`;
-  const a = dirArc(60, 60, 44, 5, 80, clockwise);
-  const b = dirArc(60, 60, 44, 185, 260, clockwise);
+  const a = dirArc(140, 100, 132, 88, 208, 332, clockwise);
+  const b = dirArc(140, 100, 132, 88, 28, 152, clockwise);
   return (
     <div
       className={`uno-dir-ring ${clockwise ? "cw" : "ccw"} color-${color}`}
       aria-label={clockwise ? "Clockwise" : "Counterclockwise"}
     >
-      <svg viewBox="0 0 120 120" aria-hidden>
+      <svg viewBox="0 0 280 200" aria-hidden>
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={ink.light} />
             <stop offset="100%" stopColor={ink.deep} />
           </linearGradient>
         </defs>
-        <path d={a.d} fill="none" stroke={`url(#${gradId})`} strokeWidth="12" strokeLinecap="round" />
+        <ellipse className="uno-dir-track" cx="140" cy="100" rx="132" ry="88" />
+        <ellipse className="uno-dir-flow" cx="140" cy="100" rx="132" ry="88" />
+        <path d={a.d} fill="none" stroke={`url(#${gradId})`} strokeWidth="5.5" strokeLinecap="round" />
         <path d={a.head} fill={ink.mid} />
-        <path d={b.d} fill="none" stroke={`url(#${gradId})`} strokeWidth="12" strokeLinecap="round" />
+        <path d={b.d} fill="none" stroke={`url(#${gradId})`} strokeWidth="5.5" strokeLinecap="round" />
         <path d={b.head} fill={ink.mid} />
       </svg>
     </div>
@@ -360,6 +375,7 @@ export function UnoPage() {
                 {plusFx ? <div key={plusFx.key} className="uno-plus-burst">+{plusFx.n}</div> : null}
                 <div className="uno-center-actions">
                   <div className={`uno-color-chip ${state.color}`}>{state.color.toUpperCase()}</div>
+                  <div className="uno-dir-caption">{state.dir === -1 ? "CLOCKWISE" : "COUNTERCLOCKWISE"}</div>
                   {drewPlayable ? (
                     <button className={mark(teaching, lesson?.aim, "keep", "btn btn-ghost")} type="button" onClick={() => act({ type: "keep" })}>
                       KEEP

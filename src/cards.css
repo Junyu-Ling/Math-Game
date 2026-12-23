@@ -2779,8 +2779,8 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 318px;
-  height: 318px;
+  width: 316px;
+  height: 224px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 0;
@@ -2790,8 +2790,22 @@
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 0 10px var(--uno-dir-glow, rgba(24, 232, 90, 0.55)));
+  filter: drop-shadow(0 0 6px var(--uno-dir-glow, rgba(24, 232, 90, 0.35)));
   transition: filter 0.2s ease;
+}
+
+.uno-dir-track {
+  fill: none;
+  stroke: rgba(17, 17, 17, 0.08);
+  stroke-width: 2;
+}
+
+.uno-dir-flow {
+  fill: none;
+  stroke: var(--uno-dir-glow, rgba(24, 232, 90, 0.55));
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 16;
 }
 
 .uno-dir-ring.color-red { --uno-dir-glow: rgba(226, 59, 59, 0.55); }
@@ -2799,16 +2813,16 @@
 .uno-dir-ring.color-green { --uno-dir-glow: rgba(24, 232, 90, 0.5); }
 .uno-dir-ring.color-blue { --uno-dir-glow: rgba(42, 111, 214, 0.55); }
 
-.uno-dir-ring.cw svg {
-  animation: uno-dir-spin 3.6s linear infinite;
+.uno-dir-ring.cw .uno-dir-flow {
+  animation: uno-dir-flow 1.1s linear infinite;
 }
 
-.uno-dir-ring.ccw svg {
-  animation: uno-dir-spin 3.6s linear infinite reverse;
+.uno-dir-ring.ccw .uno-dir-flow {
+  animation: uno-dir-flow 1.1s linear infinite reverse;
 }
 
-@keyframes uno-dir-spin {
-  to { transform: rotate(360deg); }
+@keyframes uno-dir-flow {
+  to { stroke-dashoffset: -23; }
 }
 
 .uno-dir {
@@ -3012,7 +3026,7 @@
   align-items: center;
   justify-content: center;
   gap: 42px;
-  min-height: 318px;
+  min-height: 224px;
   width: auto;
   margin-inline: auto;
   position: relative;
@@ -3023,6 +3037,21 @@
 .table-uno .center-cards > :not(.uno-dir-ring) {
   position: relative;
   z-index: 2;
+}
+
+.table-uno .deck-stack {
+  width: var(--cw, 86px);
+  height: var(--ch, 130px);
+}
+
+.table-uno .deck-stack span {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.table-uno .deck-stack strong {
+  margin-top: 4px;
+  font-size: 22px;
 }
 
 .table-uno .uno-side-mark {
@@ -3046,6 +3075,18 @@
   font-size: 13px;
   padding: 7px 16px;
   box-shadow: 0 2px 8px rgba(17, 17, 17, 0.12);
+}
+
+.uno-dir-caption {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #4b5563;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e5e7eb;
 }
 
 .table-uno .status-line {
@@ -5227,10 +5268,10 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
   }
   .uno-dir-ring {
     width: 196px;
-    height: 196px;
+    height: 140px;
   }
   .table-uno .center-cards {
-    min-height: 196px;
+    min-height: 148px;
     gap: 22px;
   }
   .table-flip.flip-ring {
@@ -5363,8 +5404,20 @@ button.uno-card:disabled { cursor: default; filter: saturate(0.82); }
     padding: 2px 8px;
   }
   .uno-dir-ring {
-    width: 84px;
-    height: 84px;
+    width: 148px;
+    height: 104px;
+  }
+  .uno-dir-caption {
+    font-size: 9px;
+    padding: 3px 7px;
+  }
+  .table-uno .deck-stack span {
+    font-size: 7px;
+    letter-spacing: 0.08em;
+  }
+  .table-uno .deck-stack strong {
+    margin-top: 1px;
+    font-size: 14px;
   }
   .table-uno .uno-shout {
     width: 36px;
