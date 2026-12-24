@@ -903,6 +903,7 @@ export async function updateAccountProfile(user, patch) {
   delete next.statsReady;
   delete next.careerPending;
   await saveAccount(next);
+  if (body.godView != null) await wakeUsers([id]);
   return (await findAccountById(id)) || next;
 }
 

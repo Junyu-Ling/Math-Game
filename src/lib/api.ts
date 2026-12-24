@@ -357,10 +357,10 @@ export const authApi = {
 
   async setGodView(token: string, on: boolean): Promise<AuthPayload> {
     if (liveApi) {
-      return request("/api/me/god", {
+      return request("/api/me", {
         method: "PATCH",
         headers: headers(token),
-        body: JSON.stringify({ on }),
+        body: JSON.stringify({ godView: on }),
       });
     }
     const stored = this.getStored();
