@@ -1,6 +1,7 @@
 // Game loop + input for Jelly Stack: engine rules on the outside, JellyView on the inside.
 import { cellsOf, Game, type Kind } from "./engine";
-import { JellyView } from "./scene";
+import { JellyView, setKindColors } from "./scene";
+import { type JellyColors } from "./colors";
 import { JellySfx } from "./sfx";
 
 export type Hud = {
@@ -121,6 +122,17 @@ export class JellyController {
     if (!this.started || this.phase === "over") return;
     this.paused = !this.paused;
     this.emit();
+  }
+
+  pause() {
+    if (!this.started || this.phase === "over" || this.paused) return;
+    this.paused = true;
+    this.emit();
+  }
+
+  applyColors(colors: JellyColors) {
+    setKindColors(colors);
+    this.view.recolor();
   }
 
   press(a: Action) {

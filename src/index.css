@@ -2979,7 +2979,7 @@ h1 {
 .jelly-stage { position: absolute; inset: 0; }
 .jelly-host { position: absolute; inset: 0; touch-action: none; }
 .jelly-snow { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
-.jelly-pause, .jelly-mute {
+.jelly-pause, .jelly-mute, .jelly-pad-colors {
   pointer-events: auto; border: 1px solid rgba(0, 0, 0, 0.08); background: rgba(255, 255, 255, 0.94);
   border-radius: 12px; padding: 8px 10px; font-weight: 800; color: #11262b; box-shadow: 0 6px 18px rgba(10, 40, 50, 0.12);
 }
@@ -3021,6 +3021,18 @@ h1 {
 .jelly-card h2 { margin: 0; font-size: 28px; }
 .jelly-card p { margin: 0; color: #4a5d62; font-size: 14px; line-height: 1.5; }
 .jelly-card small { color: #7a8c91; }
+.jelly-colors { max-width: min(92vw, 420px); width: min(92vw, 420px); }
+.jelly-color-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.jelly-color-row {
+  display: grid; grid-template-columns: 64px 16px 1fr; align-items: center; gap: 8px;
+  padding: 6px 8px; border: 1px solid #e5e7eb; border-radius: 12px; background: #f8faf9;
+}
+.jelly-color-row span { font-weight: 800; color: #11262b; text-align: left; }
+.jelly-color-row input { width: 100%; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+.jelly-color-row .jelly-mini { min-height: 28px; justify-content: flex-start; }
+.jelly-color-row .jelly-mini-grid { width: 58px; }
+.jelly-color-actions { display: flex; gap: 8px; }
+.jelly-pad-colors { display: none; }
 .jelly-toast {
   position: absolute; left: 50%; top: 14%; transform: translateX(-50%); z-index: 5; pointer-events: none;
   background: rgba(17, 38, 43, 0.9); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px;
@@ -3067,7 +3079,7 @@ h1 {
   .jelly-side.right .jelly-mini-grid { width: 28px; }
   .jelly-keys { display: none; }
   .jelly-pause, .jelly-side .jelly-mute { display: none; }
-  .jelly-pad-mute { display: block; }
+  .jelly-pad-mute, .jelly-pad-colors { display: block; }
   .jelly-touch-hint { display: block; }
   .jelly-pad {
     display: grid; position: static; grid-column: 1 / -1; grid-row: 3;
@@ -3099,7 +3111,7 @@ h1 {
   .jelly-side.left .jelly-box.stat:last-child { display: none; }
   .jelly-pad {
     position: absolute; left: 96px; right: 96px; bottom: 0; grid-column: auto; grid-row: auto;
-    grid-template-columns: repeat(9, minmax(0, 1fr)); padding: 4px 6px max(6px, var(--sab));
+    grid-template-columns: repeat(10, minmax(0, 1fr)); padding: 4px 6px max(6px, var(--sab));
     background: linear-gradient(transparent, rgba(244, 242, 238, 0.88));
   }
   .jelly-pad button, .jelly-pad-pause { height: 40px; font-size: 16px; }

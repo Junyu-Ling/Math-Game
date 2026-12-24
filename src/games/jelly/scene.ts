@@ -2,19 +2,25 @@
 // soft-body (squash, shear, per-cell wobble), contact shadows, and pop-and-burst clears.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { COLS, ROWS, VISIBLE, type Cell, type Kind } from "./engine";
+import { COLS, ROWS, VISIBLE, KINDS, type Cell, type Kind } from "./engine";
 import { buildJelly, type JellyData } from "./jellyMesh";
 import { buildDecor, type Decor } from "./decor";
+import { hexToNumber, loadColors, type JellyColors } from "./colors";
 
+const saved = loadColors();
 export const KIND_COLOR: Record<Kind, number> = {
-  I: 0x14b8d6,
-  O: 0xf4b400,
-  T: 0x9026e0,
-  S: 0x20b62e,
-  Z: 0xe4231c,
-  J: 0x1d3fe8,
-  L: 0xff7a10,
+  I: hexToNumber(saved.I),
+  O: hexToNumber(saved.O),
+  T: hexToNumber(saved.T),
+  S: hexToNumber(saved.S),
+  Z: hexToNumber(saved.Z),
+  J: hexToNumber(saved.J),
+  L: hexToNumber(saved.L),
 };
+
+export function setKindColors(colors: JellyColors) {
+  for (const kind of KINDS) KIND_COLOR[kind] = hexToNumber(colors[kind]);
+}
 
 const WALL_TOP = VISIBLE + 3.4;
 
@@ -190,6 +196,7 @@ export class JellyView {
   private activePiece: Piece | null = null;
   private ghost: THREE.Mesh | null = null;
   private ghostKey = "";
+  private ghostKind: Kind | null = null;
   private grid: (Piece | null)[][] = [];
   private fx: Fx[] = [];
   private raf = 0;
@@ -449,11 +456,21 @@ export class JellyView {
     }
   }
 
+  /** Swap every live jelly, the drop shadow, and in-flight bits onto the current colours. */
+  recolor() {
+    for (const p of this.pieces) p.mesh.material = jellyMaterial(KIND_COLOR[p.kind]);
+    if (this.ghost && this.ghostKind) {
+      (this.ghost.material as THREE.MeshBasicMaterial).color.set(KIND_COLOR[this.ghostKind]);
+    }
+  }
+
   setGhost(kind: Kind | null, cells: Cell[]) {
     if (!kind) {
       if (this.ghost) this.ghost.visible = false;
+      this.ghostKind = null;
       return;
     }
+    this.ghostKind = kind;
     const data = buildJelly(cells);
     if (!this.ghost || this.ghostKey !== kind + "|" + shapeSig(cells)) {
       if (this.ghost) {

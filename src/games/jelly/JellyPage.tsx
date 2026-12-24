@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { Action, Hud, JellyController } from "./controller";
-import { SHAPE_CELLS, type Kind } from "./engine";
+import { KINDS, SHAPE_CELLS, type Kind } from "./engine";
+import { DEFAULT_COLORS, loadColors, sameColors, saveColors, type JellyColors } from "./colors";
 import { Snow } from "./Snow";
 
-const COLORS: Record<Kind, string> = {
-  I: "#14b8d6",
-  O: "#f4b400",
-  T: "#9026e0",
-  S: "#20b62e",
-  Z: "#e4231c",
-  J: "#1d3fe8",
-  L: "#ff7a10",
+const PIECE_NAME: Record<Kind, string> = {
+  I: "I",
+  O: "O",
+  T: "T",
+  S: "S",
+  Z: "Z",
+  J: "J",
+  L: "L",
 };
 
 const EMPTY: Hud = {
@@ -29,7 +30,7 @@ const EMPTY: Hud = {
   muted: false,
 };
 
-function Mini({ kind, dim }: { kind: Kind | null; dim?: boolean }) {
+function Mini({ kind, dim, colors }: { kind: Kind | null; dim?: boolean; colors: JellyColors }) {
   if (!kind) return <div className="jelly-mini empty" />;
   const cells = SHAPE_CELLS[kind][0]!;
   const minX = Math.min(...cells.map((c) => c.x));
@@ -37,7 +38,7 @@ function Mini({ kind, dim }: { kind: Kind | null; dim?: boolean }) {
   const w = Math.max(...cells.map((c) => c.x)) - minX + 1;
   const h = Math.max(...cells.map((c) => c.y)) - minY + 1;
   return (
-    <div className={`jelly-mini${dim ? " dim" : ""}`} style={{ ["--jc" as string]: COLORS[kind] }}>
+    <div className={`jelly-mini${dim ? " dim" : ""}`} style={{ ["--jc" as string]: colors[kind] }}>
       <div className="jelly-mini-grid" style={{ gridTemplateColumns: `repeat(${w}, 1fr)`, gridTemplateRows: `repeat(${h}, 1fr)`, aspectRatio: `${w} / ${h}` }}>
         {cells.map((c, i) => (
           <i key={i} style={{ gridColumn: c.x - minX + 1, gridRow: c.y - minY + 1 }} />
@@ -72,6 +73,19 @@ export function JellyPage() {
   const [hud, setHud] = useState<Hud>(EMPTY);
   const [fail, setFail] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [colors, setColors] = useState<JellyColors>(loadColors);
+  const [colorsOpen, setColorsOpen] = useState(false);
+
+  const applyColors = (next: JellyColors) => {
+    setColors(next);
+    saveColors(next);
+    ctl.current?.applyColors(next);
+  };
+
+  const openColors = () => {
+    ctl.current?.pause();
+    setColorsOpen(true);
+  };
 
   useEffect(() => {
     let dead = false;
@@ -81,6 +95,7 @@ export function JellyPage() {
         if (dead || !host.current) return;
         try {
           made = new JellyController(host.current, setHud);
+          made.applyColors(loadColors());
           ctl.current = made;
           (window as unknown as { __jelly?: unknown }).__jelly = made;
         } catch (err) {
@@ -163,7 +178,7 @@ export function JellyPage() {
       <aside className="jelly-side left" aria-label="Hold and stats">
         <div className="jelly-box">
           <span>Hold</span>
-          <Mini kind={hud.hold} dim={!hud.canHold} />
+          <Mini kind={hud.hold} dim={!hud.canHold} colors={colors} />
         </div>
         <div className="jelly-box stat">
           <span>Score</span>
@@ -187,7 +202,7 @@ export function JellyPage() {
         <div className="jelly-box">
           <span>Next</span>
           {hud.next.map((k, i) => (
-            <Mini key={i + k} kind={k} />
+            <Mini key={i + k} kind={k} colors={colors} />
           ))}
         </div>
         <button type="button" className="jelly-pause" onClick={() => ctl.current?.togglePause()}>
@@ -195,6 +210,9 @@ export function JellyPage() {
         </button>
         <button type="button" className="jelly-mute" onClick={() => ctl.current?.toggleMute()}>
           {hud.muted ? "Sound off" : "Sound on"}
+        </button>
+        <button type="button" className="jelly-mute" onClick={openColors}>
+          Colors
         </button>
         <div className="jelly-keys">
           <b>← →</b> move · <b>↑ / X</b> rotate · <b>Z</b> rotate back
@@ -207,7 +225,7 @@ export function JellyPage() {
 
       {toast ? <div className="jelly-toast" key={hud.toastId}>{toast}</div> : null}
 
-      {!fail && (!hud.started || hud.over || hud.paused) ? (
+      {!fail && !colorsOpen && (!hud.started || hud.over || hud.paused) ? (
         <div className="jelly-overlay">
           <div className="jelly-card">
             {hud.over ? (
@@ -234,6 +252,9 @@ export function JellyPage() {
                 <button className="btn btn-go" onClick={() => ctl.current?.start()}>
                   Start
                 </button>
+                <button className="btn btn-ghost" type="button" onClick={openColors}>
+                  Colors
+                </button>
                 <small>Tap Start, or press Enter</small>
                 <small className="jelly-touch-hint">Swipe to move, tap to rotate, swipe up to drop</small>
               </>
@@ -256,7 +277,41 @@ export function JellyPage() {
         <button type="button" className="jelly-mute jelly-pad-mute" onClick={() => ctl.current?.toggleMute()}>
           {hud.muted ? "Off" : "On"}
         </button>
+        <button type="button" className="jelly-pad-colors" onClick={openColors}>
+          Color
+        </button>
       </div>
+
+      {colorsOpen ? (
+        <div className="jelly-overlay" role="dialog" aria-label="Piece colors">
+          <div className="jelly-card jelly-colors">
+            <h2>Colors</h2>
+            <p>Pick a colour for each piece. It stays on this device.</p>
+            <div className="jelly-color-list">
+              {KINDS.map((kind) => (
+                <label key={kind} className="jelly-color-row">
+                  <Mini kind={kind} colors={colors} />
+                  <span>{PIECE_NAME[kind]}</span>
+                  <input
+                    type="color"
+                    value={colors[kind]}
+                    aria-label={`${kind} piece color`}
+                    onChange={(e) => applyColors({ ...colors, [kind]: e.target.value.toLowerCase() })}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="jelly-color-actions">
+              <button className="btn btn-ghost" type="button" disabled={sameColors(colors, DEFAULT_COLORS)} onClick={() => applyColors({ ...DEFAULT_COLORS })}>
+                Reset
+              </button>
+              <button className="btn btn-go" type="button" onClick={() => setColorsOpen(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
