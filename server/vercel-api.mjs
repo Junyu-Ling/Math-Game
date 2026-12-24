@@ -33,6 +33,7 @@ import {
   lobbyStoreKind,
   rememberPlayer,
   updateAccountProfile,
+  setGodView,
   respondInvite,
   saveAccount,
   stashVerify,
@@ -46,6 +47,7 @@ import {
 import { accountForEmailCode, consumeEmailCode, requestEmailCode } from "./email-login.mjs";
 import { mailConfigured, sendCodeMail } from "./mail.mjs";
 import { loadMods } from "./game-mods.mjs";
+import { withAdminFlags } from "./admin.mjs";
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
 const users = new Map();
@@ -63,6 +65,7 @@ function publicUser(u) {
     gender: u.gender === "male" || u.gender === "female" || u.gender === "private" ? u.gender : "",
     githubId: u.githubId || "",
     googleId: u.googleId || "",
+    ...withAdminFlags(u),
   };
 }
 
@@ -496,6 +499,21 @@ export async function handle(req, res, path) {
       send(res, 200, { token: signUser(user), user: publicUser(user) });
     } catch (err) {
       send(res, err.status || 400, { error: String(err.message || "Login failed") });
+    }
+    return;
+  }
+
+  if (path === "me/god" && req.method === "PATCH") {
+    try {
+      const actor = await authUser(req);
+      const body = await readBody(req);
+      const saved = await setGodView(actor, Boolean(body?.on));
+      users.set(String(saved.id), saved);
+      const user = publicUser(saved);
+      send(res, 200, { user, token: signUser(user) });
+    } catch (err) {
+      const status = err?.name === "JsonWebTokenError" || err?.name === "TokenExpiredError" ? 401 : 400;
+      send(res, status, { error: String(err.message || "Could not save") });
     }
     return;
   }

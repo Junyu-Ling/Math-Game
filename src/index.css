@@ -637,6 +637,15 @@ button:disabled {
   align-items: center;
   gap: 8px;
 }
+.god-switch { display: inline-flex; align-items: center; gap: 6px; }
+.god-switch button {
+  border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px;
+  font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer;
+}
+.god-switch button.is-on { background: #11262b; color: #fff; border-color: #11262b; }
+.god-switch em { font-style: normal; color: #b42318; font-size: 12px; }
+.account-god { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.god-peek { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: #11262b; }
 
 .avatar {
   display: inline-block;

@@ -6,6 +6,7 @@ import { useLobby } from "../context/LobbyContext";
 import { useMatchClock } from "./MixedCpuBar";
 import { usePlayMeta } from "../lib/playMeta";
 import { Avatar } from "./Avatar";
+import { GodSwitch } from "./GodSwitch";
 import { InvitePanel } from "./InvitePanel";
 import { InviteToasts } from "./InviteToasts";
 import { RotateGate } from "./RotateGate";
@@ -171,6 +172,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {user ? (
             <>
               <span className="chip-pill">{user.chips}</span>
+              <GodSwitch compact />
               <NavLink to="/account" title={user.email} className="nav-user">
                 <Avatar src={user.avatar} name={displayUsername(user, user.email)} size={22} />
                 {displayUsername(user, user.email.split("@")[0])}

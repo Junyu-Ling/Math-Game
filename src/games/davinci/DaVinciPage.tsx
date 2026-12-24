@@ -37,6 +37,7 @@ import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { GodPeek, godReveal, useGod } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { setPlayMeta } from "../../lib/playMeta";
 import { RulesButton } from "../../components/GameRules";
@@ -240,6 +241,7 @@ function OppSeat({
   lockSize,
   guesses,
   hotTile,
+  reveal,
 }: {
   player: { id: string; name: string; out: boolean };
   className: string;
@@ -253,6 +255,7 @@ function OppSeat({
   lockSize?: boolean;
   guesses?: CodaValue[][];
   hotTile?: number | null;
+  reveal?: boolean;
 }) {
   const order = "right" as const;
   return (
@@ -271,7 +274,7 @@ function OppSeat({
         ) : null}
         <Row
           tiles={tiles}
-          hide={true}
+          hide={!reveal}
           downRevealed
           playerId={player.id}
           selectedIndex={selectedIndex}
@@ -524,6 +527,7 @@ export function DaVinciPage() {
   const serverViewRef = useRef<CodaState | null>(null);
   const prevLog = useRef(0);
   const online = Boolean(codaRoom);
+  const god = godReveal(useGod(), !online, state as { god?: boolean } | null);
   usePracticeAbandon("coda", !online && state ? state : null);
   const matching = Boolean(user && lobby.invites.some((i) => i.game === "coda" && i.fromId === user.id));
 
@@ -790,7 +794,7 @@ export function DaVinciPage() {
   const drawnTile = ownOpeningDash ? you?.stash ?? null : opening ? null : (state?.drawn ?? null);
   const showDrawn = Boolean(
     drawnTile &&
-      (ownOpeningDash || myTurn || me?.id === you?.id || (arranging && drawnTile.revealed)),
+      (god || ownOpeningDash || myTurn || me?.id === you?.id || (arranging && drawnTile.revealed)),
   );
   const aimedRival = state?.selected && rival && state.selected.playerId === rival.id ? state.selected.index : undefined;
   const aimedYou = state?.selected && you && state.selected.playerId === you.id ? state.selected.index : undefined;
@@ -804,8 +808,15 @@ export function DaVinciPage() {
   const rpsPose = rpsPumping ? "pump" : rpsShown ? "show" : "idle";
   const youRpsKind: "fist" | RpsThrow =
     rpsShown && rpsReveal && you ? (rpsReveal.aId === you.id ? rpsReveal.a : rpsReveal.b) : "fist";
+  const rivalThrow = rival ? state?.rpsThrows?.[rival.id] : undefined;
   const rivalRpsKind: "fist" | RpsThrow =
-    rpsShown && rpsReveal && rival ? (rpsReveal.aId === rival.id ? rpsReveal.a : rpsReveal.b) : "fist";
+    rpsShown && rpsReveal && rival
+      ? rpsReveal.aId === rival.id
+        ? rpsReveal.a
+        : rpsReveal.b
+      : god && rivalThrow
+        ? rivalThrow
+        : "fist";
   const youRpsWon =
     rpsShown && rpsReveal && rpsReveal.a !== rpsReveal.b && youRpsKind !== "fist" && rivalRpsKind !== "fist"
       ? rpsWinsThrow(youRpsKind, rivalRpsKind)
@@ -1041,9 +1052,10 @@ export function DaVinciPage() {
               player={seated.partner}
               className="seat-partner"
               tiles={seated.partner.tiles}
-              opening={opening}
+              opening={opening && !god}
               lockSize={Boolean(seated.left)}
               turn={me?.id === seated.partner.id}
+              reveal={god}
               flash={flash}
               fresh={state.fresh}
               selectedIndex={state.selected?.playerId === seated.partner.id ? state.selected.index : undefined}
@@ -1057,9 +1069,10 @@ export function DaVinciPage() {
               player={seated.rival}
               className="seat-rival"
               tiles={rivalRow}
-              opening={opening}
+              opening={opening && !god}
               lockSize={Boolean(seated.left)}
               turn={me?.id === seated.rival.id}
+              reveal={god}
               flash={flash}
               fresh={state.fresh}
               selectedIndex={aimedRival}
@@ -1073,9 +1086,10 @@ export function DaVinciPage() {
               player={seated.left}
               className="seat-left"
               tiles={seated.left.tiles}
-              opening={opening}
+              opening={opening && !god}
               lockSize={Boolean(seated.left)}
               turn={me?.id === seated.left.id}
+              reveal={god}
               flash={flash}
               fresh={state.fresh}
               selectedIndex={state.selected?.playerId === seated.left.id ? state.selected.index : undefined}
@@ -1109,6 +1123,15 @@ export function DaVinciPage() {
               <div className={`coda-tool ${arranging ? "is-idle" : ""}`}>
                 <div className="draw-picks">
                   <DeckStack count={state.deck.length} label="Deck" />
+                  <GodPeek>
+                    {(() => {
+                      const black = state.deck.find((t) => t.color === "black" && !t.masked);
+                      const white = state.deck.find((t) => t.color === "white" && !t.masked);
+                      if (!black && !white) return null;
+                      const label = (t: typeof black) => (t ? (t.value === "joker" ? "—" : String(t.value)) : "—");
+                      return `Next black ${label(black)} · next white ${label(white)}`;
+                    })()}
+                  </GodPeek>
                   <div className="draw-colors">
                     {(["black", "white"] as const).map((color) => {
                       const n = deckCounts(state)[color];
@@ -1134,7 +1157,7 @@ export function DaVinciPage() {
               {showDrawn && drawnTile ? (
                 <MahjongTile
                   tile={drawnTile}
-                  hide={!ownOpeningDash && !drawnTile.revealed && String(me?.id) !== String(you.id)}
+                  hide={!god && !ownOpeningDash && !drawnTile.revealed && String(me?.id) !== String(you.id)}
                 />
               ) : (
                 <span className="mj stand face-down black dim" aria-hidden />
@@ -1147,9 +1170,10 @@ export function DaVinciPage() {
               player={seated.right}
               className="seat-right"
               tiles={seated.right.tiles}
-              opening={opening}
+              opening={opening && !god}
               lockSize={Boolean(seated.left)}
               turn={me?.id === seated.right.id}
+              reveal={god}
               flash={flash}
               fresh={state.fresh}
               selectedIndex={state.selected?.playerId === seated.right.id ? state.selected.index : undefined}

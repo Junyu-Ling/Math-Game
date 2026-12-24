@@ -29,6 +29,7 @@ import { LobbyDecor } from "../../components/LobbyDecor";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { GodPeek } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, uid, wait } from "../../lib/shuffle";
 
@@ -362,6 +363,7 @@ export function Flip7Page() {
     <div className="center-well">
       <div className="flip-center-row">
         <DeckStack count={state.deck.length} />
+        <GodPeek>{state.deck[0] && !String(state.deck[0].id).startsWith("hidden-flip") ? `Next ${cardLabel(state.deck[0])}` : null}</GodPeek>
         <div className="status-line">
           {state.players
             .filter((p) => p.status === "left")

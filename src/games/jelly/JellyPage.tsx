@@ -3,6 +3,7 @@ import type { Action, Hud, JellyController } from "./controller";
 import { KINDS, SHAPE_CELLS, type Kind } from "./engine";
 import { DEFAULT_COLORS, PALETTES, loadColors, matchingPalette, sameColors, saveColors, type JellyColors } from "./colors";
 import { Snow } from "./Snow";
+import { useGod } from "../../components/GodPeek";
 
 const PIECE_NAME: Record<Kind, string> = {
   I: "I",
@@ -75,6 +76,7 @@ export function JellyPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [colors, setColors] = useState<JellyColors>(loadColors);
   const [colorsOpen, setColorsOpen] = useState(false);
+  const god = useGod();
 
   const applyColors = (next: JellyColors) => {
     setColors(next);
@@ -201,7 +203,7 @@ export function JellyPage() {
       <aside className="jelly-side right" aria-label="Next pieces">
         <div className="jelly-box">
           <span>Next</span>
-          {hud.next.map((k, i) => (
+          {hud.next.slice(0, god ? 6 : 3).map((k, i) => (
             <Mini key={i + k} kind={k} colors={colors} />
           ))}
         </div>

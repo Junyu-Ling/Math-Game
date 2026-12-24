@@ -429,7 +429,7 @@ export class JellyController {
       best: Math.max(this.best, g.score),
       hold: g.hold,
       canHold: g.canHold,
-      next: g.next(3),
+      next: g.next(6),
       toast: this.toast,
       toastId: this.toastId,
       muted: this.sfx.muted,

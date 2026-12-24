@@ -15,6 +15,7 @@ type AuthState = {
   logout: () => void;
   acceptToken: (token: string) => Promise<void>;
   setChips: (chips: number) => Promise<void>;
+  setGodView: (on: boolean) => Promise<void>;
   updateProfile: (patch: { name?: string; avatar?: string; gender?: User["gender"] }) => Promise<void>;
   githubStartUrl: string;
   googleStartUrl: string;
@@ -114,6 +115,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const next = await authApi.updateChips(token, chips);
         setUser(next);
         authApi.persist({ token, user: next });
+      },
+      async setGodView(on) {
+        if (!token) throw new Error("Sign in first");
+        const next = await authApi.setGodView(token, on);
+        const nextToken = next.token || token;
+        setUser(next.user);
+        setToken(nextToken);
+        authApi.persist({ token: nextToken, user: next.user });
       },
     }),
     [user, token, loading],

@@ -14,6 +14,8 @@ export type User = {
   gender?: "" | "male" | "female" | "private";
   githubId?: string;
   googleId?: string;
+  admin?: boolean;
+  godView?: boolean;
 };
 
 export type AuthPayload = {
@@ -144,6 +146,8 @@ function userFromJwt(token: string): User | null {
     gender: payload.gender === "male" || payload.gender === "female" || payload.gender === "private" ? payload.gender : "",
     githubId: payload.githubId,
     googleId: payload.googleId,
+    admin: Boolean(payload.admin),
+    godView: payload.godView !== false,
   };
 }
 
@@ -349,6 +353,29 @@ export const authApi = {
     const { password: _pw, ...user } = current;
     void _pw;
     return { token, user };
+  },
+
+  async setGodView(token: string, on: boolean): Promise<AuthPayload> {
+    if (liveApi) {
+      return request("/api/me/god", {
+        method: "PATCH",
+        headers: headers(token),
+        body: JSON.stringify({ on }),
+      });
+    }
+    const stored = this.getStored();
+    if (!stored || stored.token !== token) throw new Error("Not signed in");
+    const users = readMockUsers();
+    const idx = users.findIndex((u) => u.email === stored.user.email);
+    if (idx < 0) throw new Error("User not found");
+    const current = users[idx];
+    if (!current) throw new Error("User not found");
+    if (String(current.email || "").trim().toLowerCase() !== "jy.ling.cc@gmail.com") throw new Error("Admin only");
+    current.godView = on;
+    writeMockUsers(users);
+    const { password: _pw, ...user } = current;
+    void _pw;
+    return { token, user: { ...user, admin: true, godView: on } };
   },
 
   async updateChips(token: string, chips: number): Promise<User> {

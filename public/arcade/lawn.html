@@ -108,6 +108,7 @@ let banner = "", bannerT = 0;
 let pool = [], chosen = [];
 let buttons = [];
 let AC;
+const GOD = new URLSearchParams(location.search).get("god") === "1";
 
 function audio() {
   if (AC) return;
@@ -1157,6 +1158,20 @@ function draw() {
     ctx.beginPath(); ctx.arc(f.x, f.y, 70 - f.life, 0, 7); ctx.fill();
   }
   drawHud();
+  if (GOD && mode === "play") {
+    const soon = pending.slice(0, 4).map((w) => {
+      const who = w.huge ? "huge wave" : (w.k || "zombie");
+      const lane = w.huge ? "all" : String((w.row ?? 0) + 1);
+      return who + " L" + lane;
+    });
+    ctx.fillStyle = "rgba(20,16,8,0.72)";
+    ctx.fillRect(12, 48, 220, 22 + soon.length * 16);
+    ctx.fillStyle = "#ffe14a";
+    ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("GOD next", 20, 64);
+    soon.forEach((line, i) => ctx.fillText(line, 20, 82 + i * 16));
+  }
   drawBanner();
   if (mode === "win" || mode === "lose") drawEnd();
 }

@@ -23,6 +23,7 @@ import { LobbyDecor } from "../../components/LobbyDecor";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { useGod } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -59,6 +60,8 @@ function HalliSeat({
   turn: boolean;
 }) {
   const top = topOpen(player);
+  const god = useGod();
+  const next = god ? player.deck[0] : null;
   return (
     <div className={`seat ${className}`}>
       <div className="seat-label">
@@ -73,6 +76,9 @@ function HalliSeat({
         <div className="hg-deck-back" aria-hidden>
           <b>{player.deck.length}</b>
         </div>
+        {next && next.count > 0 ? (
+          <span className="god-peek">Next {HALLI_LABEL[next.fruit]} ×{next.count}</span>
+        ) : null}
         {top ? <FruitCard card={top} /> : <div className="hg-card ghost" aria-hidden />}
       </div>
     </div>

@@ -17,6 +17,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { godReveal, useGod } from "../../components/GodPeek";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
 export function BlackjackPage() {
@@ -27,6 +28,7 @@ export function BlackjackPage() {
   const held = (!room && lobby.settlement?.game === "bj" ? lobby.settlement.view : null) as BjDuelState | null;
   const state = (room?.view as BjDuelState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
   usePracticeAbandon("bj", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
@@ -127,7 +129,7 @@ export function BlackjackPage() {
                 <div className="seat-label">
                   <SeatTalk playerId={rival.id} name={rival.name}>
                     <span>
-                  {rival.stood || state.phase === "over" ? hardSoft(rival.cards).total : "-"}
+                  {(god || rival.stood || state.phase === "over") && !rival.cards.some((c) => c.hidden) ? hardSoft(rival.cards).total : "-"}
                   {state.players[state.turn]?.id === rival.id ? " · TURN" : ""}
                     </span>
                   </SeatTalk>
@@ -136,7 +138,7 @@ export function BlackjackPage() {
                   {rival.cards.map((c, i) => (
                     <PokerFace
                       key={c.id}
-                      card={practice && !rival.stood && state.phase !== "over" && i > 0 ? { ...c, hidden: true } : c}
+                      card={(!god && !rival.stood && state.phase !== "over" && i > 0) || c.hidden ? { ...c, hidden: true } : c}
                     />
                   ))}
                 </div>

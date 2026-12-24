@@ -98,6 +98,7 @@ let AC, master, bgmG, musicBus, sfxBus, music = { on: false, step: 0, next: 0 };
 const deathNodes = [];
 let mode = "play", room = 1, frame = 0, deaths = 0, time = 0, savedT = 0, wasJump = false, wasZ = false, wasR = false;
 let rain = false;
+const GOD = new URLSearchParams(location.search).get("god") === "1";
 let solids = [], spikes = [], apples = [], saves = [], portals = [], decos = [], orbs = [], seeds = [], bullets = [], pits = [];
 let plat = null, boss = null, safe = null, appleTick = 0, riding = false, risePlat = null;
 const particles = [];
@@ -832,6 +833,19 @@ function draw() {
   for (const s of solids) if (s.on !== false && !s.air) drawBlock(s.x + (s.ox || 0), s.y, s.w, s.h);
   if (plat) { ctx.fillStyle = "#8D6A43"; ctx.fillRect(plat.x, plat.y, plat.w, plat.h); ctx.fillStyle = "#C8A06A"; ctx.fillRect(plat.x, plat.y, plat.w, 3); }
   for (const s of spikes) drawSpike(s);
+  if (GOD) {
+    ctx.save();
+    ctx.strokeStyle = "#ffe14a";
+    ctx.lineWidth = 2;
+    for (const s of spikes) {
+      if (!(s.lure || s.ambush || s.tease)) continue;
+      ctx.strokeRect((s.homeX ?? s.x) - 2, (s.homeY ?? s.y) - 2, s.w + 4, s.h + 4);
+    }
+    ctx.fillStyle = "#ffe14a";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("GOD", 8, 16);
+    ctx.restore();
+  }
   for (const s of solids) if (s.on !== false && !s.air) drawBlock(s.x + (s.ox || 0), s.y, s.w, s.h);
   for (const o of orbs) drawOrb(o);
   for (const a of apples) drawApple(a, false);

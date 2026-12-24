@@ -451,6 +451,10 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
     };
   }, [token, logout, nav]);
 
+  useEffect(() => {
+    wakeWatch.current();
+  }, [user?.godView]);
+
   // Match already decided: show that result, drop the seat immediately. No extra wait.
   useEffect(() => {
     const room = snap.room;

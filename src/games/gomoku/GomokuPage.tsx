@@ -25,6 +25,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { godReveal, useGod } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -120,6 +121,7 @@ export function GomokuPage() {
   const held = (!room && lobby.settlement?.game === "gomoku" ? lobby.settlement.view : null) as GState | null;
   const state = (room?.view as GState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
   usePracticeAbandon("gomoku", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
@@ -257,7 +259,11 @@ export function GomokuPage() {
   const grabbed = pendingGrab || state?.grabCount != null;
   const shownCount =
     state?.nigiriReveal?.count ??
-    (state && state.grabCount != null && state.grabCount >= 0 ? state.grabCount : grabbed && iGrab ? grabN : null);
+    (state && state.grabCount != null && state.grabCount >= 0 && (god || iGrab)
+      ? state.grabCount
+      : grabbed && iGrab
+        ? grabN
+        : null);
   const reveal = state?.nigiriReveal ?? null;
   const hidePile = Boolean(grabbed && !reveal && (shownCount == null || shownCount < 0));
   const pileCount = shownCount ?? (iGrab ? grabN : 0);
@@ -363,6 +369,8 @@ export function GomokuPage() {
                 </p>
               ) : grabbed && shownCount != null && shownCount >= 0 && iGrab ? (
                 <p className="nigiri-count">You hold {shownCount}. Waiting for the guess.</p>
+              ) : god && grabbed && shownCount != null && shownCount >= 0 ? (
+                <p className="nigiri-count">God view · {shownCount} white stone{shownCount === 1 ? "" : "s"}.</p>
               ) : null}
               {state.phase === "nigiri" && iGrab && !grabbed ? (
                 <div className="row-actions" style={{ justifyContent: "center" }}>

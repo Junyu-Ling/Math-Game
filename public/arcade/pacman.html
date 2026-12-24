@@ -132,6 +132,7 @@ const WAVES = [[7, "scatter"], [20, "chase"], [7, "scatter"], [20, "chase"], [5,
 const keys = Object.create(null);
 let grid, TUNNEL, door, pac, ghosts, mode, score, lives, level, dotsLeft, totalDots, eaten, frame;
 let phase, phaseT, waveI, fright, frightGen, ghostScore, dotSlow, freeze, deadT, buf, bufT;
+const GOD = new URLSearchParams(location.search).get("god") === "1";
 let fruit, fruitHud, winT, levelFlash, high, extraLife;
 let AC, sfxBus, wakaO, wakaG, sirenO, sirenG, frightO, frightG, introUntil = 0, audioOn = false;
 let seed = 48271;
@@ -594,6 +595,10 @@ function draw() {
   for (let i = 0; i < lives; i++) drawPac(8 + i * 16, 268, "left", 0.5, null);
   if (fruitHud > 0) drawBerry(176, 270);
   if (mode === "over") { glyph("GAME OVER", 68, 148, "#FF0000"); glyph("PRESS R", 80, 164); }
+  if (GOD) {
+    glyph("GOD", 168, 4, "#ffe14a");
+    ghosts.forEach((g, i) => glyph(String(g.mode || "").slice(0, 3).toUpperCase(), 8, 24 + i * 8, g.color || "#ffe14a"));
+  }
 }
 boot(true);
 let last = performance.now(), acc = 0;

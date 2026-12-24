@@ -1,5 +1,6 @@
 import Redis from "ioredis";
 import { loadMods } from "./game-mods.mjs";
+import { godViewOn, isAdminEmail } from "./admin.mjs";
 import { rapfiAvailable, rapfiSuggest } from "./rapfi.mjs";
 import { SOLO_GAMES, WORLD_GAMES, applyForfeit, isLiveMatchState, isLobbyState, isMatchOver, withForfeitView } from "./forfeit.mjs";
 
@@ -893,12 +894,22 @@ export async function updateAccountProfile(user, patch) {
     if (!ok) throw new Error("Use a photo");
     next.avatar = avatar;
   }
-  if (body.name == null && body.gender == null && body.avatar == null) throw new Error("Nothing to save");
+  if (body.godView != null) {
+    if (!isAdminEmail(next.email || user.email)) throw new Error("Admin only");
+    next.godView = Boolean(body.godView);
+  }
+  if (body.name == null && body.gender == null && body.avatar == null && body.godView == null) throw new Error("Nothing to save");
   delete next.stats;
   delete next.statsReady;
   delete next.careerPending;
   await saveAccount(next);
   return (await findAccountById(id)) || next;
+}
+
+export async function setGodView(user, on) {
+  const saved = await updateAccountProfile(user, { godView: Boolean(on) });
+  await wakeUsers([String(user.id)]);
+  return saved;
 }
 
 export async function findAccountByEmail(email) {
@@ -1918,13 +1929,13 @@ export async function snapshot(userId, light = false) {
         if (!Array.isArray(rec.faces) || rec.faces.length !== humans.length) {
           rec.faces = await seatFaces(rec.seats);
         }
-        room = publicRoom(rec, userId);
+        room = await roomFor(rec, userId);
       }
     }
   } else if (watchId) {
     let rec = await attachMods(await getRoomRecord(watchId));
     const watching = (rec?.watchers || []).map(String).includes(String(userId));
-    if (rec && watching) room = spectateRoom(rec);
+    if (rec && watching) room = spectateRoom(rec, await godActive(userId));
     else await kvDel(`axiom:watch:${userId}`);
   }
   const pending = await readJson(`axiom:result:${userId}`);
@@ -2221,7 +2232,7 @@ export async function respondInvite(user, inviteId, accept, mods) {
   if (!from) throw new Error("They went offline");
   const room = startRoom(invite, from, user, mods);
   await saveRoom(room);
-  return { ok: true, room: publicRoom({ ...room, mods }, user.id) };
+  return { ok: true, room: await roomFor({ ...room, mods }, user.id) };
 }
 
 function startRoom(invite, from, to, mods) {
@@ -2302,7 +2313,7 @@ async function joinOpenTable(user, invite, mods) {
     rec.mods = mods;
     rec.faces = await seatFaces(rec.seats);
     await saveRoom(rec);
-    return { ok: true, room: publicRoom(rec, user.id) };
+    return { ok: true, room: await roomFor(rec, user.id) };
   }
   if (hostSeat) throw new Error("Host is already in a game");
   const people = [{ id: hostId, name: host.name }, joiner];
@@ -2318,7 +2329,7 @@ async function joinOpenTable(user, invite, mods) {
     mods,
   };
   await saveRoom(room);
-  return { ok: true, room: publicRoom(room, user.id) };
+  return { ok: true, room: await roomFor(room, user.id) };
 }
 
 function newLobbyState(game, people, mods, meta) {
@@ -2892,7 +2903,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
   const room = { ...rec, mods };
   await expireArrangeCore(room);
   if (action?.actionId && (room.actionIds || []).map(String).includes(String(action.actionId))) {
-    return publicRoom(room, user.id);
+    return roomFor(room, user.id);
   }
   if (action && action.type === "tick") {
     // The ticking client reports the slot(s) it is showing, so a last-second tap that is still in flight
@@ -2917,7 +2928,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
       }
     }
     await expireArrangeCore(room, true);
-    return publicRoom(room, user.id);
+    return roomFor(room, user.id);
   }
   if (
     action &&
@@ -2941,7 +2952,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
     if (action?.actionId) room.actionIds = [...(room.actionIds || []), String(action.actionId)].slice(-48);
     room.seq = (room.seq || 0) + 1;
     await saveRoom(room, { skipRemember: true });
-    return publicRoom(room, user.id);
+    return roomFor(room, user.id);
   }
   const before = room.state;
   if (room.game === "coda") {
@@ -3009,7 +3020,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
   }
   room.seq = (room.seq || 0) + 1;
   await saveRoom(room, { skipRemember: true });
-  return publicRoom(room, user.id);
+  return roomFor(room, user.id);
 }
 
 async function releaseSeat(rec, userId) {
@@ -3077,7 +3088,7 @@ async function forfeitIfAbsent(rec, exceptId) {
     if (presence && now - Number(presence.seenAt || 0) <= MATCH_ABSENT_MS) continue;
     const counted = await settleLiveLeave(rec, id);
     if (!counted) continue;
-    const view = publicRoom(rec, id)?.view ?? rec.state;
+    const view = (await roomFor(rec, id))?.view ?? rec.state;
     await kvSet(`axiom:result:${id}`, { game: rec.game, view: { ...view, forfeit: true, forfeitId: id, message: "You left. You lose." } }, 60);
     return releaseSeat(rec, id);
   }
@@ -3139,7 +3150,7 @@ export async function joinSnakeWorld(user, hue) {
     rec.seq = (rec.seq || 0) + 1;
     await saveRoom(rec);
     await wakeUsers(rec.seats);
-    joined = publicRoom(rec, userId);
+    joined = await roomFor(rec, userId);
   }, { exclusive: true });
     if (!placed) await sleepMs(40);
   }
@@ -3314,7 +3325,7 @@ export async function leaveRoom(userId, expectedRoomId = null) {
     if (seat?.status === "left") return { live: true, already: true };
     const counted = await settleLiveLeave(fresh, String(userId));
     if (!counted) return { live: true, already: true };
-    const view = publicRoom(fresh, userId)?.view ?? fresh.state;
+    const view = (await roomFor(fresh, userId))?.view ?? fresh.state;
     const settled = { ...view, forfeit: true, forfeitId: String(userId), message: "You left. You lose." };
     await kvSet(`axiom:result:${userId}`, { game: fresh.game, view: settled }, 60);
     await releaseSeat(fresh, userId);
@@ -3331,11 +3342,43 @@ export async function leaveRoom(userId, expectedRoomId = null) {
   return snap;
 }
 
-function publicRoom(room, viewerId) {
+async function godActive(userId) {
+  const id = String(userId || "");
+  if (!id || id === "watch") return false;
+  const acct = await findAccountById(id).catch(() => null);
+  if (acct) return godViewOn(acct);
+  const live = (await readJson(`axiom:p:${id}`).catch(() => null)) || {};
+  return godViewOn(live);
+}
+
+async function roomFor(room, userId) {
+  return publicRoom(room, userId, await godActive(userId));
+}
+
+function godState(room) {
+  const mods = room.mods;
+  let state = room.state;
+  if (room.game === "gomoku" && typeof mods?.gomoku?.normalizeGomoku === "function") {
+    state = mods.gomoku.normalizeGomoku(state);
+  }
+  if (!state || typeof state !== "object") return state;
+  const view = { ...state, god: true };
+  if (room.game === "coda" && Array.isArray(view.deck)) {
+    view.leftByColor = {
+      black: view.deck.filter((tile) => tile.color === "black").length,
+      white: view.deck.filter((tile) => tile.color === "white").length,
+    };
+  }
+  return view;
+}
+
+function publicRoom(room, viewerId, god = false) {
   if (!room) return null;
   let view = room.state;
   const mods = room.mods;
-  if (mods) {
+  if (god) {
+    view = godState(room);
+  } else if (mods) {
     try {
       if (room.game === "coda") view = mods.coda.viewFor(room.state, viewerId);
       else if (room.game === "bj") view = mods.bj.viewBjDuel(room.state, viewerId);
@@ -3396,16 +3439,21 @@ function viewsForState(room, state) {
   return views;
 }
 
-function spectateRoom(room) {
-  const pub = publicRoom(room, "watch");
+function spectateRoom(room, god = false) {
+  const pub = publicRoom(room, "watch", god);
   if (!pub) return null;
   const tape = (Array.isArray(room.tape) ? room.tape : []).map((frame) => {
     const views = viewsForState(room, frame.state);
+    if (god) {
+      const open = publicRoom({ ...room, state: frame.state }, "watch", true)?.view ?? frame.state;
+      views.watch = open;
+      views.god = open;
+    }
     return {
       t: frame.t,
       seq: frame.seq,
       phase: frame.phase,
-      view: views.watch,
+      view: god ? views.watch : views.watch,
       views,
     };
   });
@@ -3470,7 +3518,7 @@ export async function loadHistoryTape(user, matchId) {
     mods,
     tape: saved.frames,
   };
-  const pub = spectateRoom(room);
+  const pub = spectateRoom(room, await godActive(id));
   return { game: saved.game, tape: pub?.tape || [], room: { ...pub, id: `replay:${matchId}` } };
 }
 
@@ -3555,7 +3603,7 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
   // Open table / start fresh: leave any stuck finished/other-game seat first.
   if (open) {
     if (inLobbyHere && rec.seats[0] === userId) {
-      return { ok: true, room: publicRoom(rec, userId) };
+      return { ok: true, room: await roomFor(rec, userId) };
     }
     if (rec) await vacateSeat(userId, rec);
     const host = { id: userId, name: playerName(user), human: true };
@@ -3571,7 +3619,7 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
     };
     armCpuThink(fresh);
     await saveRoom(fresh);
-    return { ok: true, room: publicRoom(fresh, userId) };
+    return { ok: true, room: await roomFor(fresh, userId) };
   }
 
   if (!rec || !inLobbyHere) {
@@ -3594,7 +3642,7 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
     rec.state = rebuildLobby(rec, cpu, mods);
     armCpuThink(rec);
     await saveRoom(rec);
-    return { ok: true, room: publicRoom(rec, userId) };
+    return { ok: true, room: await roomFor(rec, userId) };
   }
 
   if (rec.seats[0] !== userId) throw new Error("Only the host can add CPUs");
@@ -3621,7 +3669,7 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
   armCpuThink(rec);
   rec.seq = (rec.seq || 0) + 1;
   await saveRoom(rec);
-  return { ok: true, room: publicRoom(rec, userId) };
+  return { ok: true, room: await roomFor(rec, userId) };
 }
 
 function qKey(game) {

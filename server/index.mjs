@@ -42,6 +42,7 @@ import {
   respondInvite,
   saveAccount,
   updateAccountProfile,
+  setGodView,
   snapshot,
   markAway,
   watchLobby,
@@ -52,6 +53,7 @@ import {
 } from "./lobby.mjs";
 import { accountForEmailCode, consumeEmailCode, requestEmailCode } from "./email-login.mjs";
 import { loadMods } from "./game-mods.mjs";
+import { withAdminFlags } from "./admin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(__dirname, ".env"));
@@ -186,6 +188,7 @@ function publicUser(u) {
     gender: u.gender === "male" || u.gender === "female" || u.gender === "private" ? u.gender : "",
     githubId: u.githubId || "",
     googleId: u.googleId || "",
+    ...withAdminFlags(u),
   };
 }
 
@@ -583,6 +586,21 @@ app.patch("/api/me", auth, async (req, res) => {
     }
     writeUsers(users);
     const user = publicUser(users[idx >= 0 ? idx : users.length - 1]);
+    res.json({ user, token: signUser(user) });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Could not save" });
+  }
+});
+
+app.patch("/api/me/god", auth, async (req, res) => {
+  try {
+    const saved = await setGodView(req.user, Boolean(req.body?.on));
+    const users = readUsers();
+    const idx = users.findIndex((u) => String(u.id) === String(saved.id));
+    if (idx >= 0) users[idx] = { ...users[idx], ...saved, passwordHash: saved.passwordHash || users[idx].passwordHash };
+    else users.push(saved);
+    writeUsers(users);
+    const user = publicUser(saved);
     res.json({ user, token: signUser(user) });
   } catch (err) {
     res.status(400).json({ error: err.message || "Could not save" });

@@ -25,6 +25,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { godReveal, useGod } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -119,6 +120,7 @@ export function EcardPage() {
   const held = (!room && lobby.settlement?.game === "ecard" ? lobby.settlement.view : null) as EState | null;
   const state = (room?.view as EState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
   usePracticeAbandon("ecard", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
@@ -245,8 +247,15 @@ export function EcardPage() {
   const rpsPose = rpsPumping ? "pump" : rpsShown ? "show" : "idle";
   const youRpsKind: "fist" | RpsThrow =
     rpsShown && rpsReveal && me ? (rpsReveal.aId === me.id ? rpsReveal.a : rpsReveal.b) : "fist";
+  const rivalThrow = rival ? state?.rpsThrows?.[rival.id] : undefined;
   const rivalRpsKind: "fist" | RpsThrow =
-    rpsShown && rpsReveal && rival ? (rpsReveal.aId === rival.id ? rpsReveal.a : rpsReveal.b) : "fist";
+    rpsShown && rpsReveal && rival
+      ? rpsReveal.aId === rival.id
+        ? rpsReveal.a
+        : rpsReveal.b
+      : god && rivalThrow
+        ? rivalThrow
+        : "fist";
   const youRpsWon =
     rpsShown && rpsReveal && rpsReveal.a !== rpsReveal.b && youRpsKind !== "fist" && rivalRpsKind !== "fist"
       ? rpsWinsThrow(youRpsKind, rivalRpsKind)
@@ -431,7 +440,7 @@ export function EcardPage() {
               </div>
               <div className="ecard-rival-row">
                 {rival.hand.map((c) =>
-                  state.phase === "reveal" || state.phase === "over" ? (
+                  god || state.phase === "reveal" || state.phase === "over" ? (
                     <EFace key={c.id} kind={c.kind} small />
                   ) : (
                     <Back key={c.id} small />
@@ -447,7 +456,15 @@ export function EcardPage() {
                 ) : (
                   <>
                     {me.locked ? <Back /> : <div className="ecard-slot">{me.selectedId ? "PICKED" : "YOU"}</div>}
-                    {rival.locked ? <Back /> : <div className="ecard-slot">RIVAL</div>}
+                    {rival.locked ? (
+                      god && rival.selectedId && rival.selectedId !== "ready" ? (
+                        <EFace kind={rival.hand.find((c) => c.id === rival.selectedId)?.kind || "citizen"} />
+                      ) : (
+                        <Back />
+                      )
+                    ) : (
+                      <div className="ecard-slot">RIVAL</div>
+                    )}
                   </>
                 )}
               </div>

@@ -17,6 +17,7 @@ import { lessonSlots } from "../../components/ruleLessons";
 import { mark, useRule, useRuleLesson, useRulePractice } from "../../components/RuleSession";
 import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
+import { GodPeek, useGod } from "../../components/GodPeek";
 
 const BETS = [1, 5, 10, 25, 50, 100];
 const REEL_COUNT = 3;
@@ -53,6 +54,7 @@ const REEL_LOOPS = [0, 3, 5].map(reelLoop);
 
 export function SlotsPage() {
   const { user, setChips } = useAuth();
+  const god = useGod();
   const [state, setState] = useState<SlotsState>(() => startSlots(user?.chips ?? 1000));
   const [stopped, setStopped] = useState(REEL_COUNT);
   const teaching = useRule().game === "slots";
@@ -161,6 +163,11 @@ export function SlotsPage() {
             </div>
 
             <p className="slots-status">{state.message}</p>
+            <GodPeek>
+              {god && state.phase === "spinning"
+                ? `Landing ${state.reels.map((sym) => SYMBOL_LABEL[sym]).join(" · ")}`
+                : null}
+            </GodPeek>
 
             <div className="slots-bet-row">
               {BETS.map((b) => (

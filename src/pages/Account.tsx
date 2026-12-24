@@ -6,6 +6,8 @@ import type { User } from "../lib/api";
 import { GAME_LABEL, lobbyApi, matchResult, STAT_GAMES, tallyStats, winRatePct, type GameStat, type HistoryRow } from "../lib/lobby";
 import { cancelQueuedRecording, queueRecording } from "../lib/recording";
 import { Avatar } from "../components/Avatar";
+import { GodSwitch } from "../components/GodSwitch";
+import { isAdminUser } from "../lib/admin";
 
 type Tab = "profile" | "rates" | "records";
 
@@ -196,6 +198,12 @@ export function Account() {
             <p className="kicker">Account</p>
             <h1>{name || user.email}</h1>
             <p className="account-mail">{user.email}</p>
+            {isAdminUser(user) ? (
+              <p className="account-god">
+                <GodSwitch />
+                <span>Shows hidden cards, throws, and counts.</span>
+              </p>
+            ) : null}
             <p className="account-meta">
               <span>{signedWith}</span>
               {joined ? <span>Joined {joined}</span> : null}

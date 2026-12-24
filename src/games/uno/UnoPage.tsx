@@ -12,6 +12,7 @@ import {
   type UnoColor,
   type UnoPlayer,
   type UnoState,
+  labelUno,
 } from "./engine";
 import { DeckStack, UnoColorPick, UnoFace } from "../../components/PlayingCard";
 import { FitCards } from "../../components/FitCards";
@@ -24,6 +25,7 @@ import { LobbyDecor } from "../../components/LobbyDecor";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { GodPeek, godReveal, useGod } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
@@ -182,6 +184,7 @@ export function UnoPage() {
   const held = (!room && lobby.settlement?.game === "uno" ? lobby.settlement.view : null) as UnoState | null;
   const state = (room?.view as UnoState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
   usePracticeAbandon("uno", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const waiting = Boolean(state && state.phase === "lobby");
@@ -305,7 +308,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.partner}
                   className="seat-partner"
-                  hidden={!seated.partner.out}
+                  hidden={!seated.partner.out && (!god || seated.partner.hand.some((c) => c.hidden))}
                   turn={cur?.id === seated.partner.id}
                   mine={false}
                 />
@@ -314,7 +317,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.rival}
                   className="seat-rival"
-                  hidden={!seated.rival.out}
+                  hidden={!seated.rival.out && (!god || seated.rival.hand.some((c) => c.hidden))}
                   turn={cur?.id === seated.rival.id}
                   mine={false}
                 />
@@ -323,7 +326,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.left}
                   className="seat-left"
-                  hidden={!seated.left.out}
+                  hidden={!seated.left.out && (!god || seated.left.hand.some((c) => c.hidden))}
                   turn={cur?.id === seated.left.id}
                   mine={false}
                 />
@@ -341,6 +344,7 @@ export function UnoPage() {
                   </span>
                   {top ? <UnoFace card={top} /> : <div className="card-ghost" aria-hidden />}
                 </div>
+                <GodPeek>{state.deck[0] && !state.deck[0].hidden ? `Next draw ${labelUno(state.deck[0])}` : null}</GodPeek>
                 {state.pendingDraw > 0 ? <div className="uno-plus-flag">+{state.pendingDraw}</div> : null}
                 {plusFx ? <div key={plusFx.key} className="uno-plus-burst">+{plusFx.n}</div> : null}
                 <div className="uno-center-actions">
@@ -384,7 +388,7 @@ export function UnoPage() {
                 <UnoSeat
                   player={seated.right}
                   className="seat-right"
-                  hidden={!seated.right.out}
+                  hidden={!seated.right.out && (!god || seated.right.hand.some((c) => c.hidden))}
                   turn={cur?.id === seated.right.id}
                   mine={false}
                 />

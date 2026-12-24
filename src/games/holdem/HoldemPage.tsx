@@ -17,6 +17,7 @@ import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
 import { useLobby } from "../../context/LobbyContext";
 import { usePracticeAbandon } from "../../lib/practiceExit";
+import { godReveal, useGod } from "../../components/GodPeek";
 import { CPU_THINK_MS, wait } from "../../lib/shuffle";
 
 export function HoldemPage() {
@@ -27,6 +28,7 @@ export function HoldemPage() {
   const held = (!room && lobby.settlement?.game === "holdem" ? lobby.settlement.view : null) as HoldemState | null;
   const state = (room?.view as HoldemState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
+  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
   usePracticeAbandon("holdem", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
@@ -155,7 +157,7 @@ export function HoldemPage() {
                   {rival.hole.map((c) => (
                     <PokerFace
                       key={c.id}
-                      card={practice && state.street !== "showdown" && state.street !== "over" ? { ...c, hidden: true } : c}
+                      card={((!god && state.street !== "showdown" && state.street !== "over") || c.hidden) ? { ...c, hidden: true } : c}
                     />
                   ))}
                 </div>

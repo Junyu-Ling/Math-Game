@@ -23,11 +23,13 @@ import { lessonRoulette } from "../../components/ruleLessons";
 import { mark, useRule, useRuleLesson, useRulePractice } from "../../components/RuleSession";
 import { SeatTalk } from "../../components/TableTalk";
 import { useAuth } from "../../context/AuthContext";
+import { useGod } from "../../components/GodPeek";
 
 const CHIP_SIZES = [1, 5, 10, 25, 50, 100];
 
 export function RoulettePage() {
   const { user, setChips } = useAuth();
+  const god = useGod();
   const [state, setState] = useState<RouletteState>(() => startRoulette(user?.chips ?? 1000));
 
   useEffect(() => {
@@ -123,7 +125,7 @@ export function RoulettePage() {
                 <span className="roulette-hub" />
               </div>
               <div className="roulette-result-pill">
-                {state.result != null && state.phase !== "spinning" ? (
+                {state.result != null && (god || state.phase !== "spinning") ? (
                   <span className={`tone-${pocketColor(state.result)}`}>{state.result}</span>
                 ) : (
                   <span>—</span>
