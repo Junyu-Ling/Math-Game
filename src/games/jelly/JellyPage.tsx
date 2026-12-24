@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Action, Hud, JellyController } from "./controller";
 import { KINDS, SHAPE_CELLS, type Kind } from "./engine";
-import { DEFAULT_COLORS, loadColors, sameColors, saveColors, type JellyColors } from "./colors";
+import { DEFAULT_COLORS, PALETTES, loadColors, matchingPalette, sameColors, saveColors, type JellyColors } from "./colors";
 import { Snow } from "./Snow";
 
 const PIECE_NAME: Record<Kind, string> = {
@@ -286,7 +286,29 @@ export function JellyPage() {
         <div className="jelly-overlay" role="dialog" aria-label="Piece colors">
           <div className="jelly-card jelly-colors">
             <h2>Colors</h2>
-            <p>Pick a colour for each piece. It stays on this device.</p>
+            <p>Pick a set, or change any piece. It stays on this device.</p>
+            <div className="jelly-palettes" role="listbox" aria-label="Color sets">
+              {PALETTES.map((palette) => {
+                const on = matchingPalette(colors)?.id === palette.id;
+                return (
+                  <button
+                    key={palette.id}
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    className={`jelly-palette${on ? " on" : ""}`}
+                    onClick={() => applyColors({ ...palette.colors })}
+                  >
+                    <span className="jelly-palette-dots" aria-hidden>
+                      {KINDS.map((kind) => (
+                        <i key={kind} style={{ background: palette.colors[kind] }} />
+                      ))}
+                    </span>
+                    {palette.name}
+                  </button>
+                );
+              })}
+            </div>
             <div className="jelly-color-list">
               {KINDS.map((kind) => (
                 <label key={kind} className="jelly-color-row">

@@ -304,13 +304,13 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
             <rect x="6" width="14" height="78" fill="url(#jl-wall)" />
             <rect x="100" width="14" height="78" fill="url(#jl-wall)" />
             <rect x="26" y="4" width="68" height="70" rx="3" fill="#fff" stroke="#d9dfdf" />
-            <rect x="30" y="52" width="38" height="18" rx="8" fill="#b388ff" />
+            <rect x="30" y="52" width="38" height="18" rx="8" fill="#8a2be2" />
             <rect x="30" y="52" width="38" height="18" rx="8" fill="url(#jl-shine)" />
-            <rect x="68" y="40" width="22" height="30" rx="8" fill="#4c8dff" />
+            <rect x="68" y="40" width="22" height="30" rx="8" fill="#0000ff" />
             <rect x="68" y="40" width="22" height="30" rx="8" fill="url(#jl-shine)" />
-            <rect x="34" y="34" width="34" height="18" rx="8" fill="#ff6b81" />
+            <rect x="34" y="34" width="34" height="18" rx="8" fill="#ff0000" />
             <rect x="34" y="34" width="34" height="18" rx="8" fill="url(#jl-shine)" />
-            <rect x="50" y="14" width="20" height="20" rx="8" fill="#f0b429" />
+            <rect x="50" y="14" width="20" height="20" rx="8" fill="#ffd700" />
             <rect x="50" y="14" width="20" height="20" rx="8" fill="url(#jl-shine)" />
           </svg>
         </div>
