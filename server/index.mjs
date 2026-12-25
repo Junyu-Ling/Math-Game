@@ -691,7 +691,7 @@ app.post("/api/lobby", auth, async (req, res) => {
     }
     if (op === "unqueue") {
       await leaveQueue(req.user.id);
-      return res.json(await snapshot(req.user.id));
+      return res.json(await snapshot(req.user.id, true));
     }
     if (op === "away") {
       await markAway(req.user);

@@ -332,7 +332,7 @@ export async function handle(req, res, path) {
       }
       if (op === "unqueue") {
         await leaveQueue(user.id);
-        send(res, 200, await heartbeat(user));
+        send(res, 200, await heartbeat(user, "", true));
         return;
       }
       if (op === "away") {

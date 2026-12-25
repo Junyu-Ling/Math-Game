@@ -370,7 +370,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
         // Keep the player list fresh everywhere (table lobby, queue, idle) — it used to freeze
         // while seated, so friends who came online later never appeared to invite.
         // A presence bump returns the full roster on watch; this is only a fallback.
-        const rosterEvery = snapRef.current.room ? 8000 : 2500;
+        const rosterEvery = snapRef.current.room || snapRef.current.queue ? 8000 : 2500;
         const needRoster = Date.now() - lastFull > rosterEvery;
         const started = performance.now();
         const next = needRoster

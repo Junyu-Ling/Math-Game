@@ -144,7 +144,7 @@ function callSignal(ms: number, parent?: AbortSignal | null): AbortSignal {
   return ctrl.signal;
 }
 
-async function call(token: string, path: string, init: RequestInit = {}, ms = 12000): Promise<LobbySnap & Record<string, unknown>> {
+async function call(token: string, path: string, init: RequestInit = {}, ms = 20000): Promise<LobbySnap & Record<string, unknown>> {
   const res = await fetch(`${apiBase}${path}`, {
     ...init,
     signal: init.signal ? callSignal(ms, init.signal) : callSignal(ms),
@@ -220,7 +220,7 @@ export const lobbyApi = {
   watch(token: string, seq: number, invites: number, href = "", queue = 0, signal?: AbortSignal, presence = -1) {
     const q = `watch=1&seq=${encodeURIComponent(String(seq))}&invites=${encodeURIComponent(String(invites))}&href=${encodeURIComponent(href)}&queue=${encodeURIComponent(String(queue))}&presence=${encodeURIComponent(String(presence))}`;
     // The server holds a watch for up to 8s. Give it room to answer, then drop a hung request.
-    return call(token, `/api/lobby?${q}`, { signal }, 14000);
+    return call(token, `/api/lobby?${q}`, { signal }, 24000);
   },
   invite(token: string, toId: string, game: string, meta: Record<string, unknown> = {}) {
     return call(token, "/api/lobby", { method: "POST", body: JSON.stringify({ op: "invite", toId, game, meta }) });

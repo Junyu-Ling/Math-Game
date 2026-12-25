@@ -168,8 +168,8 @@ function client() {
       maxRetriesPerRequest: 2,
       // A cold function fires its first command before the socket is up. With the queue off that
       // command died with "Stream isn't writeable", so matching, login codes and the roster all
-      // failed on every cold start. Queue only until the first ready; after that the queue goes
-      // off again (see below) so a reconnect cannot replay a stale room write.
+      // failed on every cold start. Keep the offline queue on across reconnects so a brief
+      // drop does not make the caller write the match queue into this process's memory.
       enableOfflineQueue: true,
       connectTimeout: 4000,
       lazyConnect: false,
@@ -183,7 +183,10 @@ function client() {
     });
     redis.on("error", (err) => noteRedisTransient(err));
     redis.on("ready", () => {
-      if (redis) redis.options.enableOfflineQueue = false;
+      // Keep the offline queue on. Turning it off made a brief reconnect fail the
+      // in-flight match command, and the caller then wrote the queue into this
+      // process's memory while the other player was still on Redis.
+      if (redis) redis.options.enableOfflineQueue = true;
     });
     // Command rejections (quota, auth…) never reach the 'error' event — watch them here.
     const send = redis.sendCommand.bind(redis);
@@ -210,22 +213,56 @@ function memSet(key, raw, ttlSec) {
   mem.set(key, { raw, exp: ttlSec ? Date.now() + ttlSec * 1000 : 0 });
 }
 
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Retry a Redis command. A configured store must not silently split onto process memory. */
+async function withRedis(op, tries = 3) {
+  let last = null;
+  const n = Math.max(1, Number(tries) || 3);
+  for (let i = 0; i < n; i++) {
+    const r = client();
+    if (!r) return undefined;
+    try {
+      return await op(r);
+    } catch (err) {
+      last = err;
+      noteRedisTransient(err);
+      if (i + 1 < n) await waitMs(40 * (i + 1));
+    }
+  }
+  if (process.env.REDIS_URL && redisHealthy()) throw new Error("Lobby store unavailable");
+  void last;
+  return undefined;
+}
+
+/** One Redis round trip for a batch of commands. Sequential GETs were ~160ms each. */
+async function redisPipe(build) {
+  if (!client()) return null;
+  return withRedis(async (r) => {
+    const pipe = r.pipeline();
+    build(pipe);
+    const rows = await pipe.exec();
+    if (!rows) throw new Error("Redis pipeline failed");
+    for (const row of rows) {
+      if (row && row[0]) throw row[0];
+    }
+    return rows.map((row) => (row ? row[1] : null));
+  });
+}
+
 async function kvGet(key) {
-  if (tombs.has(key)) return null;
   if (dirty.has(key)) {
     const local = memGet(key);
     if (local != null) return local;
     dirty.delete(key);
   }
-  const r = client();
-  if (r) {
-    try {
-      const v = await r.get(key);
-      if (v != null) return v;
-    } catch (err) {
-      noteRedisTransient(err);
-    }
+  if (client()) {
+    const v = await withRedis((r) => r.get(key));
+    if (v !== undefined) return v;
   }
+  if (tombs.has(key)) return null;
   return memGet(key);
 }
 
@@ -234,15 +271,13 @@ async function kvSet(key, value, ttlSec) {
   tombs.delete(key);
   memSet(key, raw, ttlSec);
   dirty.add(key);
-  const r = client();
-  if (!r) return;
-  try {
+  if (!client()) return;
+  const wrote = await withRedis(async (r) => {
     if (ttlSec) await r.set(key, raw, "EX", ttlSec);
     else await r.set(key, raw);
-    dirty.delete(key);
-  } catch (err) {
-    noteRedisTransient(err);
-  }
+    return true;
+  });
+  if (wrote) dirty.delete(key);
 }
 
 async function kvSetNx(key, value, ttlSec) {
@@ -380,30 +415,45 @@ export async function waitWake(userId, timeoutMs) {
 async function kvDel(key) {
   mem.delete(key);
   dirty.delete(key);
-  const r = client();
-  if (!r) {
+  if (!client()) {
     tombs.delete(key);
     return;
   }
-  try {
-    await r.del(key);
+  const wrote = await withRedis((r) => r.del(key));
+  if (wrote !== undefined) {
     tombs.delete(key);
-  } catch (err) {
-    noteRedisTransient(err);
-    tombs.add(key);
+    return;
   }
+  tombs.add(key);
+}
+
+async function kvDelMany(keys) {
+  const list = [...new Set((keys || []).map(String).filter(Boolean))];
+  if (!list.length) return;
+  for (const key of list) {
+    mem.delete(key);
+    dirty.delete(key);
+  }
+  if (client()) {
+    const wrote = await redisPipe((pipe) => {
+      for (const key of list) pipe.del(key);
+    });
+    if (wrote) {
+      for (const key of list) tombs.delete(key);
+      return;
+    }
+  }
+  for (const key of list) await kvDel(key);
 }
 
 async function sadd(key, member, ttlSec) {
-  const r = client();
-  if (r) {
-    try {
+  if (client()) {
+    const wrote = await withRedis(async (r) => {
       await r.sadd(key, member);
       if (ttlSec) await r.expire(key, ttlSec);
-      return;
-    } catch {
-      /* memory */
-    }
+      return true;
+    });
+    if (wrote) return;
   }
   const cur = JSON.parse(memGet(key) || "[]");
   if (!cur.includes(member)) cur.push(member);
@@ -411,27 +461,18 @@ async function sadd(key, member, ttlSec) {
 }
 
 async function srem(key, member) {
-  const r = client();
-  if (r) {
-    try {
-      await r.srem(key, member);
-      return;
-    } catch {
-      /* memory */
-    }
+  if (client()) {
+    const wrote = await withRedis((r) => r.srem(key, member));
+    if (wrote !== undefined) return;
   }
   const cur = JSON.parse(memGet(key) || "[]").filter((x) => x !== member);
   memSet(key, JSON.stringify(cur), 3600);
 }
 
 async function smembers(key) {
-  const r = client();
-  if (r) {
-    try {
-      return await r.smembers(key);
-    } catch {
-      /* memory */
-    }
+  if (client()) {
+    const rows = await withRedis((r) => r.smembers(key));
+    if (rows) return rows;
   }
   return JSON.parse(memGet(key) || "[]");
 }
@@ -450,15 +491,13 @@ function memListSave(key, rows, ttlSec) {
 }
 
 async function lpush(key, value, ttlSec = 120) {
-  const r = client();
-  if (r) {
-    try {
+  if (client()) {
+    const wrote = await withRedis(async (r) => {
       await r.lpush(key, value);
       if (ttlSec) await r.expire(key, ttlSec);
-      return;
-    } catch {
-      /* memory */
-    }
+      return true;
+    });
+    if (wrote) return;
   }
   const rows = memList(key);
   rows.unshift(value);
@@ -466,13 +505,9 @@ async function lpush(key, value, ttlSec = 120) {
 }
 
 async function rpop(key) {
-  const r = client();
-  if (r) {
-    try {
-      return await r.rpop(key);
-    } catch {
-      /* memory */
-    }
+  if (client()) {
+    const v = await withRedis((r) => r.rpop(key));
+    if (v !== undefined) return v ?? null;
   }
   const rows = memList(key);
   const v = rows.pop();
@@ -481,15 +516,13 @@ async function rpop(key) {
 }
 
 async function rpush(key, value, ttlSec = 120) {
-  const r = client();
-  if (r) {
-    try {
+  if (client()) {
+    const wrote = await withRedis(async (r) => {
       await r.rpush(key, value);
       if (ttlSec) await r.expire(key, ttlSec);
-      return;
-    } catch {
-      /* memory */
-    }
+      return true;
+    });
+    if (wrote) return;
   }
   const rows = memList(key);
   rows.push(value);
@@ -497,25 +530,17 @@ async function rpush(key, value, ttlSec = 120) {
 }
 
 async function llen(key) {
-  const r = client();
-  if (r) {
-    try {
-      return Number(await r.llen(key)) || 0;
-    } catch {
-      /* memory */
-    }
+  if (client()) {
+    const n = await withRedis((r) => r.llen(key));
+    if (n !== undefined) return Number(n) || 0;
   }
   return memList(key).length;
 }
 
 async function lrangeAll(key) {
-  const r = client();
-  if (r) {
-    try {
-      return await r.lrange(key, 0, -1);
-    } catch {
-      /* memory */
-    }
+  if (client()) {
+    const rows = await withRedis((r) => r.lrange(key, 0, -1));
+    if (rows) return rows;
   }
   return memList(key);
 }
@@ -540,14 +565,9 @@ async function lpushTrim(key, value, max, ttlSec) {
 
 async function lremValue(key, value) {
   if (value == null || value === "") return;
-  const r = client();
-  if (r) {
-    try {
-      await r.lrem(key, 0, value);
-      return;
-    } catch {
-      /* memory */
-    }
+  if (client()) {
+    const wrote = await withRedis((r) => r.lrem(key, 0, value));
+    if (wrote !== undefined) return;
   }
   memListSave(
     key,
@@ -670,6 +690,20 @@ function isGhostAccount(rec) {
   return false;
 }
 
+const rememberedAt = new Map();
+const accountHit = new Map();
+const ACCOUNT_CACHE_MS = 15_000;
+
+function parseStored(raw) {
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "object") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export async function rememberPlayer(user) {
   const id = String(user.id);
   const rec = {
@@ -679,8 +713,22 @@ export async function rememberPlayer(user) {
     avatar: user.avatar || "",
     email: user.email || "",
   };
-  await kvSet(`axiom:u:${id}`, rec);
-  await sadd("axiom:users", id);
+  const stamp = JSON.stringify(rec);
+  const prev = rememberedAt.get(id);
+  if (prev && prev.stamp === stamp && Date.now() - prev.at < 30_000) return;
+  const wrote = await redisPipe((pipe) => {
+    pipe.set(`axiom:u:${id}`, stamp);
+    pipe.sadd("axiom:users", id);
+  });
+  if (wrote) {
+    memSet(`axiom:u:${id}`, stamp, 0);
+    dirty.delete(`axiom:u:${id}`);
+    tombs.delete(`axiom:u:${id}`);
+  } else {
+    await kvSet(`axiom:u:${id}`, rec);
+    await sadd("axiom:users", id);
+  }
+  rememberedAt.set(id, { stamp, at: Date.now() });
 }
 
 export async function canonicalId(id) {
@@ -700,14 +748,35 @@ export async function canonicalId(id) {
 export async function findAccountById(id) {
   const raw = String(id || "");
   if (!raw) return null;
-  const cid = await canonicalId(raw);
-  const direct = await readJson(`axiom:acct:${cid}`);
-  if (direct) return direct;
-  const byGh = await kvGet(`axiom:acctgh:${raw}`);
-  if (byGh) return readJson(`axiom:acct:${await canonicalId(byGh)}`);
-  const byGg = await kvGet(`axiom:acctgg:${raw}`);
-  if (byGg) return readJson(`axiom:acct:${await canonicalId(byGg)}`);
-  return null;
+  const cached = accountHit.get(raw);
+  if (cached && Date.now() - cached.at < ACCOUNT_CACHE_MS) return cached.rec;
+  let rec = null;
+  const piped = await redisPipe((pipe) => {
+    pipe.get(`axiom:acctalias:${raw}`);
+    pipe.get(`axiom:acct:${raw}`);
+    pipe.get(`axiom:acctgh:${raw}`);
+    pipe.get(`axiom:acctgg:${raw}`);
+  });
+  if (piped) {
+    const alias = piped[0] ? String(piped[0]) : "";
+    if (alias && alias !== raw) rec = await readJson(`axiom:acct:${await canonicalId(raw)}`);
+    else rec = parseStored(piped[1]);
+    if (!rec && piped[2]) rec = await readJson(`axiom:acct:${await canonicalId(String(piped[2]))}`);
+    if (!rec && piped[3]) rec = await readJson(`axiom:acct:${await canonicalId(String(piped[3]))}`);
+  } else {
+    const cid = await canonicalId(raw);
+    rec = await readJson(`axiom:acct:${cid}`);
+    if (!rec) {
+      const byGh = await kvGet(`axiom:acctgh:${raw}`);
+      if (byGh) rec = await readJson(`axiom:acct:${await canonicalId(byGh)}`);
+    }
+    if (!rec) {
+      const byGg = await kvGet(`axiom:acctgg:${raw}`);
+      if (byGg) rec = await readJson(`axiom:acct:${await canonicalId(byGg)}`);
+    }
+  }
+  accountHit.set(raw, { rec, at: Date.now() });
+  return rec;
 }
 
 export async function saveAccount(user) {
@@ -715,6 +784,7 @@ export async function saveAccount(user) {
   const prev = (await readJson(`axiom:acct:${id}`)) || {};
   const merged = { ...prev, ...user, id };
   if (prev.passwordHash && !user.passwordHash) merged.passwordHash = prev.passwordHash;
+  accountHit.delete(id);
   await kvSet(`axiom:acct:${id}`, merged);
   if (merged.email) await kvSet(`axiom:acctemail:${String(merged.email).toLowerCase()}`, id);
   if (merged.githubId) await kvSet(`axiom:acctgh:${String(merged.githubId)}`, id);
@@ -1009,32 +1079,65 @@ function idsFromKeys(keys, prefix) {
   return keys.map((key) => String(key).startsWith(prefix) ? String(key).slice(prefix.length) : "").filter(Boolean);
 }
 
-async function mgetJson(keys) {
+async function mgetRaw(keys) {
   const map = new Map();
   if (!keys.length) return map;
-  const r = client();
-  if (r) {
-    try {
-      const rows = await r.mget(...keys);
+  if (client()) {
+    const rows = await withRedis((r) => r.mget(...keys));
+    if (rows) {
       for (let i = 0; i < keys.length; i++) {
-        const raw = rows[i];
-        if (!raw) continue;
-        try {
-          map.set(keys[i], JSON.parse(raw));
-        } catch {
-          /* skip */
-        }
+        if (rows[i] != null) map.set(keys[i], rows[i]);
       }
       return map;
-    } catch {
-      /* fallback */
     }
   }
   for (const key of keys) {
-    const row = await readJson(key);
-    if (row) map.set(key, row);
+    const raw = await kvGet(key);
+    if (raw != null) map.set(key, raw);
   }
   return map;
+}
+
+async function mgetJson(keys) {
+  const map = new Map();
+  const rows = await mgetRaw(keys);
+  for (const [key, raw] of rows) {
+    try {
+      map.set(key, JSON.parse(raw));
+    } catch {
+      /* skip */
+    }
+  }
+  return map;
+}
+
+/** Resolve account aliases for many ids with one MGET per hop. */
+async function canonicalMap(ids) {
+  const start = [...new Set((ids || []).map(String).filter(Boolean))];
+  const nextOf = new Map();
+  let pending = start;
+  for (let hop = 0; hop < 8 && pending.length; hop++) {
+    const rows = await mgetRaw(pending.map((id) => `axiom:acctalias:${id}`));
+    const following = [];
+    for (const id of pending) {
+      const alias = rows.get(`axiom:acctalias:${id}`);
+      const next = alias && String(alias) !== id ? String(alias) : id;
+      nextOf.set(id, next);
+      if (next !== id && !nextOf.has(next)) following.push(next);
+    }
+    pending = following;
+  }
+  const resolved = new Map();
+  for (const id of start) {
+    let cur = id;
+    const seen = new Set();
+    while (nextOf.get(cur) && nextOf.get(cur) !== cur && !seen.has(cur)) {
+      seen.add(cur);
+      cur = nextOf.get(cur);
+    }
+    resolved.set(id, cur);
+  }
+  return resolved;
 }
 
 let retiredPurged = false;
@@ -1068,6 +1171,7 @@ let lastDedupeAt = 0;
 
 async function allStoredAccountIds() {
   const fromSet = await smembers("axiom:users");
+  if (fromSet.length) return [...new Set(fromSet.map(String).filter(Boolean))];
   const fromKeys = [];
   for (const prefix of ["axiom:acct:", "axiom:u:"]) {
     const keys = await scanKeys(prefix);
@@ -1076,17 +1180,19 @@ async function allStoredAccountIds() {
       fromKeys.push(key.slice(prefix.length));
     }
   }
-  return [...new Set([...fromSet, ...fromKeys].map(String).filter(Boolean))];
+  return [...new Set(fromKeys.map(String).filter(Boolean))];
 }
 
 async function dedupeAccountsByEmail() {
   if (Date.now() - lastDedupeAt < 20_000) return;
   lastDedupeAt = Date.now();
   const ids = await allStoredAccountIds();
+  const aliases = await mgetRaw(ids.map((id) => `axiom:acctalias:${id}`));
+  const liveIds = ids.filter((id) => !aliases.get(`axiom:acctalias:${id}`));
+  const accounts = await mgetJson(liveIds.map((id) => `axiom:acct:${id}`));
   const byEmail = new Map();
-  for (const rawId of ids) {
-    if (await kvGet(`axiom:acctalias:${rawId}`)) continue;
-    const rec = await readJson(`axiom:acct:${rawId}`);
+  for (const rawId of liveIds) {
+    const rec = accounts.get(`axiom:acct:${rawId}`);
     if (!rec) continue;
     const email = String(rec.email || "").trim().toLowerCase();
     if (!email) continue;
@@ -1110,7 +1216,7 @@ export async function purgeRetiredAccounts() {
 
 let rosterScan = { at: 0, live: [], ids: [] };
 /** Short cache only: a newly online (or just-gone) player must show up on the next watch. */
-const ROSTER_CACHE_MS = 250;
+const ROSTER_CACHE_MS = 2000;
 let presenceRevMem = 0;
 
 async function getPresenceRev() {
@@ -1123,17 +1229,28 @@ async function getPresenceRev() {
 async function bumpPresence() {
   rosterScan.at = 0;
   presenceRevMem += 1;
-  const r = client();
-  if (r) {
-    try {
-      presenceRevMem = Number(await r.incr("axiom:presence:rev")) || presenceRevMem;
-    } catch {
+  const bumped = await redisPipe((pipe) => {
+    pipe.incr("axiom:presence:rev");
+    pipe.smembers("axiom:online");
+  });
+  let online = [];
+  if (bumped) {
+    presenceRevMem = Number(bumped[0]) || presenceRevMem;
+    online = Array.isArray(bumped[1]) ? bumped[1] : [];
+  } else {
+    const r = client();
+    if (r) {
+      try {
+        presenceRevMem = Number(await r.incr("axiom:presence:rev")) || presenceRevMem;
+      } catch {
+        await kvSet("axiom:presence:rev", String(presenceRevMem), 86400);
+      }
+    } else {
       await kvSet("axiom:presence:rev", String(presenceRevMem), 86400);
     }
-  } else {
-    await kvSet("axiom:presence:rev", String(presenceRevMem), 86400);
+    online = await smembers("axiom:online");
   }
-  await wakeUsers(await smembers("axiom:online"));
+  await wakeUsers(online);
   return presenceRevMem;
 }
 
@@ -1149,17 +1266,19 @@ async function rosterSource() {
 async function listRoster(viewerId) {
   const { live, ids } = await rosterSource();
   const viewer = String(viewerId || "");
+  const canon = await canonicalMap([...live.map((p) => p.id), ...ids]);
   const liveMap = new Map();
   for (const p of live) {
-    const cid = await canonicalId(p.id);
+    const cid = canon.get(String(p.id)) || String(p.id);
     liveMap.set(cid, { ...p, id: cid });
   }
   const unique = [];
   const seen = new Set();
+  const aliases = await mgetRaw(ids.map((id) => `axiom:acctalias:${id}`));
   for (const raw of ids) {
-    const id = await canonicalId(raw);
+    const id = canon.get(String(raw)) || String(raw);
     if (!id || id === viewer || seen.has(id)) continue;
-    if (await kvGet(`axiom:acctalias:${raw}`)) continue;
+    if (aliases.get(`axiom:acctalias:${raw}`)) continue;
     seen.add(id);
     unique.push(id);
   }
@@ -1775,23 +1894,28 @@ async function saveRoom(room, opts = {}) {
 }
 
 async function rememberSeats(room) {
+  const people = [];
   const seen = new Set();
-  const add = async (p) => {
+  const take = (p) => {
     if (!p || p.id == null) return;
     const id = String(p.id);
     if (seen.has(id) || /^(cpu|bot|ai)/i.test(id)) return;
     seen.add(id);
-    const live = (await readJson(`axiom:p:${id}`)) || {};
+    people.push(p);
+  };
+  for (const id of room.seats || []) take({ id });
+  for (const p of room.state?.players || []) take(p);
+  const liveRows = await mgetJson(people.map((p) => `axiom:p:${p.id}`));
+  for (const p of people) {
+    const live = liveRows.get(`axiom:p:${p.id}`) || {};
     await rememberPlayer({
-      id,
+      id: String(p.id),
       name: p.name || live.name,
       login: p.login || live.login || "",
       avatar: p.avatar || live.avatar || "",
       email: live.email || p.email || "",
     });
-  };
-  for (const id of room.seats || []) await add({ id });
-  for (const p of room.state?.players || []) await add(p);
+  }
 }
 
 async function attachMods(rec) {
@@ -1810,18 +1934,41 @@ function presenceSig(rec, online) {
   return `on|${rec.roomId || ""}|${rec.queueGame || ""}`;
 }
 
-export async function touchPresence(user, href = "") {
+export async function touchPresence(user, href = "", opts = {}) {
   user = await resolveSignedUser(user);
   const id = String(user.id);
-  const seat = await getSeat(id);
-  const qGame = await kvGet(`axiom:quser:${id}`);
-  const prev = await readJson(`axiom:p:${id}`);
+  let seat = null;
+  let qGame = null;
+  let ticket = null;
+  let prev = null;
+  const piped = await redisPipe((pipe) => {
+    pipe.get(`axiom:seat:${id}`);
+    pipe.get(`axiom:quser:${id}`);
+    pipe.get(`axiom:p:${id}`);
+    pipe.get(`axiom:qt:${id}`);
+  });
+  if (piped) {
+    seat = piped[0] || null;
+    qGame = piped[1] || null;
+    prev = parseStored(piped[2]);
+    ticket = piped[3] || null;
+  } else {
+    seat = await getSeat(id);
+    qGame = await kvGet(`axiom:quser:${id}`);
+    prev = await readJson(`axiom:p:${id}`);
+    ticket = await kvGet(`axiom:qt:${id}`);
+  }
   const wasOnline = Boolean(prev && !prev.away && Date.now() - Number(prev.seenAt || 0) <= ONLINE_SEC * 1000);
   if (qGame) {
-    await kvSet(`axiom:quser:${id}`, qGame, QUEUE_TTL);
-    const ticket = await kvGet(`axiom:qt:${id}`);
-    if (ticket) {
-      await kvSet(`axiom:qt:${id}`, ticket, QUEUE_TTL);
+    const writes = await redisPipe((pipe) => {
+      pipe.set(`axiom:quser:${id}`, qGame, "EX", QUEUE_TTL);
+      if (ticket) pipe.set(`axiom:qt:${id}`, ticket, "EX", QUEUE_TTL);
+    });
+    if (!writes) {
+      await kvSet(`axiom:quser:${id}`, qGame, QUEUE_TTL);
+      if (ticket) await kvSet(`axiom:qt:${id}`, ticket, QUEUE_TTL);
+    }
+    if (ticket && opts.keepQueue !== false) {
       // The player list itself expires on its own. A searcher who waited past that
       // still looked "Matching" but was no longer in the list, so the next person never met them.
       await keepQueued(id, qGame, ticket);
@@ -1845,8 +1992,21 @@ export async function touchPresence(user, href = "") {
     queueGame: qGame || "",
     away: false,
   };
-  await kvSet(`axiom:p:${id}`, rec, PRESENCE_TTL_SEC);
-  await sadd("axiom:online", id, ONLINE_SEC + 8);
+  const presenceRaw = JSON.stringify(rec);
+  const onlineTtl = ONLINE_SEC + 8;
+  const wrotePresence = await redisPipe((pipe) => {
+    pipe.set(`axiom:p:${id}`, presenceRaw, "EX", PRESENCE_TTL_SEC);
+    pipe.sadd("axiom:online", id);
+    pipe.expire("axiom:online", onlineTtl);
+  });
+  if (wrotePresence) {
+    memSet(`axiom:p:${id}`, presenceRaw, PRESENCE_TTL_SEC);
+    dirty.delete(`axiom:p:${id}`);
+    tombs.delete(`axiom:p:${id}`);
+  } else {
+    await kvSet(`axiom:p:${id}`, rec, PRESENCE_TTL_SEC);
+    await sadd("axiom:online", id, onlineTtl);
+  }
   await rememberPlayer(user);
   if (presenceSig(prev, wasOnline) !== presenceSig(rec, true)) await bumpPresence();
 }
@@ -1909,47 +2069,85 @@ export async function watchLobby(user, seq = 0, inviteCount = -1, href = "", tim
 
 export async function snapshot(userId, light = false) {
   await purgeRetiredAccounts();
-  const online = light ? [] : await listRoster(userId);
-  const inviteIds = await smembers(`axiom:uinv:${userId}`);
-  const invMap = await mgetJson(inviteIds.map((id) => `axiom:inv:${id}`));
+  const id = String(userId || "");
+  const online = light ? [] : await listRoster(id);
+  let inviteIds = [];
+  let rid = null;
+  let watchRaw = "";
+  let resultRaw = null;
+  let qGame = null;
+  let qtRaw = null;
+  let presenceRaw = null;
+  const piped = await redisPipe((pipe) => {
+    pipe.smembers(`axiom:uinv:${id}`);
+    pipe.get(`axiom:seat:${id}`);
+    pipe.get(`axiom:watch:${id}`);
+    pipe.get(`axiom:result:${id}`);
+    pipe.get(`axiom:quser:${id}`);
+    pipe.get(`axiom:qt:${id}`);
+    pipe.get("axiom:presence:rev");
+  });
+  if (piped) {
+    inviteIds = Array.isArray(piped[0]) ? piped[0] : [];
+    rid = piped[1] || null;
+    watchRaw = piped[2] || "";
+    resultRaw = piped[3] || null;
+    qGame = piped[4] || null;
+    qtRaw = piped[5] || null;
+    presenceRaw = piped[6];
+  } else {
+    inviteIds = await smembers(`axiom:uinv:${id}`);
+    rid = await getSeat(id);
+    watchRaw = (await kvGet(`axiom:watch:${id}`)) || "";
+    resultRaw = await kvGet(`axiom:result:${id}`);
+    qGame = await kvGet(`axiom:quser:${id}`);
+    qtRaw = await kvGet(`axiom:qt:${id}`);
+  }
+  const invMap = await mgetJson(inviteIds.map((invId) => `axiom:inv:${invId}`));
   const invites = [];
-  for (const id of inviteIds) {
-    const inv = invMap.get(`axiom:inv:${id}`);
+  for (const invId of inviteIds) {
+    const inv = invMap.get(`axiom:inv:${invId}`);
     if (inv) invites.push(inv);
   }
-  const rid = await getSeat(userId);
-  const watchId = rid ? "" : String((await kvGet(`axiom:watch:${userId}`)) || "");
+  const watchId = rid ? "" : String(watchRaw || "");
   let room = null;
   if (rid) {
     let rec = await attachMods(await getRoomRecord(rid));
     if (rec) {
-      rec = await forfeitIfAbsent(rec, String(userId));
+      rec = await forfeitIfAbsent(rec, id);
       if (rec) {
         await expireArrange(rec);
         const humans = humanSeatIds(rec.seats);
         if (!Array.isArray(rec.faces) || rec.faces.length !== humans.length) {
           rec.faces = await seatFaces(rec.seats);
         }
-        room = await roomFor(rec, userId);
+        room = await roomFor(rec, id);
       }
     }
   } else if (watchId) {
     let rec = await attachMods(await getRoomRecord(watchId));
-    const watching = (rec?.watchers || []).map(String).includes(String(userId));
-    if (rec && watching) room = spectateRoom(rec, await godActive(userId));
-    else await kvDel(`axiom:watch:${userId}`);
+    const watching = (rec?.watchers || []).map(String).includes(id);
+    if (rec && watching) room = spectateRoom(rec, await godActive(id));
+    else await kvDel(`axiom:watch:${id}`);
   }
-  const pending = await readJson(`axiom:result:${userId}`);
-  if (pending?.game) await kvDel(`axiom:result:${userId}`);
+  const pending = parseStored(resultRaw);
+  if (pending?.game) await kvDel(`axiom:result:${id}`);
+  let queue = null;
+  if (qGame) {
+    const waiting = Math.max(1, await llen(qKey(qGame)));
+    const ticket = parseTicket(qtRaw);
+    queue = { game: String(qGame), waiting, since: Number(ticket?.at) || Date.now() };
+  }
+  const presenceNum = Number(presenceRaw);
   return {
     online,
     invites,
     room,
     store: lobbyStoreKind(),
     light: Boolean(light),
-    presence: await getPresenceRev(),
+    presence: Number.isFinite(presenceNum) && presenceNum > 0 ? presenceNum : await getPresenceRev(),
     settlement: pending?.game ? pending : null,
-    queue: await queueSnap(userId),
+    queue,
   };
 }
 
@@ -3259,22 +3457,22 @@ export async function leaveRoom(userId, expectedRoomId = null) {
   if (watchId && (!expected || expected === watchId || expected.startsWith("replay:"))) {
     await dropWatcher(id, watchId);
     const seated = await getSeat(id);
-    if (!seated) return snapshot(id);
+    if (!seated) return snapshot(id, true);
   }
   const rid = await getSeat(id);
   // Client leave-on-navigate can race a just-finished match/invite seat claim. If the seat already
   // moved (or the expected room is already gone and we are only queued), do not cancel the queue
   // or vacate the new table.
   if (expected) {
-    if (rid && rid !== expected) return snapshot(id);
-    if (!rid) return snapshot(id);
+    if (rid && rid !== expected) return snapshot(id, true);
+    if (!rid) return snapshot(id, true);
   }
   await leaveQueue(id);
-  if (!rid) return snapshot(id);
+  if (!rid) return snapshot(id, true);
   const rec = await attachMods(await getRoomRecord(rid));
   if (!rec) {
     await kvDel(`axiom:seat:${id}`);
-    return snapshot(id);
+    return snapshot(id, true);
   }
   userId = id;
 
@@ -3293,7 +3491,7 @@ export async function leaveRoom(userId, expectedRoomId = null) {
       });
     }
     await kvDel(`axiom:seat:${userId}`);
-    return snapshot(userId);
+    return snapshot(userId, true);
   }
 
   if (isLobbyState(rec.state)) {
@@ -3305,22 +3503,22 @@ export async function leaveRoom(userId, expectedRoomId = null) {
         for (const id of humanSeatIds(rec.seats)) await kvDel(`axiom:seat:${id}`);
         await kvDel(`axiom:room:${rid}`);
         await wakeUsers(humanSeatIds(rec.seats));
-        return snapshot(userId);
+        return snapshot(userId, true);
       }
       rec.seats = rec.seats.filter((id) => id !== userId);
       rec.state = await rebuildLobby(rec, null, rec.mods);
       rec.readyIds = [];
       await saveRoom(rec);
-      return snapshot(userId);
+      return snapshot(userId, true);
     }
     await releaseSeat(rec, userId);
-    return snapshot(userId);
+    return snapshot(userId, true);
   }
 
   // Solo casino: no opponent to award a win. Just leave.
   if (SOLO_GAMES.has(rec.game) || !isLiveMatchState(rec.game, rec.state)) {
     await releaseSeat(rec, userId);
-    return snapshot(userId);
+    return snapshot(userId, true);
   }
 
   const outcome = await withRoomLock(rid, async () => {
@@ -3341,9 +3539,9 @@ export async function leaveRoom(userId, expectedRoomId = null) {
   if (!outcome || outcome.live === false) {
     const again = await attachMods(await getRoomRecord(rid));
     if (again) await releaseSeat(again, userId);
-    return snapshot(userId);
+    return snapshot(userId, true);
   }
-  const snap = await snapshot(userId);
+  const snap = await snapshot(userId, true);
   if (outcome.settled) return { ...snap, settlement: { game: outcome.game, view: outcome.settled } };
   return snap;
 }
@@ -3557,10 +3755,12 @@ export async function loadHistoryTape(user, matchId) {
 
 async function seatFaces(seats) {
   const ids = (seats || []).map(String).filter((id) => id && !isCpuId(id));
+  const keys = ids.flatMap((id) => [`axiom:p:${id}`, `axiom:u:${id}`, `axiom:acct:${id}`]);
+  const rows = await mgetJson(keys);
   const out = [];
   for (const id of ids) {
-    const live = (await readJson(`axiom:p:${id}`)) || {};
-    const saved = (await readJson(`axiom:u:${id}`)) || (await readJson(`axiom:acct:${id}`)) || {};
+    const live = rows.get(`axiom:p:${id}`) || {};
+    const saved = rows.get(`axiom:u:${id}`) || rows.get(`axiom:acct:${id}`) || {};
     out.push({
       id,
       name: playerName({
@@ -3892,7 +4092,7 @@ async function seekRoomFill(user, rec, mods) {
   await kvSet(`axiom:qt:${userId}`, ticket, QUEUE_TTL);
   await kvSet(`axiom:quser:${userId}`, game, QUEUE_TTL);
   rec = await fillSeekingRoom(rec, mods);
-  return snapshot(userId);
+  return snapshot(userId, true);
 }
 
 function parseTicket(raw) {
@@ -3920,16 +4120,24 @@ async function keepQueued(userId, game, ticket) {
   const parsed = parseTicket(ticket);
   if (!parsed || parsed.role === "host" || parsed.roomId) return;
   const id = String(userId);
-  if (await occupiedSeat(id)) return;
-  const rows = await lrangeAll(qKey(game));
+  const key = qKey(game);
+  const piped = await redisPipe((pipe) => {
+    pipe.lrange(key, 0, -1);
+    pipe.get(`axiom:seat:${id}`);
+    pipe.get(`axiom:quser:${id}`);
+  });
+  const rows = piped ? piped[0] || [] : await lrangeAll(key);
+  const seat = piped ? piped[1] || null : await getSeat(id);
+  if (seat && (await getRoomRecord(seat))) return;
   const present = rows.some((raw) => String(parseTicket(raw)?.userId || "") === id);
   if (present) {
-    await expireKey(qKey(game), QUEUE_TTL);
+    await expireKey(key, QUEUE_TTL);
     return;
   }
-  if ((await kvGet(`axiom:quser:${id}`)) !== game) return;
+  const still = piped ? piped[2] : await kvGet(`axiom:quser:${id}`);
+  if (still !== game) return;
   if (await occupiedSeat(id)) return;
-  await lpush(qKey(game), typeof ticket === "string" ? ticket : JSON.stringify(parsed), QUEUE_TTL);
+  await lpush(key, typeof ticket === "string" ? ticket : JSON.stringify(parsed), QUEUE_TTL);
 }
 
 async function wakeQueue(game) {
@@ -3988,19 +4196,17 @@ async function dropUserFromQueue(game, userId) {
 
 async function pushAndMaybePair(game, ticket, userId, need) {
   const key = qKey(game);
-  const r = client();
-  if (r) {
-    try {
-      const needle = `"userId":"${String(userId)}"`;
-      const pair = await r.eval(PAIR_LUA, 1, key, ticket, "", String(need), needle, String(QUEUE_TTL));
+  if (client()) {
+    const needle = `"userId":"${String(userId)}"`;
+    // Pairing pops tickets. Retrying a timed-out EVAL could seat the wrong people.
+    const pair = await withRedis((r) => r.eval(PAIR_LUA, 1, key, ticket, "", String(need), needle, String(QUEUE_TTL)), 1);
+    if (pair !== undefined) {
       if (Array.isArray(pair) && pair.length) {
         const uniq = uniqueTickets(pair.map(parseTicket));
         if (uniq.length >= need) return uniq;
         for (const t of uniq.reverse()) await rpush(key, JSON.stringify(t), QUEUE_TTL);
       }
       return null;
-    } catch {
-      /* memory */
     }
   }
   await dropUserFromQueue(game, userId);
@@ -4064,20 +4270,47 @@ function autoStartMatched(room, mods) {
   }
 }
 
+async function markMatchedPresence(tickets, roomId) {
+  const ids = tickets.map((t) => String(t.userId)).filter(Boolean);
+  if (!ids.length) return;
+  const rows = await mgetRaw(ids.map((id) => `axiom:p:${id}`));
+  const now = Date.now();
+  const wrote = await redisPipe((pipe) => {
+    for (const t of tickets) {
+      const id = String(t.userId);
+      const prev = parseStored(rows.get(`axiom:p:${id}`)) || {};
+      const rec = {
+        id,
+        name: t.name || prev.name || "PLAYER",
+        login: t.login || prev.login || "",
+        email: prev.email || "",
+        avatar: t.avatar || prev.avatar || "",
+        seenAt: now,
+        href: prev.href || "",
+        roomId,
+        queueGame: "",
+        away: false,
+      };
+      pipe.set(`axiom:p:${id}`, JSON.stringify(rec), "EX", PRESENCE_TTL_SEC);
+      pipe.sadd("axiom:online", id);
+    }
+    pipe.expire("axiom:online", ONLINE_SEC + 8);
+  });
+  if (!wrote) {
+    for (const t of tickets) {
+      await touchPresence({ id: t.userId, name: t.name, login: t.login, avatar: t.avatar });
+    }
+    return;
+  }
+  await bumpPresence();
+}
+
 async function createMatchedRoom(tickets, game, mods) {
   const people = tickets.map((t) => ({
     id: String(t.userId),
     name: t.name || "PLAYER",
     human: true,
   }));
-  for (const t of tickets) {
-    await touchPresence({
-      id: t.userId,
-      name: t.name,
-      login: t.login,
-      avatar: t.avatar,
-    });
-  }
   const meta = tickets[0]?.meta || {};
   const seats = people.map((p) => p.id);
   const room = {
@@ -4093,6 +4326,7 @@ async function createMatchedRoom(tickets, game, mods) {
     matched: true,
   };
   await saveRoom(room);
+  await markMatchedPresence(tickets, room.id);
   return room;
 }
 
@@ -4105,8 +4339,8 @@ export async function enqueueMatch(user, game, meta = {}) {
   game = String(game || "");
   if (game === "snake") return joinSnakeWorld(user);
   if (!OPEN_TABLES.has(game)) throw new Error("This game has no matchmaking");
+  user = await resolveSignedUser(user);
   const userId = String(user.id);
-  await touchPresence(user);
   const mods = await getMods();
   const seated = await getSeat(userId);
   if (seated) {
@@ -4121,7 +4355,7 @@ export async function enqueueMatch(user, game, meta = {}) {
   }
   // Prefer joining an open table that is already seeking players.
   const joined = await tryJoinSeekingRoom(user, game, mods);
-  if (joined) return snapshot(userId);
+  if (joined) return snapshot(userId, true);
 
   const prevGame = await kvGet(`axiom:quser:${userId}`);
   if (prevGame && prevGame !== game) await dropUserFromQueue(prevGame, userId);
@@ -4135,31 +4369,42 @@ export async function enqueueMatch(user, game, meta = {}) {
     meta: meta && typeof meta === "object" ? meta : {},
     at: startedAt,
   });
-  await kvSet(`axiom:qt:${userId}`, ticket, QUEUE_TTL);
-  await kvSet(`axiom:quser:${userId}`, game, QUEUE_TTL);
-  // Publish "Matching" right away so friends' player lists don't wait for our next heartbeat.
-  await touchPresence(user);
+  const queued = await redisPipe((pipe) => {
+    pipe.set(`axiom:qt:${userId}`, ticket, "EX", QUEUE_TTL);
+    pipe.set(`axiom:quser:${userId}`, game, "EX", QUEUE_TTL);
+  });
+  if (!queued) {
+    await kvSet(`axiom:qt:${userId}`, ticket, QUEUE_TTL);
+    await kvSet(`axiom:quser:${userId}`, game, QUEUE_TTL);
+  }
+  // Publish "Matching" once the ticket is stored. The pair step writes the list,
+  // so this heartbeat does not scan the queue again.
+  await touchPresence(user, "", { keepQueue: false });
 
   // After queueing, try again in case a host started seeking while we were writing the ticket.
   const lateJoin = await tryJoinSeekingRoom(user, game, mods);
-  if (lateJoin) return snapshot(userId);
+  if (lateJoin) return snapshot(userId, true);
 
   const need = matchNeed(game);
   const pair = await pushAndMaybePair(game, ticket, userId, need);
   if (pair && pair.length >= need) {
+    const candidates = pair.filter((t) => t.role !== "host" && !t.roomId);
+    const ids = candidates.map((t) => String(t.userId));
+    const qrows = await mgetRaw(ids.map((id) => `axiom:quser:${id}`));
+    const seats = await mgetRaw(ids.map((id) => `axiom:seat:${id}`));
+    const roomIds = [...new Set(ids.map((id) => seats.get(`axiom:seat:${id}`)).filter(Boolean))];
+    const rooms = await mgetRaw(roomIds.map((rid) => `axiom:room:${rid}`));
     const ready = [];
-    for (const t of pair) {
-      if (t.role === "host" || t.roomId) continue;
-      const still = await kvGet(`axiom:quser:${t.userId}`);
-      if (!still || still !== game || (await occupiedSeat(t.userId))) continue;
+    for (const t of candidates) {
+      const id = String(t.userId);
+      if (qrows.get(`axiom:quser:${id}`) !== game) continue;
+      const seat = seats.get(`axiom:seat:${id}`);
+      if (seat && rooms.get(`axiom:room:${seat}`)) continue;
       ready.push(t);
     }
     if (ready.length >= need) {
       const paired = ready.slice(0, need);
-      for (const t of paired) {
-        await kvDel(`axiom:quser:${t.userId}`);
-        await kvDel(`axiom:qt:${t.userId}`);
-      }
+      await kvDelMany(paired.flatMap((t) => [`axiom:quser:${t.userId}`, `axiom:qt:${t.userId}`]));
       await createMatchedRoom(paired, game, mods);
     } else {
       for (const t of ready) await rpush(qKey(game), JSON.stringify(t), QUEUE_TTL);
@@ -4174,5 +4419,7 @@ export async function enqueueMatch(user, game, meta = {}) {
     }
     await wakeQueue(game);
   }
-  return snapshot(userId);
+  // The matcher already seated people or left them queued. A light snapshot is enough
+  // for the client, and a full roster rebuild was slow enough to miss the match.
+  return snapshot(userId, true);
 }
