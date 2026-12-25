@@ -48,7 +48,7 @@ export function MontyPage() {
                   type="button"
                   className={`monty-door${picked ? " is-picked" : ""}${opened ? " is-open" : ""}${face === "Prize" ? " is-prize" : ""}`}
                   disabled={state.phase !== "pick"}
-                  onClick={() => setState((s) => pickDoor(s, door))}
+                  onClick={() => setState((s) => pickDoor(s, door, god))}
                 >
                   <span className="monty-door-name">{doorLabel(door)}</span>
                   <span className="monty-door-face">{face}</span>

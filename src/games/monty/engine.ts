@@ -40,10 +40,27 @@ export function doorLabel(door: Door) {
   return `Door ${door + 1}`;
 }
 
-/** Wrong first pick ends the round. A correct first pick opens one empty door and offers a switch. */
-export function pickDoor(state: MontyState, door: Door): MontyState {
+function openEmptyDoor(pick: Door, prize: Door): Door {
+  const empty = DOORS.filter((item) => item !== pick && item !== prize);
+  if (empty.length === 1) return empty[0]!;
+  return empty[Math.floor(Math.random() * empty.length)]!;
+}
+
+function offerSwitch(state: MontyState, door: Door): MontyState {
+  const opened = openEmptyDoor(door, state.prize);
+  return {
+    ...state,
+    pick: door,
+    opened,
+    phase: "offer",
+    message: `${doorLabel(opened)} is empty. Stay with ${doorLabel(door)}, or switch to the other closed door?`,
+  };
+}
+
+/** God view keeps the stricter first pick. Otherwise every pick gets a stay-or-switch offer. */
+export function pickDoor(state: MontyState, door: Door, god = false): MontyState {
   if (state.phase !== "pick") return state;
-  if (door !== state.prize) {
+  if (god && door !== state.prize) {
     return {
       ...state,
       pick: door,
@@ -55,23 +72,15 @@ export function pickDoor(state: MontyState, door: Door): MontyState {
       message: `${doorLabel(door)} is empty. You lose.`,
     };
   }
-  const empty = DOORS.filter((item) => item !== door);
-  const opened = empty[Math.floor(Math.random() * empty.length)]!;
-  return {
-    ...state,
-    pick: door,
-    opened,
-    phase: "offer",
-    message: `${doorLabel(opened)} is empty. Stay with ${doorLabel(door)}, or switch to the other closed door?`,
-  };
+  return offerSwitch(state, door);
 }
 
 export function decideMonty(state: MontyState, stay: boolean, god = false): MontyState {
   if (state.phase !== "offer" || state.pick == null || state.opened == null) return state;
   const other = DOORS.find((item) => item !== state.pick && item !== state.opened)!;
   const final = stay ? state.pick : other;
-  // Without god view, a stay moves the prize to the other closed door.
-  const prize = stay && !god ? other : state.prize;
+  // Without god view, the prize leaves whichever door the player finally keeps.
+  const prize = !god && final === state.prize ? (final === state.pick ? other : state.pick) : state.prize;
   const won = final === prize;
   return {
     ...state,
