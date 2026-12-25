@@ -83,10 +83,6 @@ export function MontyPage() {
             In the classic three-door problem, switching wins more often than staying. Switching wins with probability 2/3.
             Staying wins with probability 1/3.
           </p>
-          <p>
-            This table is stricter. If the first pick is empty, the round ends and you lose. Only a correct first pick opens
-            one empty door and asks whether you stay or switch.
-          </p>
           <p className="monty-score">
             Wins {state.wins} / {state.rounds}
           </p>

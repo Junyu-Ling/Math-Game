@@ -758,8 +758,8 @@ export function lessonMonty(state: MontyState | null): Lesson {
   if (!state || state.phase === "pick") {
     return {
       title: "Pick one door",
-      body: "Three doors, one prize. Choose a door. If that first pick is empty, the round ends and you lose. A correct first pick continues.",
-      veteran: "In the classic game the host always opens an empty door after your first pick, and switching then wins 2/3 of the time. This table only offers that choice after a correct first pick.",
+      body: "Three doors, one prize. Choose a door.",
+      veteran: "In the classic game the host always opens an empty door after your first pick, and switching then wins 2/3 of the time.",
       aim: null,
     };
   }
@@ -767,14 +767,14 @@ export function lessonMonty(state: MontyState | null): Lesson {
     return {
       title: "Stay or switch",
       body: `${doorLabel(state.opened ?? 0)} is open and empty. Stay with ${doorLabel(state.pick ?? 0)}, or switch to the other closed door.`,
-      veteran: "Classic Monty Hall: switching wins more often than staying, 2/3 against 1/3. On this table the switch question appears only after the first pick was already correct.",
+      veteran: "Classic Monty Hall: switching wins more often than staying, 2/3 against 1/3.",
       aim: "stay",
     };
   }
   return {
     title: state.won ? "The prize is yours" : "This round missed",
     body: state.message,
-    veteran: "Classic switching wins 2/3. Here a wrong first pick loses at once, so the later stay-or-switch choice is a different game.",
+    veteran: "Classic switching wins 2/3. Staying wins 1/3.",
     aim: null,
   };
 }

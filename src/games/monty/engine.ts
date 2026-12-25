@@ -52,7 +52,7 @@ export function pickDoor(state: MontyState, door: Door): MontyState {
       won: false,
       switched: false,
       rounds: state.rounds + 1,
-      message: `${doorLabel(door)} is empty. The first pick missed, so the round ends here.`,
+      message: `${doorLabel(door)} is empty. You lose.`,
     };
   }
   const empty = DOORS.filter((item) => item !== door);
