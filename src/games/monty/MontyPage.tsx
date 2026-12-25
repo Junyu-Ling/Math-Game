@@ -61,10 +61,10 @@ export function MontyPage() {
           <GodPeek>{god ? `Prize is behind ${doorLabel(state.prize)}.` : null}</GodPeek>
           {state.phase === "offer" ? (
             <div className="row-actions monty-actions">
-              <button className={mark(teaching, lesson?.aim, "stay", "btn")} type="button" onClick={() => setState((s) => decideMonty(s, true))}>
+              <button className={mark(teaching, lesson?.aim, "stay", "btn")} type="button" onClick={() => setState((s) => decideMonty(s, true, god))}>
                 Stay
               </button>
-              <button className={mark(teaching, lesson?.aim, "switch", "btn btn-ghost")} type="button" onClick={() => setState((s) => decideMonty(s, false))}>
+              <button className={mark(teaching, lesson?.aim, "switch", "btn btn-ghost")} type="button" onClick={() => setState((s) => decideMonty(s, false, god))}>
                 Switch
               </button>
             </div>

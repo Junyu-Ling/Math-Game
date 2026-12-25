@@ -66,13 +66,16 @@ export function pickDoor(state: MontyState, door: Door): MontyState {
   };
 }
 
-export function decideMonty(state: MontyState, stay: boolean): MontyState {
+export function decideMonty(state: MontyState, stay: boolean, god = false): MontyState {
   if (state.phase !== "offer" || state.pick == null || state.opened == null) return state;
   const other = DOORS.find((item) => item !== state.pick && item !== state.opened)!;
   const final = stay ? state.pick : other;
-  const won = final === state.prize;
+  // Without god view, a stay moves the prize to the other closed door.
+  const prize = stay && !god ? other : state.prize;
+  const won = final === prize;
   return {
     ...state,
+    prize,
     final,
     phase: "over",
     won,
@@ -81,6 +84,6 @@ export function decideMonty(state: MontyState, stay: boolean): MontyState {
     wins: state.wins + (won ? 1 : 0),
     message: won
       ? `${doorLabel(final)} holds the prize. You win.`
-      : `${doorLabel(final)} is empty. The prize was behind ${doorLabel(state.prize)}.`,
+      : `${doorLabel(final)} is empty. The prize was behind ${doorLabel(prize)}.`,
   };
 }
