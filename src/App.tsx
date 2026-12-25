@@ -25,6 +25,7 @@ import { SnakePage } from "./games/snake/SnakePage";
 // import { CopPage } from "./games/cop/CopPage";
 import { RoulettePage } from "./games/roulette/RoulettePage";
 import { SlotsPage } from "./games/slots/SlotsPage";
+import { MontyPage } from "./games/monty/MontyPage";
 import { ArcadePage } from "./pages/ArcadePage";
 // Three.js is heavy; only load it when someone opens Jelly Stack.
 const JellyPage = lazy(() => import("./games/jelly/JellyPage").then((m) => ({ default: m.JellyPage })));
@@ -70,6 +71,7 @@ export function App() {
             <Route path="/play/werewolf" element={<Navigate to="/" replace />} />
             <Route path="/play/roulette" element={<WeekGate path="/play/roulette"><RoulettePage /></WeekGate>} />
             <Route path="/play/slots" element={<WeekGate path="/play/slots"><SlotsPage /></WeekGate>} />
+            <Route path="/play/monty" element={<WeekGate path="/play/monty"><MontyPage /></WeekGate>} />
             {/* Deferred — Super Mario Bros.: /play/mario */}
             <Route path="/play/mario" element={<Navigate to="/" replace />} />
             <Route path="/play/dotdash" element={<ArcadePage src="/arcade/pacman.html" title="Dot Dash" />} />

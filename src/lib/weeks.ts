@@ -15,7 +15,8 @@ export type CatalogPreview =
   | "cop"
   | "wolf"
   | "roulette"
-  | "slots";
+  | "slots"
+  | "monty";
 
 export type CatalogGame = {
   to: string;
@@ -180,6 +181,15 @@ export const CATALOG: CatalogGame[] = [
     preview: "slots",
     week: "math",
   },
+  {
+    to: "/play/monty",
+    idx: "14",
+    code: "MONTY",
+    name: "Monty Hall",
+    blurb: "Three doors, one prize. The hint explains why a classic switch wins more often than a stay.",
+    preview: "monty",
+    week: "math",
+  },
 ];
 
 export type GameCategory = "card" | "bluff" | "strategy" | "casino" | "action";
@@ -205,6 +215,7 @@ const CATEGORY_BY_PATH: Record<string, GameCategory> = {
   "/play/holdem": "casino",
   "/play/roulette": "casino",
   "/play/slots": "casino",
+  "/play/monty": "strategy",
   "/play/snake": "action",
   "/play/cop": "action",
 };
