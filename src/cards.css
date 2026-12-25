@@ -2680,6 +2680,109 @@
   font-weight: 700;
 }
 
+.page-wide .game-layout.flip-solo-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.flip-score-sheet {
+  gap: 12px;
+  max-height: 100%;
+  order: 0;
+}
+
+.flip-score-head h3 {
+  margin: 0 0 6px;
+}
+
+.flip-score-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.flip-score-scroll {
+  min-width: 0;
+  overflow: auto;
+}
+
+.flip-score-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.flip-score-table th,
+.flip-score-table td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.flip-score-table th:first-child,
+.flip-score-table td:first-child {
+  text-align: left;
+  white-space: nowrap;
+  width: 52px;
+}
+
+.flip-score-player {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 72px;
+}
+
+.flip-score-table input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  padding: 4px 2px;
+}
+
+.flip-score-player input {
+  text-align: left;
+  padding: 4px 6px;
+}
+
+.flip-score-remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.flip-score-remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.flip-score-table tfoot td {
+  font-weight: 700;
+}
+
+.flip-score-table tfoot td.is-lead {
+  color: var(--ink);
+}
+
+.flip-score-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .table-flip.flip-solo {
   grid-template-rows: 216px minmax(0, 1.28fr);
 }

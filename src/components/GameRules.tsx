@@ -22,7 +22,7 @@ const RULES: Record<string, string[]> = {
   ],
   flip7: [
     "2+ players, or Practice Solo alone. On your turn flip one card or stay to bank the round. Hitting 200 does not win mid-round. After the round, the highest score of 200 or more wins. A tie at the top plays another round. If someone leaves, they lose and the others keep playing.",
-    "Practice Solo does not end at 200. Drawing the last card stays that round, and the next round deals a new deck. Freeze and Flip Three are played on yourself. The record lists number cards each round, the average number sum when a duplicate is drawn, and how often a finished round is Flip 7. A Second Chance save is marked as a bust too, so that round can count twice.",
+    "Practice Solo does not end at 200. Drawing the last card stays that round, and the next round deals a new deck. Freeze and Flip Three are played on yourself. The record lists number cards each round, the average number sum when a duplicate is drawn, and how often a finished round is Flip 7. A Second Chance save is marked as a bust too, so that round can count twice. A score sheet sits beside the table: add each player, then type that player’s score for every round.",
     "Duplicate number busts you unless you hold Second Chance (passive — discards with the duplicate; one per player).",
     "Seven different numbers in your area is Flip 7: bank immediately with an extra +15.",
     "Freeze and Flip Three can target any active player, including yourself. Last active player must use them on themselves.",

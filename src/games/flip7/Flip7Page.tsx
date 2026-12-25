@@ -32,6 +32,7 @@ import { usePracticeAbandon } from "../../lib/practiceExit";
 import { GodPeek } from "../../components/GodPeek";
 import { forfeitText } from "../../lib/forfeit";
 import { CPU_THINK_MS, uid, wait } from "../../lib/shuffle";
+import { FlipScoreSheet } from "./FlipScoreSheet";
 
 /** Everyone else, in turn order starting with the next player. */
 function opponentsOf<T extends { id: string }>(players: T[], youId: string) {
@@ -441,7 +442,7 @@ export function Flip7Page() {
           </button>
         </div>
       </div>
-      <div className="game-layout">
+      <div className={`game-layout${solo ? " flip-solo-layout" : ""}`}>
         <div
           data-fit="fluid"
           className={`table table-flip ${board ? `flip-board flip-${density}` : ""} ${solo ? "flip-solo" : ""}`}
@@ -524,6 +525,7 @@ export function Flip7Page() {
             </>
           )}
         </div>
+        {solo ? <FlipScoreSheet /> : null}
       </div>
     </div>
   );

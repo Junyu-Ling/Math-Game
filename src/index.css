@@ -3237,6 +3237,17 @@ h1 {
   background: #e7f3ee;
 }
 
+@media (max-width: 980px) {
+  .page-wide .game-layout.flip-solo-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow: auto;
+  }
+  .flip-score-sheet {
+    max-height: none;
+  }
+}
+
 @media (max-width: 800px) {
   .page-wide .game-layout.monty-layout {
     grid-template-columns: minmax(0, 1fr);
