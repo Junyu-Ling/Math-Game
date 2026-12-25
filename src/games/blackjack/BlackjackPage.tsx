@@ -28,7 +28,8 @@ export function BlackjackPage() {
   const held = (!room && lobby.settlement?.game === "bj" ? lobby.settlement.view : null) as BjDuelState | null;
   const state = (room?.view as BjDuelState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
-  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
+  const godOn = useGod();
+  const god = godReveal(godOn, practice, state as { god?: boolean } | null);
   usePracticeAbandon("bj", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
@@ -38,11 +39,22 @@ export function BlackjackPage() {
   const teaching = useRule().game === "bj";
   const lesson = teaching ? lessonBj(state) : null;
   useRuleLesson("bj", lesson);
-  useRulePractice("bj", Boolean(room), () => setLocal(startBjPractice()));
+  useRulePractice("bj", Boolean(room), () => setLocal(startBjPractice(godOn)));
 
   useEffect(() => {
     if (room) setLocal(null);
   }, [room]);
+
+  useEffect(() => {
+    if (!practice) return;
+    setLocal((s) => {
+      if (!s) return s;
+      const luckyIds = godOn ? ["you"] : [];
+      const prev = s.luckyIds ?? [];
+      if (prev.length === luckyIds.length && prev.every((id, i) => id === luckyIds[i])) return s;
+      return { ...s, luckyIds };
+    });
+  }, [practice, godOn]);
 
   useEffect(() => {
     if (!practice || !local || local.phase === "over") return;
@@ -109,7 +121,7 @@ export function BlackjackPage() {
                     ))}
                   </ul>
                 ) : null}
-                <MixedCpuBar game="bj" onPractice={() => setLocal(startBjPractice())} />
+                <MixedCpuBar game="bj" onPractice={() => setLocal(startBjPractice(godOn))} />
                 <div className="row-actions" style={{ justifyContent: "center" }}>
                   <TableReadyControls
                     waiting={waiting}

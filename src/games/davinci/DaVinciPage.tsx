@@ -527,8 +527,19 @@ export function DaVinciPage() {
   const serverViewRef = useRef<CodaState | null>(null);
   const prevLog = useRef(0);
   const online = Boolean(codaRoom);
-  const god = godReveal(useGod(), !online, state as { god?: boolean } | null);
+  const godOn = useGod();
+  const god = godReveal(godOn, !online, state as { god?: boolean } | null);
   usePracticeAbandon("coda", !online && state ? state : null);
+  useEffect(() => {
+    if (online || heldCoda) return;
+    setState((s) => {
+      if (!s) return s;
+      const luckyIds = godOn ? ["you"] : [];
+      const prev = s.luckyIds ?? [];
+      if (prev.length === luckyIds.length && prev.every((id, i) => id === luckyIds[i])) return s;
+      return { ...s, luckyIds };
+    });
+  }, [godOn, online, heldCoda]);
   const matching = Boolean(user && lobby.invites.some((i) => i.game === "coda" && i.fromId === user.id));
 
   const waiting = Boolean(state?.phase === "lobby");
@@ -577,7 +588,7 @@ export function DaVinciPage() {
     setWhiteN(open - black);
     setYouId("you");
     setFlash(null);
-    setState(startCoda(true, black, open - black, seats));
+    setState(startCoda(true, black, open - black, seats, godOn));
   });
   const hotFor = (playerId: string) => {
     const aim = lesson?.aim ?? "";
@@ -1027,7 +1038,7 @@ export function DaVinciPage() {
                     onCpus={(n) => setTableSize(n + 1)}
                     onPractice={() => {
                       setYouId("you");
-                      setState(startCoda(true, blackN, whiteN, seats));
+                      setState(startCoda(true, blackN, whiteN, seats, godOn));
                     }}
                   />
                   <div className="row-actions" style={{ justifyContent: "center" }}>

@@ -2308,7 +2308,7 @@ async function joinOpenTable(user, invite, mods) {
     if (rec.seats.includes(joiner.id)) throw new Error("Already seated");
     if (rec.seats.length >= tableMax(game)) throw new Error("The table is full");
     rec.seats = [...rec.seats, joiner.id];
-    rec.state = rebuildLobby(rec, joiner, mods);
+    rec.state = await rebuildLobby(rec, joiner, mods);
     rec.readyIds = [];
     rec.seq = (rec.seq || 0) + 1;
     rec.mods = mods;
@@ -2352,7 +2352,7 @@ function newLobbyState(game, people, mods, meta) {
   throw new Error("Unknown table game");
 }
 
-function rebuildLobby(rec, joiner, mods) {
+async function rebuildLobby(rec, joiner, mods) {
   const people = peopleFromSeats(rec, joiner);
   if (rec.game === "uno") return mods.uno.startUnoLobby(people);
   if (rec.game === "flip7") return mods.flip.startFlip7Lobby(people);
@@ -2369,8 +2369,11 @@ function rebuildLobby(rec, joiner, mods) {
   if (rec.game === "werewolf") return mods.werewolf.startWerewolfLobby(people);
   if (rec.game === "ludo") return mods.ludo.startLudoLobby(people);
   if (rec.game === "coda") {
-    let state = mods.coda.startCodaLobby(people, Boolean(rec.state?.useJokers));
-    for (const p of rec.state.players || []) {
+    const prevPlayers = rec.state?.players || [];
+    rec.state = mods.coda.startCodaLobby(people, Boolean(rec.state?.useJokers));
+    await stampLuck(rec);
+    let state = rec.state;
+    for (const p of prevPlayers) {
       if (!people.some((x) => x.id === p.id)) continue;
       state = mods.coda.applyAction(state, p.id, { type: "pick", black: p.black ?? 2, white: p.white ?? 2 });
       if (p.ready && !isCpuId(p.id)) state = mods.coda.applyAction(state, p.id, { type: "ready" });
@@ -2563,6 +2566,7 @@ async function pumpCpu(room) {
       if (!fresh) return false;
       fresh.mods = fresh.mods || room.mods;
       if (!fresh.cpuReadyAt || Date.now() + 40 < fresh.cpuReadyAt || !cpuIsToAct(fresh)) return false;
+      await stampLuck(fresh);
       const ok = await playOneCpuTurn(fresh);
       if (!ok) {
         fresh.cpuReadyAt = null;
@@ -2903,6 +2907,7 @@ async function applyRoomActionLocked(user, roomId, action, mods) {
   if (!rec || !rec.seats.includes(user.id)) throw new Error("Game not found");
   const room = { ...rec, mods };
   await expireArrangeCore(room);
+  await stampLuck(room);
   if (action?.actionId && (room.actionIds || []).map(String).includes(String(action.actionId))) {
     return roomFor(room, user.id);
   }
@@ -3303,7 +3308,7 @@ export async function leaveRoom(userId, expectedRoomId = null) {
         return snapshot(userId);
       }
       rec.seats = rec.seats.filter((id) => id !== userId);
-      rec.state = rebuildLobby(rec, null, rec.mods);
+      rec.state = await rebuildLobby(rec, null, rec.mods);
       rec.readyIds = [];
       await saveRoom(rec);
       return snapshot(userId);
@@ -3352,6 +3357,33 @@ async function godActive(userId) {
   return godViewOn(live);
 }
 
+const LUCK_GAMES = new Set(["coda", "bj", "holdem"]);
+
+async function luckySeatIds(seats) {
+  const ids = [];
+  for (const id of humanSeatIds(seats)) {
+    if (await godActive(id)) ids.push(String(id));
+  }
+  return ids;
+}
+
+/** God view seats get luck on the next deal, draw, or hit. Clients cannot set this. */
+async function stampLuck(room) {
+  if (!room?.state || typeof room.state !== "object" || !LUCK_GAMES.has(room.game)) return room;
+  const luckyIds = await luckySeatIds(room.seats);
+  const prev = Array.isArray(room.state.luckyIds) ? room.state.luckyIds.map(String) : [];
+  if (prev.length === luckyIds.length && prev.every((id, i) => id === luckyIds[i])) return room;
+  room.state = { ...room.state, luckyIds };
+  return room;
+}
+
+function stripLuck(view) {
+  if (!view || typeof view !== "object" || !("luckyIds" in view)) return view;
+  const { luckyIds, ...rest } = view;
+  void luckyIds;
+  return rest;
+}
+
 async function roomFor(room, userId) {
   return publicRoom(room, userId, await godActive(userId));
 }
@@ -3363,7 +3395,7 @@ function godState(room) {
     state = mods.gomoku.normalizeGomoku(state);
   }
   if (!state || typeof state !== "object") return state;
-  const view = { ...state, god: true };
+  const view = stripLuck({ ...state, god: true });
   if (room.game === "coda" && Array.isArray(view.deck)) {
     view.leftByColor = {
       black: view.deck.filter((tile) => tile.color === "black").length,
@@ -3405,7 +3437,7 @@ function publicRoom(room, viewerId, god = false) {
       view = room.state;
     }
   }
-  view = withForfeitView(view, room.state, room.game, viewerId);
+  view = stripLuck(withForfeitView(view, room.state, room.game, viewerId));
   view = applyUsernames(view, room.faces);
   if (view && typeof view === "object") {
     view = {
@@ -3575,7 +3607,7 @@ async function vacateSeat(userId, rec) {
     return;
   }
     rec.seats = rec.seats.filter((x) => x !== id);
-    rec.state = rebuildLobby(rec, null, rec.mods);
+    rec.state = await rebuildLobby(rec, null, rec.mods);
     rec.readyIds = [];
     rec.seq = (rec.seq || 0) + 1;
     rec.faces = await seatFaces(rec.seats);
@@ -3640,7 +3672,7 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
     };
     const cpu = nextCpu(rec.seats);
     rec.seats = [...rec.seats, cpu.id];
-    rec.state = rebuildLobby(rec, cpu, mods);
+    rec.state = await rebuildLobby(rec, cpu, mods);
     armCpuThink(rec);
     await saveRoom(rec);
     return { ok: true, room: await roomFor(rec, userId) };
@@ -3658,13 +3690,13 @@ export async function adjustCpu(user, game, mode, mods, meta = {}) {
     while (rec.seats.length < target) {
       const cpu = nextCpu(rec.seats);
       rec.seats = [...rec.seats, cpu.id];
-      rec.state = rebuildLobby(rec, cpu, mods);
+      rec.state = await rebuildLobby(rec, cpu, mods);
     }
   } else {
     const lastCpu = [...rec.seats].reverse().find((id) => isCpuId(id));
     if (!lastCpu) throw new Error("No CPU to remove");
     rec.seats = rec.seats.filter((id) => id !== lastCpu);
-    rec.state = rebuildLobby(rec, null, mods);
+    rec.state = await rebuildLobby(rec, null, mods);
   }
   rec.readyIds = [];
   armCpuThink(rec);
@@ -3722,7 +3754,7 @@ async function seatTicketIntoRoom(rec, ticket, mods) {
     avatar: ticket.avatar,
   });
   rec.seats = [...rec.seats, joiner.id];
-  rec.state = rebuildLobby(rec, joiner, mods);
+  rec.state = await rebuildLobby(rec, joiner, mods);
   rec.readyIds = [];
   rec.matched = true;
   rec.seq = (rec.seq || 0) + 1;

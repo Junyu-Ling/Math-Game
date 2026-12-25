@@ -68,6 +68,8 @@ export type CodaState = {
   tried: Record<string, CodaValue[]>;
   fresh: Record<string, string>;
   leftByColor?: { black: number; white: number };
+  /** Seats whose draws prefer a dash of the chosen color while God view is on. */
+  luckyIds?: string[];
   /** This guess was chosen with Hit again, so it can still be cancelled. */
   again?: boolean;
 };
@@ -365,19 +367,21 @@ export function dealCodaTable(state: CodaState): CodaState {
   if (seated.length < 2) return state;
   const open = openingCount(seated.length);
   const deck = makeDeck();
-  const players = seated.map((p) => {
+  const players: CodaPlayer[] = seated.map((p) => {
     const split = openingSplit(p.black ?? Math.floor(open / 2), p.white ?? open - Math.floor(open / 2), open);
     const dealtTiles = sortOpening([
       ...takeByColor(deck, "black", split.black),
       ...takeByColor(deck, "white", split.white),
     ]);
-    return pullOpeningJoker({
+    return {
       ...p,
       tiles: dealtTiles,
       stash: null,
       out: false,
-    });
+    };
   });
+  giveLuckyDashes(players, deck, state.luckyIds);
+  for (let i = 0; i < players.length; i++) players[i] = pullOpeningJoker(players[i]!);
   // Always wait 5s. Skipping it when nobody holds a dash would tell the table that no dash was dealt.
   const stashSlots: Partial<Record<string, number>> = {};
   const firstStash = players.find((p) => p.stash);
@@ -426,7 +430,7 @@ export function startCodaMatch(
 
 const CPU_NAMES = ["CPU", "CPU 2", "CPU 3"];
 
-export function startCoda(useJokers = true, youBlack = 2, youWhite = 2, seats = 2): CodaState {
+export function startCoda(useJokers = true, youBlack = 2, youWhite = 2, seats = 2, lucky = false): CodaState {
   const n = Math.max(2, Math.min(4, Math.floor(seats) || 2));
   const people = Array.from({ length: n }, (_, i) => ({
     id: i === 0 ? "you" : `cpu-${i}`,
@@ -440,8 +444,39 @@ export function startCoda(useJokers = true, youBlack = 2, youWhite = 2, seats = 
   for (const p of lobby.players) {
     if (p.id !== "you") lobby = pickCodaMix(lobby, p.id, cpuMix.black, cpuMix.white);
   }
-  lobby = { ...lobby, players: lobby.players.map((p) => ({ ...p, ready: true })) };
+  lobby = { ...lobby, luckyIds: lucky ? ["you"] : [], players: lobby.players.map((p) => ({ ...p, ready: true })) };
   return dealCodaTable(lobby);
+}
+
+function luckyHas(state: Pick<CodaState, "luckyIds">, id: string) {
+  return (state.luckyIds ?? []).map(String).includes(String(id));
+}
+
+/** Move each dash into the lucky seat when that seat was dealt the dash color. */
+function giveLuckyDashes(players: CodaPlayer[], deck: CodaTile[], luckyIds?: string[]) {
+  const lucky = players.find((p) => (luckyIds ?? []).map(String).includes(String(p.id)));
+  if (!lucky) return;
+  for (const color of ["black", "white"] as const) {
+    if (lucky.tiles.some((t) => t.color === color && t.value === "joker")) continue;
+    const slot = lucky.tiles.findIndex((t) => t.color === color && t.value !== "joker");
+    if (slot < 0) continue;
+    const deckAt = deck.findIndex((t) => t.color === color && t.value === "joker");
+    if (deckAt >= 0) {
+      const dash = deck[deckAt]!;
+      deck[deckAt] = lucky.tiles[slot]!;
+      lucky.tiles[slot] = dash;
+      continue;
+    }
+    for (const other of players) {
+      if (other.id === lucky.id) continue;
+      const at = other.tiles.findIndex((t) => t.color === color && t.value === "joker");
+      if (at < 0) continue;
+      const dash = other.tiles[at]!;
+      other.tiles[at] = lucky.tiles[slot]!;
+      lucky.tiles[slot] = dash;
+      break;
+    }
+  }
 }
 
 function enterArrange(state: CodaState, pending: CodaTile | null, resume: "draw" | "next"): CodaState {
@@ -598,7 +633,10 @@ export function drawCard(state: CodaState, color?: Color): CodaState {
     return { ...state, phase: "guess", drawn: null, selected: null, again: false };
   }
   const want = color ?? aiDrawColor(state);
-  const idx = state.deck.findIndex((t) => t.color === want);
+  const dash = luckyHas(state, currentPlayer(state).id)
+    ? state.deck.findIndex((t) => t.color === want && t.value === "joker")
+    : -1;
+  const idx = dash >= 0 ? dash : state.deck.findIndex((t) => t.color === want);
   if (idx < 0) return state;
   const card = state.deck[idx];
   if (!card) return state;
@@ -1256,8 +1294,10 @@ export function viewFor(state: CodaState, viewerId: string): CodaState {
       (state.pending.revealed ||
         (openingArrange ? viewerOwnsOpeningTile(state, vid, state.pending) : mine(me.id))),
   );
+  const { luckyIds: _luckyIds, ...open } = state;
+  void _luckyIds;
   return {
-    ...state,
+    ...open,
     deck: state.deck.map((_, i) => ({
       id: `hidden-deck-${i}`,
       color: "black" as const,

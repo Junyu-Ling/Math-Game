@@ -235,6 +235,7 @@ export type BjDuelState = {
   phase: "lobby" | "play" | "over";
   winnerId: string | null;
   message: string;
+  luckyIds?: string[];
 };
 
 function emptySeat(p: { id: string; name: string; human?: boolean }): BjDuelPlayer {
@@ -254,20 +255,40 @@ export function startBjLobby(people: Array<{ id: string; name: string; human?: b
   };
 }
 
+function takeBj(deck: BjCard[], want?: (card: BjCard) => boolean): BjCard {
+  const at = want ? deck.findIndex(want) : 0;
+  const idx = at >= 0 ? at : 0;
+  const card = deck[idx]!;
+  deck.splice(idx, 1);
+  return card;
+}
+
+function bjLucky(state: BjDuelState, id: string) {
+  return (state.luckyIds ?? []).map(String).includes(String(id));
+}
+
 export function startBjDuel(
   a: { id: string; name: string; human?: boolean },
   b: { id: string; name: string; human?: boolean },
+  luckyIds: string[] = [],
 ): BjDuelState {
-  let deck = freshShoe(2);
-  const take = (): BjCard => {
-    const card = deck[0]!;
-    deck = deck.slice(1);
-    return card;
-  };
+  const deck = freshShoe(2);
   const pa = emptySeat(a);
   const pb = emptySeat(b);
-  pa.cards = [take(), take()];
-  pb.cards = [take(), take()];
+  const lucky = luckyIds.map(String);
+  const deal = (seat: BjDuelPlayer) => {
+    if (lucky.includes(String(seat.id))) {
+      seat.cards = [takeBj(deck, (c) => c.rank === "A"), takeBj(deck, (c) => c.rank === "K" || c.rank === "Q" || c.rank === "J" || c.rank === "10")];
+      return;
+    }
+    if (lucky.length) {
+      seat.cards = [takeBj(deck, (c) => c.rank === "10" || c.rank === "9"), takeBj(deck, (c) => c.rank === "6" || c.rank === "5")];
+      return;
+    }
+    seat.cards = [takeBj(deck), takeBj(deck)];
+  };
+  deal(pa);
+  deal(pb);
   return {
     mode: "duel",
     players: [pa, pb],
@@ -275,6 +296,7 @@ export function startBjDuel(
     turn: 0,
     phase: "play",
     winnerId: null,
+    luckyIds: lucky,
     message: `${a.name} acts first. Hit to take another card, stand to keep this total. Closest to 21 without going over wins. Face cards count 10; aces 1 or 11.`,
   };
 }
@@ -308,8 +330,8 @@ function settleDuel(state: BjDuelState): BjDuelState {
 
 export type BjDuelAction = { type: "start" } | { type: "ready" } | { type: "hit" } | { type: "stand" };
 
-export function startBjPractice(): BjDuelState {
-  return startBjDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false });
+export function startBjPractice(lucky = false): BjDuelState {
+  return startBjDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false }, lucky ? ["you"] : []);
 }
 
 export function aiBjAction(state: BjDuelState): BjDuelAction {
@@ -322,7 +344,7 @@ export function applyBjDuelAction(state: BjDuelState, actorId: string, action: B
   if (state.phase === "lobby") {
     if (action.type === "start" && state.players[0]?.id === actorId && state.players.length >= 2) {
       const [a, b] = state.players;
-      return startBjDuel(a!, b!);
+      return startBjDuel(a!, b!, state.luckyIds ?? []);
     }
     return state;
   }
@@ -333,8 +355,24 @@ export function applyBjDuelAction(state: BjDuelState, actorId: string, action: B
   let deck = state.deck;
   if (action.type === "hit") {
     if (!deck[0]) return state;
-    const card = deck[0];
-    deck = deck.slice(1);
+    const lucky = bjLucky(state, me.id);
+    const rivalLucky = state.players.some((p) => p.id !== me.id && bjLucky(state, p.id));
+    let pick = 0;
+    if (lucky || rivalLucky) {
+      const scored = deck.map((card, i) => {
+        const total = hardSoft([...me.cards, card]).total;
+        return { i, total };
+      });
+      if (lucky) {
+        const safe = scored.filter((row) => row.total <= 21).sort((a, b) => b.total - a.total);
+        pick = (safe[0] ?? scored[0]!).i;
+      } else {
+        const bust = scored.find((row) => row.total > 21);
+        pick = (bust ?? scored.sort((a, b) => b.total - a.total)[0]!).i;
+      }
+    }
+    const card = deck[pick]!;
+    deck = deck.filter((_, i) => i !== pick);
     const cards = [...me.cards, card];
     const total = hardSoft(cards).total;
     const stood = total >= 21;
@@ -367,8 +405,10 @@ export function applyBjDuelAction(state: BjDuelState, actorId: string, action: B
 
 export function viewBjDuel(state: BjDuelState, viewerId: string): BjDuelState {
   const showAll = state.phase === "over";
+  const { luckyIds: _luckyIds, ...open } = state;
+  void _luckyIds;
   return {
-    ...state,
+    ...open,
     deck: [],
     players: state.players.map((p) => {
       if (String(p.id) === String(viewerId) || showAll) return p;

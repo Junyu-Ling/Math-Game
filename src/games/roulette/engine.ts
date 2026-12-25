@@ -306,13 +306,16 @@ export function wheelDegForPocket(currentDeg: number, index: number, extraTurns:
  * Begin spin. `result` optional (tests); otherwise uniform 0–36.
  * Returns spinning state; call `finishSpin` after animation.
  */
-export function beginSpin(state: RouletteState, result?: number): RouletteState {
+export function beginSpin(state: RouletteState, result?: number, lucky = false): RouletteState {
   if (state.phase !== "bet") return state;
   if (!state.bets.length) return { ...state, message: "Place your one bet first." };
+  const winning = state.bets[0] ? coveredNumbers(state.bets[0]).find((n) => n !== 0) ?? coveredNumbers(state.bets[0])[0] : undefined;
   const pocket =
     result !== undefined && result >= 0 && result <= 36
       ? result
-      : WHEEL_ORDER[Math.floor(Math.random() * WHEEL_ORDER.length)]!;
+      : lucky && winning !== undefined
+        ? winning
+        : WHEEL_ORDER[Math.floor(Math.random() * WHEEL_ORDER.length)]!;
   const idx = indexOnWheel(pocket);
   const extraTurns = 4 + Math.floor(Math.random() * 3);
   return {

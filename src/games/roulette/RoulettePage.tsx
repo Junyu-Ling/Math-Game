@@ -63,7 +63,7 @@ export function RoulettePage() {
   }
 
   function spin() {
-    setState((s) => beginSpin(s));
+    setState((s) => beginSpin(s, undefined, god));
   }
 
   function fresh() {

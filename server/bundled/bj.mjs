@@ -231,17 +231,34 @@ function startBjLobby(people) {
     message: `Table ${players.length}/2. Open a table, add a CPU or invite, then start.`
   };
 }
-function startBjDuel(a, b) {
-  let deck = freshShoe(2);
-  const take = () => {
-    const card = deck[0];
-    deck = deck.slice(1);
-    return card;
-  };
+function takeBj(deck, want) {
+  const at = want ? deck.findIndex(want) : 0;
+  const idx = at >= 0 ? at : 0;
+  const card = deck[idx];
+  deck.splice(idx, 1);
+  return card;
+}
+function bjLucky(state, id) {
+  return (state.luckyIds ?? []).map(String).includes(String(id));
+}
+function startBjDuel(a, b, luckyIds = []) {
+  const deck = freshShoe(2);
   const pa = emptySeat(a);
   const pb = emptySeat(b);
-  pa.cards = [take(), take()];
-  pb.cards = [take(), take()];
+  const lucky = luckyIds.map(String);
+  const deal2 = (seat) => {
+    if (lucky.includes(String(seat.id))) {
+      seat.cards = [takeBj(deck, (c) => c.rank === "A"), takeBj(deck, (c) => c.rank === "K" || c.rank === "Q" || c.rank === "J" || c.rank === "10")];
+      return;
+    }
+    if (lucky.length) {
+      seat.cards = [takeBj(deck, (c) => c.rank === "10" || c.rank === "9"), takeBj(deck, (c) => c.rank === "6" || c.rank === "5")];
+      return;
+    }
+    seat.cards = [takeBj(deck), takeBj(deck)];
+  };
+  deal2(pa);
+  deal2(pb);
   return {
     mode: "duel",
     players: [pa, pb],
@@ -249,6 +266,7 @@ function startBjDuel(a, b) {
     turn: 0,
     phase: "play",
     winnerId: null,
+    luckyIds: lucky,
     message: `${a.name} acts first. Hit to take another card, stand to keep this total. Closest to 21 without going over wins. Face cards count 10; aces 1 or 11.`
   };
 }
@@ -278,8 +296,8 @@ function settleDuel(state) {
   } else message = `${ta} push.`;
   return { ...state, phase: "over", winnerId, message };
 }
-function startBjPractice() {
-  return startBjDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false });
+function startBjPractice(lucky = false) {
+  return startBjDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false }, lucky ? ["you"] : []);
 }
 function aiBjAction(state) {
   const me = state.players[state.turn];
@@ -290,7 +308,7 @@ function applyBjDuelAction(state, actorId, action) {
   if (state.phase === "lobby") {
     if (action.type === "start" && state.players[0]?.id === actorId && state.players.length >= 2) {
       const [a, b] = state.players;
-      return startBjDuel(a, b);
+      return startBjDuel(a, b, state.luckyIds ?? []);
     }
     return state;
   }
@@ -301,8 +319,24 @@ function applyBjDuelAction(state, actorId, action) {
   let deck = state.deck;
   if (action.type === "hit") {
     if (!deck[0]) return state;
-    const card = deck[0];
-    deck = deck.slice(1);
+    const lucky = bjLucky(state, me.id);
+    const rivalLucky = state.players.some((p) => p.id !== me.id && bjLucky(state, p.id));
+    let pick = 0;
+    if (lucky || rivalLucky) {
+      const scored = deck.map((card2, i) => {
+        const total2 = hardSoft([...me.cards, card2]).total;
+        return { i, total: total2 };
+      });
+      if (lucky) {
+        const safe = scored.filter((row) => row.total <= 21).sort((a, b) => b.total - a.total);
+        pick = (safe[0] ?? scored[0]).i;
+      } else {
+        const bust = scored.find((row) => row.total > 21);
+        pick = (bust ?? scored.sort((a, b) => b.total - a.total)[0]).i;
+      }
+    }
+    const card = deck[pick];
+    deck = deck.filter((_, i) => i !== pick);
     const cards = [...me.cards, card];
     const total = hardSoft(cards).total;
     const stood = total >= 21;
@@ -331,8 +365,10 @@ function applyBjDuelAction(state, actorId, action) {
 }
 function viewBjDuel(state, viewerId) {
   const showAll = state.phase === "over";
+  const { luckyIds: _luckyIds, ...open } = state;
+  void _luckyIds;
   return {
-    ...state,
+    ...open,
     deck: [],
     players: state.players.map((p) => {
       if (String(p.id) === String(viewerId) || showAll) return p;

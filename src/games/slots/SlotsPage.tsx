@@ -89,7 +89,7 @@ export function SlotsPage() {
     setStopped(0);
     setState((s) => {
       const idle = s.phase === "result" ? ackResult(s) : s;
-      return beginSpin(idle);
+      return beginSpin(idle, god);
     });
   }
 

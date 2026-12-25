@@ -137,6 +137,15 @@ function putIn(s, i, add) {
   s.currentBet = p.bet;
   s.toAct = s.players.filter((x) => !x.folded && !x.allIn).length;
 }
+function takeHole(deck, want) {
+  const at = deck.findIndex(want);
+  const idx = at >= 0 ? at : deck.length - 1;
+  const [card] = deck.splice(idx, 1);
+  return card;
+}
+function luckyHoldem(s, id) {
+  return (s.luckyIds ?? []).map(String).includes(String(id));
+}
 function dealHand(s) {
   s.deck = makeDeck();
   s.community = [];
@@ -145,11 +154,21 @@ function dealHand(s) {
   s.winnerId = null;
   s.currentBet = BB;
   s.lastRaise = BB;
+  const lucky = s.players.find((p) => luckyHoldem(s, p.id));
   for (const p of s.players) {
     p.bet = 0;
     p.folded = false;
     p.allIn = false;
-    p.hole = [s.deck.pop(), s.deck.pop()];
+    if (lucky && p.id === lucky.id) {
+      p.hole = [takeHole(s.deck, (c) => c.rank === "A"), takeHole(s.deck, (c) => c.rank === "A")];
+    } else if (lucky) {
+      p.hole = [
+        takeHole(s.deck, (c) => c.rank === "7"),
+        takeHole(s.deck, (c) => c.rank === "2")
+      ];
+    } else {
+      p.hole = [s.deck.pop(), s.deck.pop()];
+    }
   }
   const sb = s.dealer;
   const bb = other(sb);
@@ -190,7 +209,7 @@ function startHoldemLobby(people) {
     bb: BB
   };
 }
-function startHoldemDuel(a, b) {
+function startHoldemDuel(a, b, luckyIds = []) {
   const s = {
     id: uid("he"),
     players: [emptyHoldemSeat(a), emptyHoldemSeat(b)],
@@ -205,13 +224,14 @@ function startHoldemDuel(a, b) {
     toAct: 0,
     winnerId: null,
     message: "",
-    bb: BB
+    bb: BB,
+    luckyIds
   };
   dealHand(s);
   return s;
 }
-function startHoldemPractice() {
-  return startHoldemDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false });
+function startHoldemPractice(lucky = false) {
+  return startHoldemDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false }, lucky ? ["you"] : []);
 }
 function nextStreet(s) {
   for (const p of s.players) p.bet = 0;
@@ -239,7 +259,25 @@ function nextStreet(s) {
     showdown(s);
   }
 }
+function rigLuckyBoard(s) {
+  const lucky = s.players.find((p) => luckyHoldem(s, p.id) && !p.folded);
+  const rival = s.players.find((p) => p.id !== lucky?.id);
+  if (!lucky || !rival || rival.folded) return;
+  if (bestHand(lucky.hole, s.community) > bestHand(rival.hole, s.community)) return;
+  for (let i = 0; i < s.community.length; i++) {
+    for (let j = 0; j < s.deck.length; j++) {
+      const prev = s.community[i];
+      s.community[i] = s.deck[j];
+      s.deck[j] = prev;
+      if (bestHand(lucky.hole, s.community) > bestHand(rival.hole, s.community)) return;
+      s.deck[j] = s.community[i];
+      s.community[i] = prev;
+    }
+  }
+}
 function showdown(s) {
+  while (s.community.length < 5 && s.deck.length) s.community.push(s.deck.pop());
+  rigLuckyBoard(s);
   s.street = "showdown";
   const live = s.players.filter((p) => !p.folded);
   if (live.length === 1) {
@@ -301,7 +339,7 @@ function applyHoldemAction(s, playerId, action) {
   if (next.street === "lobby") {
     if (action.type === "start" && next.players[0]?.id === playerId && next.players.length >= 2) {
       const [a, b] = next.players;
-      return startHoldemDuel(a, b);
+      return startHoldemDuel(a, b, next.luckyIds ?? []);
     }
     return next;
   }
@@ -360,6 +398,7 @@ function applyHoldemAction(s, playerId, action) {
 }
 function viewHoldem(s, viewerId) {
   const v = structuredClone(s);
+  delete v.luckyIds;
   const show = v.street === "showdown" || v.street === "over";
   v.deck = [];
   for (const p of v.players) {

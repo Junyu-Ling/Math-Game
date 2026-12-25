@@ -290,13 +290,15 @@ function dealCodaTable(state) {
       ...takeByColor(deck, "black", split.black),
       ...takeByColor(deck, "white", split.white)
     ]);
-    return pullOpeningJoker({
+    return {
       ...p,
       tiles: dealtTiles,
       stash: null,
       out: false
-    });
+    };
   });
+  giveLuckyDashes(players, deck, state.luckyIds);
+  for (let i = 0; i < players.length; i++) players[i] = pullOpeningJoker(players[i]);
   const stashSlots = {};
   const firstStash = players.find((p) => p.stash);
   const other = players.find((p) => p.id !== firstStash?.id) ?? players[1];
@@ -337,7 +339,7 @@ function startCodaMatch(useJokers, a, b) {
   return dealCodaTable(lobby);
 }
 var CPU_NAMES = ["CPU", "CPU 2", "CPU 3"];
-function startCoda(useJokers = true, youBlack = 2, youWhite = 2, seats = 2) {
+function startCoda(useJokers = true, youBlack = 2, youWhite = 2, seats = 2, lucky = false) {
   const n = Math.max(2, Math.min(4, Math.floor(seats) || 2));
   const people = Array.from({ length: n }, (_, i) => ({
     id: i === 0 ? "you" : `cpu-${i}`,
@@ -351,8 +353,36 @@ function startCoda(useJokers = true, youBlack = 2, youWhite = 2, seats = 2) {
   for (const p of lobby.players) {
     if (p.id !== "you") lobby = pickCodaMix(lobby, p.id, cpuMix.black, cpuMix.white);
   }
-  lobby = { ...lobby, players: lobby.players.map((p) => ({ ...p, ready: true })) };
+  lobby = { ...lobby, luckyIds: lucky ? ["you"] : [], players: lobby.players.map((p) => ({ ...p, ready: true })) };
   return dealCodaTable(lobby);
+}
+function luckyHas(state, id) {
+  return (state.luckyIds ?? []).map(String).includes(String(id));
+}
+function giveLuckyDashes(players, deck, luckyIds) {
+  const lucky = players.find((p) => (luckyIds ?? []).map(String).includes(String(p.id)));
+  if (!lucky) return;
+  for (const color of ["black", "white"]) {
+    if (lucky.tiles.some((t) => t.color === color && t.value === "joker")) continue;
+    const slot = lucky.tiles.findIndex((t) => t.color === color && t.value !== "joker");
+    if (slot < 0) continue;
+    const deckAt = deck.findIndex((t) => t.color === color && t.value === "joker");
+    if (deckAt >= 0) {
+      const dash = deck[deckAt];
+      deck[deckAt] = lucky.tiles[slot];
+      lucky.tiles[slot] = dash;
+      continue;
+    }
+    for (const other of players) {
+      if (other.id === lucky.id) continue;
+      const at = other.tiles.findIndex((t) => t.color === color && t.value === "joker");
+      if (at < 0) continue;
+      const dash = other.tiles[at];
+      other.tiles[at] = lucky.tiles[slot];
+      lucky.tiles[slot] = dash;
+      break;
+    }
+  }
 }
 function enterArrange(state, pending, resume) {
   const inserter = currentPlayer(state);
@@ -492,7 +522,8 @@ function drawCard(state, color) {
     return { ...state, phase: "guess", drawn: null, selected: null, again: false };
   }
   const want = color ?? aiDrawColor(state);
-  const idx = state.deck.findIndex((t) => t.color === want);
+  const dash = luckyHas(state, currentPlayer(state).id) ? state.deck.findIndex((t) => t.color === want && t.value === "joker") : -1;
+  const idx = dash >= 0 ? dash : state.deck.findIndex((t) => t.color === want);
   if (idx < 0) return state;
   const card = state.deck[idx];
   if (!card) return state;
@@ -1042,8 +1073,10 @@ function viewFor(state, viewerId) {
   const showPending = Boolean(
     state.pending && (state.pending.revealed || (openingArrange ? viewerOwnsOpeningTile(state, vid, state.pending) : mine(me.id)))
   );
+  const { luckyIds: _luckyIds, ...open } = state;
+  void _luckyIds;
   return {
-    ...state,
+    ...open,
     deck: state.deck.map((_, i) => ({
       id: `hidden-deck-${i}`,
       color: "black",

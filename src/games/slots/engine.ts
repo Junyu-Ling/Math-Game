@@ -103,10 +103,10 @@ function lineMult(reels: [SymbolId, SymbolId, SymbolId]): { mult: number; note: 
   return { mult: 0, note: "No win" };
 }
 
-export function beginSpin(state: SlotsState): SlotsState {
+export function beginSpin(state: SlotsState, lucky = false): SlotsState {
   if (state.phase === "spinning") return state;
   if (state.chips < state.bet) return { ...state, message: "Not enough chips." };
-  const reels: [SymbolId, SymbolId, SymbolId] = [drawSymbol(), drawSymbol(), drawSymbol()];
+  const reels: [SymbolId, SymbolId, SymbolId] = lucky ? ["seven", "seven", "seven"] : [drawSymbol(), drawSymbol(), drawSymbol()];
   return {
     ...state,
     chips: state.chips - state.bet,

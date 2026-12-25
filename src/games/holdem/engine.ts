@@ -28,6 +28,7 @@ export type HoldemState = {
   winnerId: string | null;
   message: string;
   bb: number;
+  luckyIds?: string[];
 };
 
 export type HoldemAction =
@@ -155,6 +156,17 @@ function putIn(s: HoldemState, i: 0 | 1, add: number) {
   s.toAct = s.players.filter((x) => !x.folded && !x.allIn).length;
 }
 
+function takeHole(deck: PokerCard[], want: (card: PokerCard) => boolean): PokerCard {
+  const at = deck.findIndex(want);
+  const idx = at >= 0 ? at : deck.length - 1;
+  const [card] = deck.splice(idx, 1);
+  return card!;
+}
+
+function luckyHoldem(s: HoldemState, id: string) {
+  return (s.luckyIds ?? []).map(String).includes(String(id));
+}
+
 function dealHand(s: HoldemState) {
   s.deck = makeDeck();
   s.community = [];
@@ -163,11 +175,21 @@ function dealHand(s: HoldemState) {
   s.winnerId = null;
   s.currentBet = BB;
   s.lastRaise = BB;
+  const lucky = s.players.find((p) => luckyHoldem(s, p.id));
   for (const p of s.players) {
     p.bet = 0;
     p.folded = false;
     p.allIn = false;
-    p.hole = [s.deck.pop()!, s.deck.pop()!];
+    if (lucky && p.id === lucky.id) {
+      p.hole = [takeHole(s.deck, (c) => c.rank === "A"), takeHole(s.deck, (c) => c.rank === "A")];
+    } else if (lucky) {
+      p.hole = [
+        takeHole(s.deck, (c) => c.rank === "7"),
+        takeHole(s.deck, (c) => c.rank === "2"),
+      ];
+    } else {
+      p.hole = [s.deck.pop()!, s.deck.pop()!];
+    }
   }
   const sb = s.dealer;
   const bb = other(sb);
@@ -214,6 +236,7 @@ export function startHoldemLobby(people: Array<{ id: string; name: string; human
 export function startHoldemDuel(
   a: { id: string; name: string; human?: boolean },
   b: { id: string; name: string; human?: boolean },
+  luckyIds: string[] = [],
 ): HoldemState {
   const s: HoldemState = {
     id: uid("he"),
@@ -230,13 +253,14 @@ export function startHoldemDuel(
     winnerId: null,
     message: "",
     bb: BB,
+    luckyIds,
   };
   dealHand(s);
   return s;
 }
 
-export function startHoldemPractice(): HoldemState {
-  return startHoldemDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false });
+export function startHoldemPractice(lucky = false): HoldemState {
+  return startHoldemDuel({ id: "you", name: "YOU" }, { id: "cpu", name: "CPU", human: false }, lucky ? ["you"] : []);
 }
 
 function nextStreet(s: HoldemState) {
@@ -266,7 +290,26 @@ function nextStreet(s: HoldemState) {
   }
 }
 
+function rigLuckyBoard(s: HoldemState) {
+  const lucky = s.players.find((p) => luckyHoldem(s, p.id) && !p.folded);
+  const rival = s.players.find((p) => p.id !== lucky?.id);
+  if (!lucky || !rival || rival.folded) return;
+  if (bestHand(lucky.hole, s.community) > bestHand(rival.hole, s.community)) return;
+  for (let i = 0; i < s.community.length; i++) {
+    for (let j = 0; j < s.deck.length; j++) {
+      const prev = s.community[i]!;
+      s.community[i] = s.deck[j]!;
+      s.deck[j] = prev;
+      if (bestHand(lucky.hole, s.community) > bestHand(rival.hole, s.community)) return;
+      s.deck[j] = s.community[i]!;
+      s.community[i] = prev;
+    }
+  }
+}
+
 function showdown(s: HoldemState) {
+  while (s.community.length < 5 && s.deck.length) s.community.push(s.deck.pop()!);
+  rigLuckyBoard(s);
   s.street = "showdown";
   const live = s.players.filter((p) => !p.folded);
   if (live.length === 1) {
@@ -330,7 +373,7 @@ export function applyHoldemAction(s: HoldemState, playerId: string, action: Hold
   if (next.street === "lobby") {
     if (action.type === "start" && next.players[0]?.id === playerId && next.players.length >= 2) {
       const [a, b] = next.players;
-      return startHoldemDuel(a!, b!);
+      return startHoldemDuel(a!, b!, next.luckyIds ?? []);
     }
     return next;
   }
@@ -394,6 +437,7 @@ export function applyHoldemAction(s: HoldemState, playerId: string, action: Hold
 
 export function viewHoldem(s: HoldemState, viewerId: string): HoldemState {
   const v = structuredClone(s);
+  delete v.luckyIds;
   const show = v.street === "showdown" || v.street === "over";
   v.deck = [];
   for (const p of v.players) {

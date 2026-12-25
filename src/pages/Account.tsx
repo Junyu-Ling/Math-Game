@@ -201,7 +201,7 @@ export function Account() {
             {isAdminUser(user) ? (
               <p className="account-god">
                 <GodSwitch />
-                <span>Shows hidden cards, throws, and counts.</span>
+                <span>Shows hidden cards, throws, and counts. Draws and casino luck also favor you.</span>
               </p>
             ) : null}
             <p className="account-meta">

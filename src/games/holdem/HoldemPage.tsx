@@ -28,7 +28,8 @@ export function HoldemPage() {
   const held = (!room && lobby.settlement?.game === "holdem" ? lobby.settlement.view : null) as HoldemState | null;
   const state = (room?.view as HoldemState | undefined) ?? held ?? local;
   const practice = Boolean(local && !room && !held);
-  const god = godReveal(useGod(), practice, state as { god?: boolean } | null);
+  const godOn = useGod();
+  const god = godReveal(godOn, practice, state as { god?: boolean } | null);
   usePracticeAbandon("holdem", practice ? local : null);
   const youId = practice ? "you" : user?.id != null ? String(user.id) : undefined;
   const me = state?.players.find((p) => String(p.id) === youId);
@@ -45,11 +46,22 @@ export function HoldemPage() {
   const teaching = useRule().game === "holdem";
   const lesson = teaching ? lessonHoldem(state) : null;
   useRuleLesson("holdem", lesson);
-  useRulePractice("holdem", Boolean(room), () => setLocal(startHoldemPractice()));
+  useRulePractice("holdem", Boolean(room), () => setLocal(startHoldemPractice(godOn)));
 
   useEffect(() => {
     if (room) setLocal(null);
   }, [room]);
+
+  useEffect(() => {
+    if (!practice) return;
+    setLocal((s) => {
+      if (!s) return s;
+      const luckyIds = godOn ? ["you"] : [];
+      const prev = s.luckyIds ?? [];
+      if (prev.length === luckyIds.length && prev.every((id, i) => id === luckyIds[i])) return s;
+      return { ...s, luckyIds };
+    });
+  }, [practice, godOn]);
 
   useEffect(() => {
     if (!practice || !local || local.street === "over") return;
@@ -136,7 +148,7 @@ export function HoldemPage() {
                     ))}
                   </ul>
                 ) : null}
-                <MixedCpuBar game="holdem" onPractice={() => setLocal(startHoldemPractice())} />
+                <MixedCpuBar game="holdem" onPractice={() => setLocal(startHoldemPractice(godOn))} />
                 <div className="row-actions" style={{ justifyContent: "center" }}>
                   <TableReadyControls
                     waiting={waiting}
