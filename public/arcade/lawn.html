@@ -437,7 +437,7 @@ function tick() {
         blip(980, 0.08, "triangle");
       }
     }
-    if (p.kind === "cherry" && p.t >= 180) { p.gone = true; explode(p.col, p.row, 1800); }
+    if (p.kind === "cherry" && p.t >= 90) { p.gone = true; explode(p.col, p.row, 1800); }
     if (p.kind === "potato" && !p.armed && p.t >= 15 * 60) p.armed = true;
     if (p.kind === "chomper") {
       if (p.chew > 0) p.chew--;
