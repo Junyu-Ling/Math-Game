@@ -21,7 +21,7 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: Day 1-1 to 1-10, Night 2-1 to 2-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Click sun to collect it.</p>
+<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
@@ -197,7 +197,9 @@ const LEVELS = [
   { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["puffcap", "fogcap", "puffcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "puffcap", "frostcap", "shycap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "umbrella"], [54, 1, "roller"], [68, [[2, "flag"], [0, "zombie"], [3, "umbrella"], [4, "cone"]]], [90, 1, "drummer"], [92, 2, "bucket"], [108, 3, "roller"], [122, 0, "umbrella"], [142, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "bucket"], [4, "roller"], [2, "umbrella"], [4, "cone"]]]]) },
 ];
 // The campaign runs through these level indexes in order; Endless and Fun sit outside it.
-const STAGES = LEVELS.map((lv, i) => i).filter((i) => !LEVELS[i].endless);
+// Night is off until its artwork is good enough; its levels, plants and recipes stay hidden.
+const NIGHT_READY = false;
+const STAGES = LEVELS.map((lv, i) => i).filter((i) => !LEVELS[i].endless && (NIGHT_READY || !LEVELS[i].night));
 const stageOf = (i) => STAGES.indexOf(i);
 const ENDLESS_I = 10, FUN_WAIT_I = 11, FUN_FAST_I = 12;
 const WORLD_SIZE = 10;
@@ -1405,16 +1407,17 @@ function drawMap() {
   ctx.fillStyle = dark ? "#FFF3C4" : "#1E4A18"; ctx.textAlign = "center";
   ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("LAWN GUARD", W / 2, 72);
-  ["1  DAY", "2  NIGHT"].forEach((label, k) => {
+  if (!NIGHT_READY) { ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif"; ctx.fillText("DAY", W / 2, 112); }
+  else ["1  DAY", "2  NIGHT"].forEach((label, k) => {
     const open = k === 0 || unlocked > WORLD_SIZE, x = W / 2 - 146 + k * 150, y = 92, w = 142, h = 34;
     ctx.fillStyle = k === world ? "#FFD54A" : open ? "#FBE9C7" : "#A9A9A4"; roundRect(x, y, w, h, 12); ctx.fill();
     ctx.fillStyle = "#4A2E12"; ctx.font = "700 17px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(open ? label : label + " (LOCKED)", x + w / 2, y + 23, w - 12);
     if (open) buttons.push({ x, y, w, h, act: "world", i: k });
   });
-  if (unlocked > ALMANAC_STAGE) {
+  if (ALL_OPEN || unlocked > ALMANAC_STAGE) {
     ctx.fillStyle = "#C6F0FF"; roundRect(W - 134, 20, 114, 38, 12); ctx.fill();
-    ctx.fillStyle = "#4A2E12"; ctx.fillText("ALMANAC", W - 77, 45);
+    ctx.fillStyle = "#4A2E12"; ctx.font = "700 17px Trebuchet MS, Verdana, sans-serif"; ctx.fillText("ALMANAC", W - 77, 45);
     buttons.push({ x: W - 134, y: 20, w: 114, h: 38, act: "almanac" });
   }
   const crew = dark ? ["puffcap", "glowcap", "fogcap", "gloomcap"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
@@ -1455,7 +1458,7 @@ function drawMap() {
     if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
 }
-const ALMANAC = [...UNLOCKS.filter(Boolean), ...FUSIONS.map((f) => f[2]).filter((k) => !UNLOCKS.includes(k))];
+const ALMANAC = [...UNLOCKS.filter(Boolean), ...FUSIONS.map((f) => f[2]).filter((k) => !UNLOCKS.includes(k))].filter((k) => NIGHT_READY || !NIGHT.has(k));
 function drawAlmanac() {
   buttons = [];
   ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
@@ -1533,7 +1536,7 @@ function drawEnd() {
   ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
   const stage = stageOf(levelIndex);
   if (mode === "win") {
-    const gift = stage + 1 === SHOVEL_STAGE ? "THE SHOVEL" : stage + 1 === ALMANAC_STAGE ? "THE ALMANAC" : UNLOCKS[stage + 1] ? DEFS[UNLOCKS[stage + 1]].name.toUpperCase() : "";
+    const gift = stage + 1 >= STAGES.length ? "" : stage + 1 === SHOVEL_STAGE ? "THE SHOVEL" : stage + 1 === ALMANAC_STAGE ? "THE ALMANAC" : UNLOCKS[stage + 1] ? DEFS[UNLOCKS[stage + 1]].name.toUpperCase() : "";
     const letter = LEVELS[levelIndex].letter;
     if (gift || letter) {
       ctx.fillStyle = "#FFF6DC"; roundRect(W / 2 - 300, 352, 600, letter ? 60 : 96, 14); ctx.fill();
