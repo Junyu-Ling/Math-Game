@@ -1605,6 +1605,34 @@ function drawBanner() {
   ctx.fillStyle = "#F4E7C4"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
   ctx.fillText(banner, W / 2, 270);
 }
+// What clearing a stage gives: shown on the map card and on the win screen.
+function rewardOf(stage) {
+  if (stage + 1 === SHOVEL_STAGE) return { label: "Shovel", win: "YOU GOT THE SHOVEL", art: "shovel" };
+  if (stage + 1 === ALMANAC_STAGE) return { label: "Almanac", win: "YOU GOT THE ALMANAC", kind: "moonduo" };
+  if (stage === 7) return { label: "Twin Popper", win: "NEW FUSION: TWIN POPPER", kind: "repeater" };
+  if (LEVELS[STAGES[stage]].letter) return { label: "Walker Note", win: "", art: "note" };
+  const kind = stage + 1 < STAGES.length ? UNLOCKS[stage + 1] : null;
+  if (kind) return { label: DEFS[kind].name, win: "YOU GOT " + DEFS[kind].name.toUpperCase(), kind };
+  return { label: stage < WORLD_SIZE ? "Day Complete" : "Night Complete", win: "", art: "sun" };
+}
+function drawReward(r, x, y, s) {
+  if (r.kind) { drawIcon(r.kind, x, y, s); return; }
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (r.art === "shovel") {
+    ctx.rotate(0.6);
+    roundRect(-2.5, -18, 5, 22, 2); fillStroke("#C98A4B", "#5A3A12", 1.6);
+    roundRect(-7, -21, 14, 5, 2.5); fillStroke("#E8574F", "#7A2420", 1.6);
+    ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(8, 3); ctx.lineTo(8, 11); ctx.quadraticCurveTo(7, 18, 0, 22); ctx.quadraticCurveTo(-7, 18, -8, 11); ctx.closePath();
+    fillStroke(radial(-3, 6, 1, 0, 11, 13, "#F4F8FB", "#9FB0BD"), "#4A5A66", 1.6);
+  } else if (r.art === "note") {
+    ctx.rotate(-0.08);
+    roundRect(-15, -18, 30, 37, 2.5); fillStroke("#FFF6DC", "#8A6A3A", 1.6);
+    ctx.strokeStyle = "#A98F66"; ctx.lineWidth = 1.7;
+    for (const [q, w] of [[-10, 20], [-4, 17], [2, 20], [8, 11]]) { ctx.beginPath(); ctx.moveTo(-10, q); ctx.lineTo(-10 + w, q); ctx.stroke(); }
+    dot(8, 12, 3.6, "#7FB069");
+  } else drawSun({ x: 0, y: 0, value: 25, life: 0 });
+  ctx.restore();
+}
 function drawMap() {
   buttons = [];
   const dark = world === 1;
@@ -1657,10 +1685,12 @@ function drawMap() {
     ctx.fillText(lv.id, x + 63, y + 26);
     ctx.save();
     if (!open) ctx.globalAlpha = 0.3;
-    drawIcon(UNLOCKS[stage] || { 4: "twinsun", 8: "repeater", 9: "triple", 14: "moonduo", 19: "blizzard" }[stage], x + 63, y + 57, 1.25);
+    const reward = rewardOf(stage);
+    drawReward(reward, x + 63, y + 57, 1.25);
     ctx.restore();
     ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText(open ? lv.note : "LOCKED", x + 63, y + 119);
+    ctx.fillText(open ? reward.label : "LOCKED", x + 63, y + 121, 116);
+    if (open && reward.art !== "sun") { ctx.font = "700 10px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle = "#A07A48"; ctx.fillText("CLEAR TO GET", x + 63, y + 103); }
     if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
 }
@@ -1742,15 +1772,15 @@ function drawEnd() {
   ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
   const stage = stageOf(levelIndex);
   if (mode === "win") {
-    const gift = stage + 1 >= STAGES.length ? "" : stage + 1 === SHOVEL_STAGE ? "THE SHOVEL" : stage + 1 === ALMANAC_STAGE ? "THE ALMANAC" : UNLOCKS[stage + 1] ? DEFS[UNLOCKS[stage + 1]].name.toUpperCase() : "";
+    const reward = rewardOf(stage), gift = reward.win;
     const letter = LEVELS[levelIndex].letter;
     if (gift || letter) {
       ctx.fillStyle = "#FFF6DC"; roundRect(W / 2 - 300, 352, 600, letter ? 60 : 96, 14); ctx.fill();
       ctx.fillStyle = "#5A3A12"; ctx.font = "700 " + (letter ? 15 : 20) + "px Trebuchet MS, Verdana, sans-serif";
       if (letter) ctx.fillText(letter, W / 2, 388, 570);
       else {
-        ctx.fillText("YOU GOT " + gift, W / 2 + (UNLOCKS[stage + 1] ? 40 : 0), 407);
-        if (UNLOCKS[stage + 1]) drawIcon(UNLOCKS[stage + 1], W / 2 - 170, 396, 1.8);
+        ctx.fillText(gift, W / 2 + 40, 407);
+        drawReward(reward, W / 2 - 190, 400, 1.8);
       }
     }
     ctx.fillStyle = "#F4E7C4"; ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
