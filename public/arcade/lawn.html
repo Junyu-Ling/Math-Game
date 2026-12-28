@@ -1527,10 +1527,13 @@ function drawHud() {
   });
   const sx = 122 + Math.max(cards.length, 1) * 70;
   if (hasShovel()) {
-  ctx.fillStyle = shovel ? "#FFE36A" : "#C8B48A";
-  roundRect(sx, 14, 62, 80, 14); ctx.fill();
-  ctx.fillStyle = "#8A8A8A"; ctx.fillRect(sx + 26, 24, 8, 36);
-  ctx.fillStyle = "#8A4B2A"; ctx.fillRect(sx + 16, 54, 28, 12);
+  ctx.fillStyle = "#FFF4DC"; roundRect(sx, 14, 62, 80, 14); ctx.fill();
+  if (shovel) { ctx.strokeStyle = "#FFE36A"; ctx.lineWidth = 4; ctx.stroke(); }
+  ctx.save(); ctx.translate(sx + 31, 47); ctx.scale(1.2, 1.2);
+  if (shovel && hover) ctx.globalAlpha = 0.3;
+  drawShovel(); ctx.restore();
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("DIG", sx + 31, 86);
   buttons.push({ x: sx, y: 14, w: 62, h: 80, act: "shovel" });
   }
   ctx.fillStyle = "#F4E7C4"; roundRect(W - 118, 18, 100, 36, 6); ctx.fill();
@@ -1615,15 +1618,36 @@ function rewardOf(stage) {
   if (kind) return { label: DEFS[kind].name, win: "YOU GOT " + DEFS[kind].name.toUpperCase(), kind };
   return { label: stage < WORLD_SIZE ? "Day Complete" : "Night Complete", win: "", art: "sun" };
 }
+// One shovel for the map, the win screen, the seed bar and the cursor. Its tip sits at SHOVEL_TIP.
+const SHOVEL_TIP = { x: -12.4, y: 18.2 };
+function drawShovel() {
+  ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.rotate(0.6);
+  roundRect(-2.6, -18, 5.2, 23, 2); fillStroke("#C98A4B", "#5A3A12", 1.6);
+  ctx.strokeStyle = "rgba(255, 226, 170, 0.85)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-0.9, -13); ctx.lineTo(-0.9, -1); ctx.stroke();
+  roundRect(-7.5, -22, 15, 6, 3); fillStroke("#E8574F", "#7A2420", 1.6);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.6)"; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(-4.5, -20); ctx.lineTo(1.5, -20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(8, 3); ctx.lineTo(8, 11); ctx.quadraticCurveTo(7, 18, 0, 22); ctx.quadraticCurveTo(-7, 18, -8, 11); ctx.closePath();
+  fillStroke(radial(-3, 6, 1, 0, 11, 13, "#F4F8FB", "#9FB0BD"), "#4A5A66", 1.6);
+  ctx.strokeStyle = "rgba(74, 90, 102, 0.45)"; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, 16); ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.95)"; ctx.lineWidth = 1.7;
+  ctx.beginPath(); ctx.moveTo(-5, 6.5); ctx.lineTo(-5, 11.5); ctx.stroke();
+  roundRect(-3.8, 0.4, 7.6, 4.6, 1.6); fillStroke("#FFD25A", "#8A5A12", 1.4);
+  ctx.restore();
+}
+function drawHeldShovel() {
+  if (!shovel || !hover || mode !== "play") return;
+  const s = 1.5;
+  ctx.save(); ctx.translate(hover.x - SHOVEL_TIP.x * s, hover.y - SHOVEL_TIP.y * s); ctx.scale(s, s);
+  drawShovel(); ctx.restore();
+}
 function drawReward(r, x, y, s) {
   if (r.kind) { drawIcon(r.kind, x, y, s); return; }
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = "round"; ctx.lineCap = "round";
   if (r.art === "shovel") {
-    ctx.rotate(0.6);
-    roundRect(-2.5, -18, 5, 22, 2); fillStroke("#C98A4B", "#5A3A12", 1.6);
-    roundRect(-7, -21, 14, 5, 2.5); fillStroke("#E8574F", "#7A2420", 1.6);
-    ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(8, 3); ctx.lineTo(8, 11); ctx.quadraticCurveTo(7, 18, 0, 22); ctx.quadraticCurveTo(-7, 18, -8, 11); ctx.closePath();
-    fillStroke(radial(-3, 6, 1, 0, 11, 13, "#F4F8FB", "#9FB0BD"), "#4A5A66", 1.6);
+    drawShovel();
   } else if (r.art === "note") {
     ctx.rotate(-0.08);
     roundRect(-15, -18, 30, 37, 2.5); fillStroke("#FFF6DC", "#8A6A3A", 1.6);
@@ -1823,7 +1847,14 @@ function drawPlacementHint() {
       if (k) text = describe(k);
     }
     const cell = cellAt(hover.x, hover.y);
-    if (cell && kind) {
+    if (cell && shovel) {
+      const target = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
+      if (target) {
+        roundRect(LAWN_X + cell.c * CELL_W + 3, LAWN_Y + cell.r * CELL_H + 3, CELL_W - 6, CELL_H - 6, 12);
+        fillStroke("rgba(255, 120, 90, 0.22)", "#FFF1C4", 3);
+        text = "Dig up " + DEFS[target.kind].name;
+      } else text = "Click a plant to dig it up.";
+    } else if (cell && kind) {
       const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
       const fused = existing && fusionOf(existing.kind, kind);
       if ((!existing || fused) && groundOk(kind, cell.c, cell.r)) {
@@ -1863,6 +1894,14 @@ function draw() {
     if (f.puff) {
       const k = 1 - f.life / 12;
       for (let i = 0; i < 5; i++) dot(f.x + (i - 2) * 5 * (0.5 + k), f.y - Math.sin((i + 1) / 6 * Math.PI) * 11 * k, 3.2 - k * 2, "rgba(225, 246, 255, " + (1 - k) + ")");
+      continue;
+    }
+    if (f.dig) {
+      const k = 1 - f.life / 24;
+      ctx.save(); ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+      ctx.beginPath(); ctx.ellipse(f.x, f.y + 4, 20, 6, 0, 0, 7); ctx.fillStyle = "#7A4E2C"; ctx.fill();
+      for (let i = 0; i < 9; i++) dot(f.x + (i - 4) * (3 + k * 7), f.y - Math.sin(k * Math.PI) * (16 + (i * 7) % 5 * 5), 4 - (i % 3), i % 2 ? "#8A5A32" : "#5E3A20");
+      ctx.restore();
       continue;
     }
     if (f.splash) {
@@ -1908,6 +1947,7 @@ function draw() {
     soon.forEach((line, i) => ctx.fillText(line, 20, 82 + i * 16));
   }
   if (lesson && mode === "play") drawLesson();
+  drawHeldShovel();
   drawBanner();
   if (mode === "win" || mode === "lose") drawEnd();
   if (guideOpen) drawGuide();
@@ -1965,7 +2005,10 @@ function pointer(x, y) {
   if (!cell) { sel = {}; shovel = false; return; }
   if (shovel) {
     const p = plants.find((q) => q.col === cell.c && q.row === cell.r);
-    if (p) { p.gone = true; plants = plants.filter((q) => q !== p); blip(200, 0.05, "triangle"); }
+    if (p) {
+      p.gone = true; plants = plants.filter((q) => q !== p); blip(200, 0.05, "triangle");
+      fx.push({ dig: true, x: LAWN_X + cell.c * CELL_W + CELL_W / 2, y: LAWN_Y + cell.r * CELL_H + CELL_H - 18, life: 24 });
+    }
     shovel = false;
     return;
   }
