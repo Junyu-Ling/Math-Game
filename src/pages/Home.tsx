@@ -378,7 +378,7 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
 }
 
 const FEATURED_PATHS = ["/play/davinci"];
-const FEATURED_ARCADE = ["JELLY", "IGONNA"];
+const FEATURED_ARCADE = ["JELLY", "IGONNA", "LAWN"];
 
 function FeatTag({ on }: { on?: boolean }) {
   return on ? <span className="feat-tag">Featured</span> : null;
