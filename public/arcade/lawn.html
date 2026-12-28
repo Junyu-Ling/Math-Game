@@ -222,11 +222,14 @@ let best = 0;
 try { best = +(localStorage.getItem(BEST) || 0) || 0; } catch (e) { best = 0; }
 let endlessN = 0, nextWaveAt = 0, newBest = false;
 
+// Every level is open from the start. Set to false to go back to unlocking one level per win.
+const ALL_OPEN = true;
 let unlocked = 1;
 try { unlocked = Math.max(1, Math.min(STAGES.length, +(localStorage.getItem(SAVE) || 1))); } catch (e) { unlocked = 1; }
 
 let mode = "map";
 let world = unlocked > WORLD_SIZE ? 1 : 0;
+if (ALL_OPEN) unlocked = STAGES.length;
 let stones = [], craters = [], allies = [], riseAt = 0;
 let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
@@ -268,6 +271,7 @@ function hasShovel() {
   return st < 0 || st >= SHOVEL_STAGE;
 }
 function persist() {
+  if (ALL_OPEN) return; // keep the earned progress untouched
   try { localStorage.setItem(SAVE, String(unlocked)); } catch (e) {}
 }
 function openLevel(i) {
