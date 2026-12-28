@@ -48,13 +48,13 @@ const DEFS = {
   cherrytrap: { name: "Cherry Trap", cost: 100, cd: 1800, hp: 300 },
   triple: { name: "Triple Popper", cost: 275, cd: 450, hp: 300 },
   firepopper: { name: "Fire Popper", cost: 200, cd: 450, hp: 300 },
+  twinsun: { name: "Twin Sunflower", cost: 100, cd: 900, hp: 300 },
   rainbow: { name: "Rainbow Bloom", cost: 100, cd: 900, hp: 300 },
   magnet: { name: "Magnet Plant", cost: 100, cd: 900, hp: 300 },
   snowbloom: { name: "Snow Bloom", cost: 125, cd: 900, hp: 300 },
   spikenut: { name: "Spike Nut", cost: 100, cd: 1800, hp: 3000 },
 };
-const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper", "repeater"];
-const EXTRA = ["sunpopper", "icecherry", "frostnut", "cherrytrap", "triple", "firepopper", "rainbow", "magnet", "snowbloom", "spikenut"];
+const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper"];
 const INFO = {
   peashooter: "Shoots peas down its row.",
   sunflower: "Produces sun.",
@@ -70,7 +70,8 @@ const INFO = {
   cherrytrap: "Arms in 5 seconds, then triggers a stronger 5x5 explosion.",
   triple: "Shoots its row and both neighboring rows.",
   firepopper: "Shoots fire peas with double damage.",
-  rainbow: "Produces two suns at a time.",
+  twinsun: "Produces two suns at a time.",
+  rainbow: "Produces three suns at a time.",
   magnet: "Removes cones and buckets from nearby walkers.",
   snowbloom: "Produces sun and slows nearby walkers.",
   spikenut: "Damages walkers that bite it.",
@@ -83,7 +84,9 @@ const FUSIONS = [
   ["cherry", "potato", "cherrytrap"],
   ["repeater", "peashooter", "triple"],
   ["peashooter", "cherry", "firepopper"],
-  ["sunflower", "sunflower", "rainbow"],
+  ["sunflower", "sunflower", "twinsun"],
+  ["twinsun", "sunflower", "rainbow"],
+  ["wallnut", "potato", "magnet"],
   ["snowpea", "sunflower", "snowbloom"],
   ["wallnut", "wallnut", "spikenut"],
 ];
@@ -91,7 +94,7 @@ function fusionOf(a, b) {
   const f = FUSIONS.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
   return f ? f[2] : null;
 }
-const PRODUCERS = { sunflower: 1, sunpopper: 1, rainbow: 2, snowbloom: 1 };
+const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, snowbloom: 1 };
 const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "firepopper"]);
 const NUTS = new Set(["wallnut", "frostnut", "spikenut"]);
 const plantSprites = {};
@@ -123,7 +126,7 @@ const LEVELS = [
   { id: "1-7", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
   { id: "1-8", sun: 50, sky: 6 * 60, note: "Twin Popper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-9", sun: 50, sky: 6 * 60, note: "Your seeds", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "sunflower", "wallnut", "cherry", "sunpopper", "wallnut", "potato", "repeater", "firepopper", "frostnut", "triple", "spikenut", "icecherry", "magnet"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
+  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "peashooter", "sunflower", "wallnut", "cherry", "sunflower", "wallnut", "potato", "snowpea", "peashooter", "cherry", "snowpea", "chomper", "sunflower"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
   { id: "FUN NO WAIT", endless: true, casual: true, nocd: true, sun: 150, sky: 6 * 60, note: "Fun", waves: [] },
@@ -188,8 +191,6 @@ function cardsFor(i) {
   if (lv.belt) return lv.belt.slice();
   // Every level starts with the six base plants needed for the main fusions.
   const base = ORDER.slice(0, Math.min(ORDER.length, Math.max(6, i + 1)));
-  if (i === 7) return base.concat(EXTRA.slice(0, 5));
-  if (i >= 8) return base.concat(EXTRA);
   return base;
 }
 function persist() {
@@ -211,7 +212,7 @@ function begin(cards) {
   pending = lv.waves.map((w) => ({ ...w, zs: w.zs && w.zs.slice() }));
   total = lv.waves.reduce((n, w) => n + (w.huge ? w.zs.length : 1), 0);
   endlessN = 0; nextWaveAt = 12 * 60; newBest = false;
-  slots = lv.belt ? [] : cards.map((kind) => ({ kind, cd: 0 }));
+  slots = lv.belt ? [] : cards.filter((kind) => ORDER.includes(kind)).map((kind) => ({ kind, cd: 0 }));
   belt = []; beltWait = 90; beltN = 0;
   sel = {}; shovel = false;
   guideOpen = false;
@@ -255,6 +256,7 @@ function place(col, row) {
   if (!kind) return false;
   const fused = existing ? fusionOf(existing.kind, kind) : null;
   if (existing && !fused) return false;
+  if (!ORDER.includes(kind)) return false;
   if (sel.belt != null) {
     if (existing) plants = plants.filter((p) => p !== existing);
     addPlant(fused || kind, col, row);
@@ -408,7 +410,7 @@ function tick() {
     if (PRODUCERS[p.kind] && p.t >= p.next) {
       if (!lv.fun) {
         for (let n = 0; n < PRODUCERS[p.kind]; n++) {
-          spawnSun(p.x + 16 + (n ? 30 : 0), p.y - 6 - n * 12, false);
+          spawnSun(p.x + 16 + (n === 2 ? 15 : n ? 30 : 0), p.y - 6 - n * 12, false);
           suns[suns.length - 1].rest = true;
         }
       }
@@ -657,163 +659,103 @@ function drawPlant(p) {
   ctx.restore();
   iconT = 0; iconMood = 0;
 }
-const ZOUT = "#4F7A3E";
-function drawLimb(angle, skin, stub) {
-  ctx.save();
-  ctx.rotate(angle);
-  ctx.lineJoin = "round";
-  if (stub) {
-    ctx.beginPath(); ctx.ellipse(0, 6, 5, 4, 0, 0, 7); fillStroke(skin, ZOUT, 1.2);
-    ctx.fillStyle = "#FFF3DC"; ctx.beginPath(); ctx.arc(0, 8, 2, 0, 7); ctx.fill();
-  } else {
-    ctx.beginPath(); ctx.ellipse(0, 11, 4.6, 12, 0, 0, 7); fillStroke(skin, ZOUT, 1.2);
-    ctx.beginPath(); ctx.arc(0, 24, 5.6, 0, 7); fillStroke(skin, ZOUT, 1.2);
-    ctx.strokeStyle = ZOUT; ctx.lineWidth = 0.9; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-1.8, 25); ctx.lineTo(-1.8, 28.4); ctx.moveTo(1.8, 25); ctx.lineTo(1.8, 28.4); ctx.stroke();
+const zombieSprites = {};
+for (const kind of ["zombie", "cone", "bucket"]) {
+  const img = new Image();
+  img.src = "/arcade/lawn/zombie-" + kind + ".png";
+  zombieSprites[kind] = img;
+}
+const chilledZombies = {};
+function zombieSprite(kind, chill) {
+  const img = zombieSprites[kind];
+  if (!img || !img.complete || !img.naturalWidth) return null;
+  if (!chill) return img;
+  if (!chilledZombies[kind]) {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "rgba(90, 185, 255, 0.38)";
+    g.fillRect(0, 0, c.width, c.height);
+    chilledZombies[kind] = c;
   }
-  ctx.restore();
+  return chilledZombies[kind];
 }
 function drawZombie(z) {
-  const y = LAWN_Y + z.row * CELL_H + 6 + (z.alive ? Math.sin(z.step / 5) * 1.6 : z.deadT * 0.8);
-  const x = z.x + 18;
-  const eating = z.alive && z.bite > 0;
-  const wave = Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : 0.22));
-  const front = eating ? -0.15 + wave * 1.15 : 1.32 + wave * 0.1;
-  const back = eating ? 0.35 + wave * (z.armLost ? 0.95 : 0.35) : 1.12 - wave * 0.1;
-  const chill = z.chill > 0;
-  const skin = chill ? "#CDEFF5" : "#B3D798";
-  const shirt = chill ? "#A9BDF0" : "#9A7B55";
-  const pants = chill ? "#8BA6DC" : "#6C7384";
+  const kind = (z.kind === "cone" || z.kind === "bucket") && z.armor > 0 ? z.kind : "zombie";
+  const img = zombieSprite(kind, z.chill > 0 || z.frozen > 0);
+  const frozen = z.frozen > 0;
+  const eating = z.alive && !frozen && z.bite > 0;
+  const wave = frozen ? 0 : Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : 0.22));
+  const y = LAWN_Y + z.row * CELL_H + 6;
+  const scale = 0.255;
+  const iw = img ? (img.naturalWidth || img.width) : 212;
+  const ih = img ? (img.naturalHeight || img.height) : 287;
+  const w = iw * scale, h = ih * scale;
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(z.x + 18, y);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   if (!z.alive) ctx.globalAlpha = Math.max(0, 1 - z.deadT / 28);
-  if (z.flash) ctx.globalAlpha = 0.65;
-  ctx.fillStyle = "rgba(40, 70, 20, 0.18)";
-  ctx.beginPath(); ctx.ellipse(4, 62, 17, 4.5, 0, 0, 7); ctx.fill();
-  if (z.alive && !eating) { ctx.translate(8, 60); ctx.rotate(Math.sin(z.step / 5) * 0.04); ctx.translate(-8, -60); }
-  const eatLift = (wave + 1) * 14;
-  const reach = eating && z.armLost;
-  if (!reach) {
-    ctx.save();
-    ctx.translate(24, 30 - wave * 3);
-    drawLimb(back, skin, false);
-    ctx.restore();
-  }
-  const sw = z.alive && !eating ? wave * 2.4 : 0;
-  roundRect(-2 + sw, 42, 9, 15, 4); fillStroke(pants, "#3F4553", 1.3);
-  roundRect(8 - sw, 42, 9, 15, 4); fillStroke(pants, "#3F4553", 1.3);
-  ctx.beginPath(); ctx.ellipse(2 + sw, 58, 7, 3.6, 0, 0, 7); fillStroke("#7A5440", "#4A2F22", 1.2);
-  ctx.beginPath(); ctx.ellipse(13 - sw, 58, 7, 3.6, 0, 0, 7); fillStroke("#7A5440", "#4A2F22", 1.2);
-  // torn brown jacket with a ragged hem, white collar and a crooked red tie
-  ctx.beginPath();
-  ctx.moveTo(-6, 26); ctx.quadraticCurveTo(-8, 24, -2, 24); ctx.lineTo(16, 24); ctx.quadraticCurveTo(22, 24, 21, 30);
-  ctx.lineTo(22, 47); ctx.lineTo(18, 49.5); ctx.lineTo(15, 46.5); ctx.lineTo(11, 50); ctx.lineTo(7, 46.5); ctx.lineTo(3, 49.6); ctx.lineTo(-1, 46.5); ctx.lineTo(-5, 49); ctx.lineTo(-8, 46);
-  ctx.closePath(); fillStroke(shirt, "#4B3A22", 1.5);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-  roundRect(-4, 27, 7, 14, 3.5); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(1, 24.4); ctx.lineTo(8, 33); ctx.lineTo(15, 24.4); ctx.closePath(); fillStroke("#F4EEDC", "#8A7C5E", 1);
-  ctx.beginPath(); ctx.moveTo(6.2, 28.5); ctx.lineTo(9.8, 28.5); ctx.lineTo(10.8, 44); ctx.lineTo(8, 46.4); ctx.lineTo(5.2, 44); ctx.closePath(); fillStroke("#E0463A", "#8E1F18", 1);
-  ctx.beginPath(); ctx.moveTo(6.4, 27.6); ctx.lineTo(9.6, 27.6); ctx.lineTo(9, 30.6); ctx.lineTo(7, 30.6); ctx.closePath(); fillStroke("#C0362C", "#8E1F18", 0.9);
-  ctx.beginPath(); ctx.moveTo(13, 36); ctx.lineTo(17, 38); ctx.lineTo(14.5, 40); ctx.lineTo(18, 42); ctx.strokeStyle = "#4B3A22"; ctx.lineWidth = 0.9; ctx.stroke();
-  ctx.fillStyle = "#C8B48A";
-  ctx.beginPath(); ctx.rect(-5, 38, 5, 4); ctx.fill(); ctx.strokeStyle = "#4B3A22"; ctx.lineWidth = 0.7; ctx.stroke();
-  if (z.armLost) {
-    ctx.save(); ctx.translate(-2, 30); drawLimb(0.2, skin, true); ctx.restore();
-  }
-  ctx.beginPath(); ctx.ellipse(-6, 16, 3.6, 4.4, 0, 0, 7); fillStroke(skin, ZOUT, 1.2);
-  ctx.beginPath(); ctx.ellipse(22, 16, 3.6, 4.4, 0, 0, 7); fillStroke(skin, ZOUT, 1.2);
-  if (!z.headLost) {
-  ctx.beginPath(); ctx.arc(8, 13, 15, 0, 7);
-  fillStroke(radial(4, 6, 2, 8, 13, 17, chill ? "#F2FFFF" : "#D3F7BC", skin), ZOUT, 1.7);
-  ctx.strokeStyle = "#5A3A26"; ctx.lineWidth = 1.2; ctx.fillStyle = "#7A5238";
-  for (const [hx, hy, ha] of [[2, -0.5, -0.7], [8.5, -3, 0], [14.5, -0.5, 0.7]]) {
-    ctx.beginPath(); ctx.ellipse(hx, hy, 2.6, 5, ha, 0, 7); ctx.fill(); ctx.stroke();
-  }
-  ctx.save(); ctx.translate(16, 4); ctx.rotate(0.6);
-  roundRect(-5, -2, 10, 4, 1.5); fillStroke("#FFE8B8", "#C99A4A", 1);
-  dot(-2, 0, 0.5, "#C99A4A"); dot(2, 0, 0.5, "#C99A4A");
-  ctx.restore();
-  const lookX = eating ? -1.2 : -0.6;
-  for (const [ex, er] of [[2.6, 3.6], [13.4, 3.1]]) {
-    ctx.beginPath(); ctx.arc(ex, 12, er, 0, 7); fillStroke("#fff", "#3A4A2A", 1.1);
-    dot(ex + lookX, 12.6, er * 0.58, "#2A1A10");
-    dot(ex + lookX - 0.6, 11.7, er * 0.2, "#fff");
-  }
-  cuteBlush(8, 19.4, 8.6, 2.2);
-  if (eating) {
-    ctx.beginPath(); ctx.ellipse(8, 23, 3.8, 2.6 + (wave + 1) * 0.9, 0, 0, 7); fillStroke("#6A2B3A", "#3A1020", 1);
-    ctx.fillStyle = "#FF8FA6"; ctx.beginPath(); ctx.ellipse(8, 24.6, 2.1, 1.1, 0, 0, 7); ctx.fill();
-  } else {
-    ctx.strokeStyle = "#4A2A22"; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(3.4, 21.2); ctx.quadraticCurveTo(8, 25, 12.6, 21.2); ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#4A2A22"; ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.rect(5, 22.2, 2.8, 2.6); ctx.fill(); ctx.stroke();
-  }
-  } else {
-    // headless neck stump
-    ctx.beginPath(); ctx.ellipse(8, 25, 6, 3.2, 0, 0, 7); fillStroke("#E86B7C", "#9A2E40", 1.2);
-    ctx.fillStyle = "#FFD9DE"; ctx.beginPath(); ctx.arc(8, 25, 2, 0, 7); ctx.fill();
-  }
-  if (eating || !z.armLost) {
-    ctx.save();
-    ctx.translate(-4, 28 - (eating ? eatLift : wave * 3));
-    drawLimb(eating ? 0.95 : front, skin, false);
-    ctx.restore();
-  }
-  if (z.frozen > 0) {
-    ctx.fillStyle = "rgba(160, 225, 255, 0.45)";
-    ctx.strokeStyle = "#E8FBFF"; ctx.lineWidth = 2;
-    roundRect(-16, -4, 48, 66, 8); ctx.fill(); ctx.stroke();
-  }
-  if (z.kind === "cone" && z.armor > 0) {
-    const hurtC = z.armor < z.maxArmor * 0.5;
-    ctx.beginPath(); ctx.moveTo(-5, 7); ctx.lineTo(8, -17); ctx.lineTo(21, 7); ctx.closePath();
-    fillStroke(hurtC ? "#E0842C" : "#FF9A3C", "#B85A10", 1.5);
-    ctx.fillStyle = "#FFF4DC";
-    ctx.beginPath(); ctx.moveTo(3, -6); ctx.lineTo(13, -6); ctx.lineTo(15, -2); ctx.lineTo(1, -2); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-0.5, 1.5); ctx.lineTo(16.5, 1.5); ctx.lineTo(18.5, 5.5); ctx.lineTo(-2.5, 5.5); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(8, 7.5, 14, 3, 0, 0, 7); fillStroke(hurtC ? "#C96A1E" : "#F07F1C", "#B85A10", 1.3);
-    dot(8, -17.5, 2.4, "#fff");
-  }
-  if (z.kind === "bucket" && z.armor > 0) {
-    const hurtB = z.armor < z.maxArmor * 0.5;
-    roundRect(-3, -9, 22, 18, 5); fillStroke(hurtB ? "#A5AEB8" : "#DDE4EC", "#68788A", 1.5);
-    ctx.beginPath(); ctx.ellipse(8, -9, 11, 3, 0, 0, 7); fillStroke("#F4F8FB", "#68788A", 1.3);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.85)"; roundRect(0, -6, 3.5, 11, 1.6); ctx.fill();
-    ctx.strokeStyle = "#8896A6"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(-2, -1); ctx.lineTo(18, -1); ctx.moveTo(-2, 4); ctx.lineTo(18, 4); ctx.stroke();
-    if (hurtB) {
-      ctx.strokeStyle = "#5A6672"; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(8, -6); ctx.lineTo(12, 0); ctx.lineTo(9, 5); ctx.stroke();
-    }
+  else if (z.flash) ctx.globalAlpha = 0.65;
+  ctx.fillStyle = "rgba(40, 70, 20, 0.2)";
+  ctx.beginPath(); ctx.ellipse(3, 62, 22, 5, 0, 0, 7); ctx.fill();
+
+  ctx.save();
+  ctx.translate(3, 62);
+  if (!z.alive) ctx.rotate(-Math.min(1, z.deadT / 18) * 1.25);
+  else if (eating) {
+    ctx.translate(wave * 1.5, 0);
+    ctx.rotate(-0.07 + wave * 0.07);
+  } else if (!frozen) {
+    ctx.translate(0, -Math.abs(wave) * 1.8);
+    ctx.rotate(wave * 0.045);
   }
   if (z.kind === "flag") {
-    ctx.beginPath(); ctx.moveTo(22, -12); ctx.lineTo(22, 22); ctx.strokeStyle = "#7A5A3A"; ctx.lineWidth = 2.2; ctx.stroke();
-    dot(22, -13, 2.2, "#FFD54A");
+    ctx.beginPath(); ctx.moveTo(23, -8); ctx.lineTo(23, -76); ctx.strokeStyle = "#7A5A3A"; ctx.lineWidth = 2.4; ctx.stroke();
+    dot(23, -77, 2.4, "#FFD54A");
     const fw = Math.sin(z.step / 6) * 2;
-    ctx.beginPath(); ctx.moveTo(23, -10); ctx.quadraticCurveTo(30, -12 + fw, 38, -9); ctx.quadraticCurveTo(34, -4, 38, 1 + fw); ctx.quadraticCurveTo(30, 0, 23, 2); ctx.closePath();
+    ctx.beginPath(); ctx.moveTo(24, -74); ctx.quadraticCurveTo(33, -77 + fw, 42, -73); ctx.quadraticCurveTo(37, -67, 42, -60 + fw); ctx.quadraticCurveTo(33, -61, 24, -59); ctx.closePath();
     fillStroke("#FF6F91", "#B8305A", 1.2);
-    ctx.fillStyle = "#fff"; ctx.font = "700 8px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("\u2605", 30, -2);
+    ctx.fillStyle = "#fff"; ctx.font = "700 9px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("\u2605", 32, -64);
+  }
+  if (img) ctx.drawImage(img, -w / 2, -h, w, h);
+  if (frozen) {
+    ctx.fillStyle = "rgba(160, 225, 255, 0.35)";
+    ctx.strokeStyle = "#E8FBFF"; ctx.lineWidth = 2;
+    roundRect(-w / 2 - 2, -h - 2, w + 4, h + 4, 8); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+
+  if (z.alive && (z.hp < z.maxHp || z.armor < z.maxArmor)) {
+    const totalHp = z.maxHp + z.maxArmor;
+    const body = Math.max(0, z.hp) / totalHp;
+    const armor = Math.max(0, z.armor) / totalHp;
+    ctx.fillStyle = "rgba(45, 35, 25, 0.8)";
+    roundRect(-17, 65, 40, 5, 2); ctx.fill();
+    ctx.fillStyle = body > 0.3 ? "#8BE05A" : "#FF8A65";
+    ctx.fillRect(-16, 66, 38 * body, 3);
+    if (armor > 0) {
+      ctx.fillStyle = z.kind === "cone" ? "#FFB347" : "#D9DDE3";
+      ctx.fillRect(-16 + 38 * body, 66, 38 * armor, 3);
+    }
   }
   ctx.restore();
 }
 function drawBit(b) {
+  const img = zombieSprites.zombie;
+  if (!img.complete || !img.naturalWidth) return;
   ctx.save();
   ctx.translate(b.x, b.y);
   ctx.rotate(b.rot);
   ctx.globalAlpha = Math.max(0.2, b.life / 70);
   if (b.head) {
-    ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7);
-    fillStroke(radial(-4, -7, 2, 0, 0, 17, "#D3F7BC", b.skin), ZOUT, 1.7);
-    for (const ex of [-5.4, 5.4]) {
-      ctx.beginPath(); ctx.arc(ex, -1, 3.4, 0, 7); fillStroke("#fff", "#3A4A2A", 1.1);
-      dot(ex - 0.6, -0.4, 1.9, "#2A1A10");
-    }
-    ctx.strokeStyle = "#4A2A22"; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(-4, 7); ctx.quadraticCurveTo(0, 10, 4, 7); ctx.stroke();
-  } else drawLimb(0.4, b.skin, false);
+    ctx.drawImage(img, 0, 0, img.naturalWidth * 0.73, img.naturalHeight * 0.55, -18, -18, 36, 36);
+  } else {
+    ctx.drawImage(img, 0, img.naturalHeight * 0.55, img.naturalWidth * 0.38, img.naturalHeight * 0.2, -9, -6, 18, 12);
+  }
   ctx.restore();
 }
 function drawPea(pea) {
@@ -962,29 +904,30 @@ let guideOpen = false;
 function drawGuide() {
   buttons = [];
   ctx.fillStyle = "rgba(20, 30, 15, 0.65)"; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#FFFBF0"; roundRect(70, 30, 820, 480, 18); ctx.fill();
+  ctx.fillStyle = "#FFFBF0"; roundRect(70, 10, 820, 520, 18); ctx.fill();
   ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center"; ctx.font = "700 28px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("PLANT FUSIONS", W / 2, 70);
+  ctx.fillText("PLANT FUSIONS", W / 2, 44);
   ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("Plant one compatible plant on top of another. Game paused.", W / 2, 94);
+  ctx.fillText("Create these plants by fusing base plants. Game paused.", W / 2, 66);
+  const perCol = Math.ceil(FUSIONS.length / 2);
   FUSIONS.forEach(([a, b, result], i) => {
-    const col = i < 5 ? 0 : 1, row = i < 5 ? i : i - 5;
-    const x = 100 + col * 400, y = 112 + row * 68;
-    ctx.fillStyle = "#FBE9C7"; roundRect(x, y, 360, 60, 12); ctx.fill();
-    drawIcon(a, x + 45, y + 10, 1.1);
-    drawIcon(b, x + 145, y + 10, 1.1);
-    drawIcon(result, x + 245, y + 10, 1.1);
+    const col = Math.floor(i / perCol), row = i % perCol;
+    const x = 100 + col * 400, y = 86 + row * 64;
+    ctx.fillStyle = "#FBE9C7"; roundRect(x, y, 360, 58, 12); ctx.fill();
+    drawIcon(a, x + 45, y + 8, 1.0);
+    drawIcon(b, x + 145, y + 8, 1.0);
+    drawIcon(result, x + 245, y + 8, 1.0);
     ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText("+", x + 95, y + 38);
-    ctx.fillText("=", x + 195, y + 38);
+    ctx.fillText("+", x + 95, y + 37);
+    ctx.fillText("=", x + 195, y + 37);
     ctx.textAlign = "left"; ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
     const words = DEFS[result].name.split(" ");
-    words.forEach((word, n) => ctx.fillText(word, x + 278, y + 27 + n * 15, 76));
+    words.forEach((word, n) => ctx.fillText(word, x + 278, y + 26 + n * 15, 76));
   });
-  ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 80, 458, 160, 40, 12); ctx.fill();
+  ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 80, 478, 160, 40, 12); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("RESUME", W / 2, 484);
-  buttons.push({ x: W / 2 - 80, y: 458, w: 160, h: 40, act: "guideClose" });
+  ctx.fillText("RESUME", W / 2, 504);
+  buttons.push({ x: W / 2 - 80, y: 478, w: 160, h: 40, act: "guideClose" });
 }
 function drawBanner() {
   if (bannerT <= 0) return;
@@ -1003,7 +946,7 @@ function drawMap() {
   ctx.fillText("DAY", W / 2, 112);
   drawIcon("peashooter", 190, 60, 1.6);
   drawIcon("sunflower", 260, 60, 1.6);
-  drawIcon("rainbow", 700, 60, 1.6);
+  drawIcon("twinsun", 700, 60, 1.6);
   drawIcon("wallnut", 770, 60, 1.6);
   const eo = unlocked >= ENDLESS_AT;
   const extra = [
@@ -1033,7 +976,7 @@ function drawMap() {
     ctx.fillText(lv.id, x + 63, y + 26);
     ctx.save();
     if (!open) ctx.globalAlpha = 0.3;
-    drawIcon(ORDER[i] || (i === 8 ? "rainbow" : "triple"), x + 63, y + 57, 1.25);
+    drawIcon(ORDER[i] || ["repeater", "twinsun", "triple"][i - ORDER.length], x + 63, y + 57, 1.25);
     ctx.restore();
     ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(open ? lv.note : "LOCKED", x + 63, y + 119);

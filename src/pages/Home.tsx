@@ -357,11 +357,7 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
             <image href="/arcade/lawn/sunflower.png" x="4" y="32" width="34" height="34" preserveAspectRatio="xMidYMax meet" />
             <image href="/arcade/lawn/peashooter.png" x="36" y="32" width="34" height="34" preserveAspectRatio="xMidYMax meet" />
             <image href="/arcade/lawn/wallnut.png" x="66" y="36" width="27" height="30" preserveAspectRatio="xMidYMax meet" />
-            <circle cx="100" cy="36" r="8" fill="#B6E39A" />
-            <circle cx="97" cy="35" r="1.2" fill="#3A2A22" />
-            <circle cx="102" cy="35" r="1.2" fill="#3A2A22" />
-            <ellipse cx="99" cy="50" rx="7" ry="8" fill="#A56A42" />
-            <ellipse cx="90" cy="48" rx="2.2" ry="6" fill="#B6E39A" />
+            <image href="/arcade/lawn/zombie-zombie.png" x="91" y="28" width="28" height="38" preserveAspectRatio="xMidYMax meet" />
           </svg>
         </div>
       </div>
