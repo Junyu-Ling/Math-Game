@@ -89,7 +89,7 @@ const INFO = {
   sunpopper: "Produces 50 sun and shoots peas.",
   icecherry: "Freezes walkers in a 3x3 area. Deals no damage.",
   frostnut: "Slows walkers eating it and freezes them when eaten.",
-  cherrytrap: "Ready at once. Blows up a 5x5 area when a walker steps on it.",
+  cherrytrap: "Ready at once. Blows up a 3x3 area when a walker steps on it.",
   triple: "Shoots its row and both neighboring rows.",
   cherrypopper: "Cherries deal double damage plus a small splash.",
   twinsun: "Produces two suns worth 50 each (100 total).",
@@ -668,7 +668,7 @@ function tick() {
     const mine = plants.find((p) => (p.kind === "potato" || p.kind === "cherrytrap") && p.armed && !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (mine) {
       mine.gone = true;
-      if (mine.kind === "cherrytrap") explode(mine.col, mine.row, 3600, false, 2);
+      if (mine.kind === "cherrytrap") explode(mine.col, mine.row, 3600);
       else {
         hurt(z, 1800);
         fx.push({ x: mine.x + 28, y: mine.y + 30, life: 14 });
