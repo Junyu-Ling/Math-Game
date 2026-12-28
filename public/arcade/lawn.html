@@ -47,7 +47,7 @@ const DEFS = {
   frostnut: { name: "Frost Nut", cost: 125, cd: 1800, hp: 4000 },
   cherrytrap: { name: "Cherry Trap", cost: 100, cd: 1800, hp: 300 },
   triple: { name: "Triple Popper", cost: 275, cd: 450, hp: 300 },
-  firepopper: { name: "Fire Popper", cost: 200, cd: 450, hp: 300 },
+  cherrypopper: { name: "Cherry Popper", cost: 200, cd: 450, hp: 300 },
   twinsun: { name: "Twin Sunflower", cost: 100, cd: 900, hp: 300 },
   rainbow: { name: "Rainbow Bloom", cost: 100, cd: 900, hp: 300 },
   magnet: { name: "Magnet Plant", cost: 100, cd: 900, hp: 300 },
@@ -69,7 +69,7 @@ const INFO = {
   frostnut: "Slows walkers eating it and freezes them when eaten.",
   cherrytrap: "Arms in 5 seconds, then triggers a stronger 5x5 explosion.",
   triple: "Shoots its row and both neighboring rows.",
-  firepopper: "Shoots fire peas with double damage.",
+  cherrypopper: "Shoots cherries with double damage.",
   twinsun: "Produces two suns at a time.",
   rainbow: "Produces three suns at a time.",
   magnet: "Removes cones and buckets from nearby walkers.",
@@ -83,10 +83,9 @@ const FUSIONS = [
   ["snowpea", "wallnut", "frostnut"],
   ["cherry", "potato", "cherrytrap"],
   ["repeater", "peashooter", "triple"],
-  ["peashooter", "cherry", "firepopper"],
+  ["peashooter", "cherry", "cherrypopper"],
   ["sunflower", "sunflower", "twinsun"],
   ["twinsun", "sunflower", "rainbow"],
-  ["wallnut", "potato", "magnet"],
   ["snowpea", "sunflower", "snowbloom"],
   ["wallnut", "wallnut", "spikenut"],
 ];
@@ -95,7 +94,7 @@ function fusionOf(a, b) {
   return f ? f[2] : null;
 }
 const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, snowbloom: 1 };
-const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "firepopper"]);
+const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "cherrypopper"]);
 const NUTS = new Set(["wallnut", "frostnut", "spikenut"]);
 const plantSprites = {};
 for (const kind of Object.keys(DEFS)) {
@@ -328,7 +327,7 @@ function explode(col, row, dmg, ice, radius = 1) {
   }
 }
 function shoot(p, ice, row = p.row) {
-  const fire = p.kind === "firepopper";
+  const fire = p.kind === "cherrypopper";
   peas.push({ x: p.x + 48, y: LAWN_Y + row * CELL_H + 28, row, ice: !!ice, fire, dmg: fire ? 40 : 20, dead: false });
   blip(ice ? 880 : 740, 0.03, "square");
 }
@@ -794,9 +793,19 @@ function drawArmorDrop(a) {
     ctx.restore();
   }
 }
+const cherryProjectile = new Image();
+cherryProjectile.src = "/arcade/lawn/cherry-projectile.png";
 function drawPea(pea) {
   ctx.save();
   ctx.translate(pea.x, pea.y);
+  if (pea.fire && cherryProjectile.complete && cherryProjectile.naturalWidth) {
+    const h = 23, w = h * cherryProjectile.naturalWidth / cherryProjectile.naturalHeight;
+    ctx.fillStyle = "rgba(255, 190, 50, 0.65)";
+    ctx.beginPath(); ctx.moveTo(-5, -5); ctx.lineTo(-17, 0); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill();
+    ctx.drawImage(cherryProjectile, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    return;
+  }
   ctx.beginPath(); ctx.arc(0, 0, 5.6, 0, 7);
   fillStroke(radial(-1.6, -1.8, 0.6, 0, 0, 6.5, pea.ice ? "#F4FDFF" : pea.fire ? "#FFF3A0" : "#C8F7A8", pea.ice ? "#6CC4EE" : pea.fire ? "#FF7A1A" : "#4CC043"), pea.ice ? "#2A7FAE" : pea.fire ? "#B84010" : "#2A7A30", 1.2);
   if (pea.ice) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-9, -3); ctx.lineTo(-13, -3); ctx.moveTo(-9, 3); ctx.lineTo(-12, 3); ctx.stroke(); }
