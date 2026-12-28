@@ -21,11 +21,11 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Click sun to collect it.</p>
+<p class="hint">Lawn Guard: Day 1-1 to 1-10, Night 2-1 to 2-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
+let ctx = canvas.getContext("2d");
 const W = 960, H = 540;
 const ROWS = 5, COLS = 9, CELL_W = 78, CELL_H = 76;
 const LAWN_X = 96, LAWN_Y = 112;
@@ -53,8 +53,30 @@ const DEFS = {
   magnet: { name: "Magnet Plant", cost: 100, cd: 900, hp: 300 },
   snowbloom: { name: "Snow Bloom", cost: 125, cd: 900, hp: 300 },
   spikenut: { name: "Spike Nut", cost: 100, cd: 1800, hp: 3000 },
+  puffcap: { name: "Button Puff", cost: 25, cd: 450, hp: 300 },
+  glowcap: { name: "Moon Cap", cost: 25, cd: 450, hp: 300 },
+  fogcap: { name: "Mist Horn", cost: 100, cd: 450, hp: 300 },
+  mossmunch: { name: "Moss Muncher", cost: 50, cd: 600, hp: 300 },
+  hypno: { name: "Swirl Cap", cost: 75, cd: 1500, hp: 300 },
+  shycap: { name: "Peekaboo", cost: 50, cd: 450, hp: 300 },
+  frostcap: { name: "Frost Bell", cost: 100, cd: 2700, hp: 300 },
+  gloomcap: { name: "Thunder Cap", cost: 150, cd: 3000, hp: 300 },
+  puffduo: { name: "Puff Pair", cost: 50, cd: 450, hp: 300 },
+  glowpuff: { name: "Lantern Puff", cost: 50, cd: 450, hp: 300 },
+  moonduo: { name: "Twin Moons", cost: 50, cd: 450, hp: 300 },
+  frosthorn: { name: "Frost Horn", cost: 200, cd: 450, hp: 300 },
+  longhorn: { name: "Long Horn", cost: 150, cd: 450, hp: 300 },
+  dreamnut: { name: "Dream Nut", cost: 125, cd: 1800, hp: 4000 },
+  blizzard: { name: "Blizzard Cap", cost: 250, cd: 3000, hp: 300 },
 };
-const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper"];
+// What is new at each campaign stage. null marks a stage that follows a tool or a letter.
+const UNLOCKS = [
+  "peashooter", "sunflower", "cherry", "wallnut", null, "potato", "snowpea", "chomper", "repeater", null,
+  "puffcap", "glowcap", "fogcap", "mossmunch", null, "hypno", "shycap", "frostcap", "gloomcap", null,
+];
+const SHOVEL_STAGE = 4, ALMANAC_STAGE = 14;
+const NIGHT = new Set(["puffcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "frostcap", "gloomcap", "puffduo", "glowpuff", "moonduo", "frosthorn", "longhorn", "dreamnut", "blizzard"]);
+const DAY_CARDS = UNLOCKS.filter((k) => k && !NIGHT.has(k));
 const INFO = {
   peashooter: "Shoots peas down its row.",
   sunflower: "Produces 50 sun.",
@@ -75,6 +97,21 @@ const INFO = {
   magnet: "Removes cones and buckets from nearby walkers.",
   snowbloom: "Produces 50 sun and slows nearby walkers.",
   spikenut: "Damages walkers that bite it.",
+  puffcap: "Cheap spore shooter that reaches three squares.",
+  glowcap: "Produces 25 sun, then 50 once it has grown up.",
+  fogcap: "Mist hits every walker within four squares and goes past umbrellas.",
+  mossmunch: "Plant it on a moon stone to eat the stone.",
+  hypno: "The walker that bites it changes sides.",
+  shycap: "Shoots the whole row, but hides when walkers come close.",
+  frostcap: "Freezes every walker on the lawn.",
+  gloomcap: "Huge blast that leaves a crater for a while.",
+  puffduo: "Two spores at once over a short range.",
+  glowpuff: "Produces 25 sun and shoots spores.",
+  moonduo: "Two Moon Caps in one: double sun.",
+  frosthorn: "Mist that also slows every walker it touches.",
+  longhorn: "Mist that reaches across the whole row.",
+  dreamnut: "Tough nut. Every eighth bite charms the biter.",
+  blizzard: "Huge blast that freezes everyone left standing.",
 };
 const FUSIONS = [
   ["peashooter", "peashooter", "repeater"],
@@ -88,16 +125,32 @@ const FUSIONS = [
   ["twinsun", "sunflower", "rainbow"],
   ["snowpea", "sunflower", "snowbloom"],
   ["wallnut", "wallnut", "spikenut"],
+  ["puffcap", "puffcap", "puffduo"],
+  ["puffcap", "glowcap", "glowpuff"],
+  ["glowcap", "glowcap", "moonduo"],
+  ["fogcap", "frostcap", "frosthorn"],
+  ["fogcap", "shycap", "longhorn"],
+  ["hypno", "wallnut", "dreamnut"],
+  ["gloomcap", "frostcap", "blizzard"],
 ];
 function fusionOf(a, b) {
   const f = FUSIONS.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
   return f ? f[2] : null;
 }
-const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, snowbloom: 1 };
+const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, snowbloom: 1, glowcap: 1, moonduo: 2, glowpuff: 1 };
+const GROWN = 90 * 60;
+function sunValue(p) {
+  if (p.kind === "glowpuff") return 25;
+  if (p.kind === "glowcap" || p.kind === "moonduo") return p.t >= GROWN ? 50 : 25;
+  return 50;
+}
+const SPORES = { puffcap: { cells: 3.4, shots: 1 }, puffduo: { cells: 3.4, shots: 2 }, glowpuff: { cells: 3.4, shots: 1 }, shycap: { cells: 99, shots: 1 } };
+const MIST = { fogcap: 4.4, frosthorn: 4.4, longhorn: 99 };
 const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "cherrypopper"]);
-const NUTS = new Set(["wallnut", "frostnut", "spikenut"]);
+const NUTS = new Set(["wallnut", "frostnut", "spikenut", "dreamnut"]);
 const plantSprites = {};
 for (const kind of Object.keys(DEFS)) {
+  if (NIGHT.has(kind)) continue; // drawn in code, see paintNight
   const img = new Image();
   img.src = "/arcade/lawn/" + kind + ".png";
   plantSprites[kind] = img;
@@ -108,6 +161,9 @@ const ZDEF = {
   cone: { hp: 200, armor: 370, speed: 0.32 },
   bucket: { hp: 200, armor: 1100, speed: 0.32 },
   flag: { hp: 200, armor: 0, speed: 0.38 },
+  umbrella: { hp: 200, armor: 600, speed: 0.3 },
+  roller: { hp: 320, armor: 0, speed: 0.72 },
+  drummer: { hp: 420, armor: 0, speed: 0.27 },
 };
 
 function wave(entries) {
@@ -120,18 +176,31 @@ const LEVELS = [
   { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunbloom", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, 2, "zombie"]]) },
   { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Blast", waves: wave([[32, 2, "zombie"], [36, 2, "zombie"], [50, 1, "zombie"], [54, 1, "zombie"], [70, 3, "zombie"], [86, 4, "zombie"], [100, 2, "zombie"], [112, 0, "zombie"]]) },
   { id: "1-4", sun: 50, sky: 6 * 60, note: "Big Nut", waves: wave([[30, 2, "zombie"], [44, 2, "zombie"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, 1, "zombie"]]) },
-  { id: "1-5", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
-  { id: "1-6", sun: 50, sky: 6 * 60, note: "Frost Pop", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
-  { id: "1-7", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
-  { id: "1-8", sun: 50, sky: 6 * 60, note: "Twin Popper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-9", sun: 50, sky: 6 * 60, note: "Your seeds", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-5", sun: 50, sky: 6 * 60, note: "Shovel", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
+  { id: "1-6", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "1-7", sun: 50, sky: 6 * 60, note: "Frost Pop", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
+  { id: "1-8", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "peashooter", "sunflower", "wallnut", "cherry", "sunflower", "wallnut", "potato", "snowpea", "peashooter", "cherry", "snowpea", "chomper", "sunflower"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
   { id: "FUN NO WAIT", endless: true, casual: true, nocd: true, sun: 150, sky: 6 * 60, note: "Fun", waves: [] },
+  { id: "2-1", night: true, sun: 100, sky: 0, note: "Button Puff", stones: [[7, 1]], waves: wave([[26, 3, "zombie"], [44, 1, "zombie"], [60, 2, "zombie"], [74, 4, "zombie"], [88, 0, "zombie"], [102, 3, "cone"], [120, [[2, "flag"], [0, "zombie"], [4, "zombie"]]]]) },
+  { id: "2-2", night: true, sun: 100, sky: 0, note: "Moon Cap", stones: [[6, 0], [7, 3]], waves: wave([[30, 1, "zombie"], [48, 3, "zombie"], [64, 0, "umbrella"], [80, 2, "zombie"], [94, 4, "cone"], [108, 1, "zombie"], [128, [[3, "flag"], [0, "zombie"], [2, "umbrella"], [4, "zombie"]]]]) },
+  { id: "2-3", night: true, sun: 100, sky: 0, note: "Mist Horn", stones: [[5, 2], [7, 4]], waves: wave([[30, 4, "zombie"], [46, 2, "umbrella"], [62, 0, "zombie"], [76, 3, "umbrella"], [92, 1, "cone"], [106, 2, "zombie"], [130, [[1, "flag"], [0, "umbrella"], [3, "zombie"], [4, "umbrella"]]]]) },
+  { id: "2-4", night: true, sun: 100, sky: 0, note: "Moss Muncher", stones: [[4, 1], [6, 3], [7, 0], [7, 4]], waves: wave([[30, 0, "zombie"], [46, 3, "cone"], [62, 1, "umbrella"], [78, 4, "zombie"], [92, 2, "roller"], [108, 0, "cone"], [132, [[2, "flag"], [1, "zombie"], [3, "umbrella"], [4, "cone"]]]]) },
+  { id: "2-5", night: true, sun: 125, sky: 0, note: "Almanac", stones: [[5, 0], [6, 2], [5, 4]], waves: wave([[28, 2, "roller"], [46, 0, "cone"], [62, 4, "umbrella"], [78, 1, "zombie"], [80, 3, "zombie"], [96, 2, "cone"], [112, 4, "roller"], [134, [[0, "flag"], [1, "roller"], [2, "umbrella"], [3, "cone"], [4, "zombie"]]]]) },
+  { id: "2-6", night: true, sun: 125, sky: 0, note: "Swirl Cap", stones: [[6, 1], [7, 2], [6, 4]], waves: wave([[28, 3, "cone"], [46, 1, "bucket"], [66, 4, "zombie"], [80, 0, "roller"], [96, 2, "drummer"], [98, 1, "zombie"], [116, 3, "umbrella"], [138, [[2, "flag"], [0, "cone"], [1, "bucket"], [3, "zombie"], [4, "roller"]]]]) },
+  { id: "2-7", night: true, sun: 125, sky: 0, note: "Peekaboo", stones: [[5, 1], [7, 3], [4, 4]], waves: wave([[28, 0, "umbrella"], [44, 2, "cone"], [60, 4, "drummer"], [62, 3, "cone"], [80, 1, "roller"], [96, 0, "bucket"], [114, 3, "roller"], [138, [[4, "flag"], [0, "zombie"], [1, "umbrella"], [2, "drummer"], [3, "cone"]]]]) },
+  { id: "2-8", night: true, sun: 150, sky: 0, note: "Frost Bell", stones: [[5, 3], [6, 0], [7, 2], [7, 4]], waves: wave([[26, 1, "cone"], [42, 3, "umbrella"], [58, 0, "roller"], [60, 4, "roller"], [78, [[2, "flag"], [1, "cone"], [3, "umbrella"]]], [104, 2, "bucket"], [122, 4, "drummer"], [146, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "roller"], [4, "umbrella"]]]]) },
+  { id: "2-9", night: true, sun: 150, sky: 0, note: "Thunder Cap", stones: [[4, 0], [6, 2], [5, 4], [7, 1]], letter: "Dear gardener, the mushrooms bit us back. We are moving to the pool. Bring towels. - The Walkers", waves: wave([[26, 2, "umbrella"], [42, 0, "cone"], [44, 4, "cone"], [62, 1, "bucket"], [82, [[3, "flag"], [0, "roller"], [2, "drummer"], [4, "umbrella"]]], [108, 1, "roller"], [120, 3, "bucket"], [148, [[2, "flag"], [0, "bucket"], [1, "umbrella"], [3, "drummer"], [4, "bucket"], [1, "roller"]]]]) },
+  { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["puffcap", "fogcap", "puffcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "puffcap", "frostcap", "shycap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "umbrella"], [54, 1, "roller"], [68, [[2, "flag"], [0, "zombie"], [3, "umbrella"], [4, "cone"]]], [90, 1, "drummer"], [92, 2, "bucket"], [108, 3, "roller"], [122, 0, "umbrella"], [142, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "bucket"], [4, "roller"], [2, "umbrella"], [4, "cone"]]]]) },
 ];
+// The campaign runs through these level indexes in order; Endless and Fun sit outside it.
+const STAGES = LEVELS.map((lv, i) => i).filter((i) => !LEVELS[i].endless);
+const stageOf = (i) => STAGES.indexOf(i);
 const ENDLESS_I = 10, FUN_WAIT_I = 11, FUN_FAST_I = 12;
-const MAP_LEVELS = 10;
+const WORLD_SIZE = 10;
 
 function endlessWave(n) {
   const huge = n % 10 === 0;
@@ -154,9 +223,11 @@ try { best = +(localStorage.getItem(BEST) || 0) || 0; } catch (e) { best = 0; }
 let endlessN = 0, nextWaveAt = 0, newBest = false;
 
 let unlocked = 1;
-try { unlocked = Math.max(1, Math.min(10, +(localStorage.getItem(SAVE) || 1))); } catch (e) { unlocked = 1; }
+try { unlocked = Math.max(1, Math.min(STAGES.length, +(localStorage.getItem(SAVE) || 1))); } catch (e) { unlocked = 1; }
 
 let mode = "map";
+let world = unlocked > WORLD_SIZE ? 1 : 0;
+let stones = [], craters = [], allies = [], riseAt = 0;
 let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
 let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [], armorDrops = [];
@@ -188,9 +259,13 @@ function blip(freq, dur, type) {
 function cardsFor(i) {
   const lv = LEVELS[i];
   if (lv.belt) return lv.belt.slice();
-  // Unlock one base plant per level. Fused plants are created during play.
-  const base = ORDER.slice(0, Math.min(ORDER.length, i + 1));
-  return base;
+  if (lv.endless) return DAY_CARDS.slice();
+  // Mushrooms are only offered at night.
+  return UNLOCKS.slice(0, stageOf(i) + 1).filter((k) => k && (lv.night || !NIGHT.has(k)));
+}
+function hasShovel() {
+  const st = stageOf(levelIndex);
+  return st < 0 || st >= SHOVEL_STAGE;
 }
 function persist() {
   try { localStorage.setItem(SAVE, String(unlocked)); } catch (e) {}
@@ -211,15 +286,18 @@ function begin(cards) {
   pending = lv.waves.map((w) => ({ ...w, zs: w.zs && w.zs.slice() }));
   total = lv.waves.reduce((n, w) => n + (w.huge ? w.zs.length : 1), 0);
   endlessN = 0; nextWaveAt = 12 * 60; newBest = false;
-  slots = lv.belt ? [] : cards.filter((kind) => ORDER.includes(kind) && cardsFor(levelIndex).includes(kind)).map((kind) => ({ kind, cd: 0 }));
+  slots = lv.belt ? [] : cards.filter((kind) => cardsFor(levelIndex).includes(kind)).map((kind) => ({ kind, cd: 0 }));
   belt = []; beltWait = 90; beltN = 0;
+  stones = (lv.stones || []).map(([col, row]) => ({ col, row }));
+  craters = []; allies = []; riseAt = 0;
+  guidePage = lv.night ? 1 : 0;
   sel = {}; shovel = false;
   guideOpen = false;
   banner = "FUSE PLANTS BY PLANTING ONE ON ANOTHER"; bannerT = 140;
   mowers = Array.from({ length: ROWS }, (_, row) => ({ row, x: 48, on: false, used: false }));
 }
 function toggleCard(kind) {
-  if (!pool.includes(kind) || !ORDER.includes(kind)) return;
+  if (!pool.includes(kind)) return;
   const at = chosen.indexOf(kind);
   if (at >= 0) chosen.splice(at, 1);
   else if (chosen.length < 6) chosen.push(kind);
@@ -250,13 +328,18 @@ function selectedKind() {
   const slot = slots[sel.slot];
   return slot ? slot.kind : null;
 }
+function groundOk(kind, col, row) {
+  if (craters.some((c) => c.col === col && c.row === row)) return false;
+  const stone = stones.some((q) => q.col === col && q.row === row);
+  return stone === (kind === "mossmunch");
+}
 function place(col, row) {
   const existing = plants.find((p) => p.col === col && p.row === row && p.hp > 0 && !p.gone);
   const kind = selectedKind();
   if (!kind) return false;
   const fused = existing ? fusionOf(existing.kind, kind) : null;
   if (existing && !fused) return false;
-  if (!ORDER.includes(kind) || !cardsFor(levelIndex).includes(kind)) return false;
+  if (!cardsFor(levelIndex).includes(kind) || !groundOk(kind, col, row)) return false;
   if (sel.belt != null) {
     if (existing) plants = plants.filter((p) => p !== existing);
     addPlant(fused || kind, col, row);
@@ -303,9 +386,9 @@ function dropArmor(z) {
   });
   blip(z.kind === "bucket" ? 720 : 310, 0.12, "triangle");
 }
-function hurt(z, dmg) {
+function hurt(z, dmg, mist) {
   let d = dmg;
-  if (z.armor > 0) {
+  if (z.armor > 0 && !(mist && z.kind === "umbrella")) {
     const a = Math.min(z.armor, d);
     z.armor -= a; d -= a;
     if (z.armor <= 0) dropArmor(z);
@@ -331,6 +414,79 @@ function shoot(p, ice, row = p.row) {
   peas.push({ x: p.x + 48, y: LAWN_Y + row * CELL_H + 28, row, ice: !!ice, fire, dmg: fire ? 40 : 20, dead: false });
   blip(ice ? 880 : 740, 0.03, "square");
 }
+function shootSpore(p, conf) {
+  for (let n = 0; n < conf.shots; n++) {
+    peas.push({ x: p.x + 46 + n * 14, y: LAWN_Y + p.row * CELL_H + 40, row: p.row, spore: true, dmg: 20, dead: false, maxX: p.x + 40 + conf.cells * CELL_W });
+  }
+  blip(610, 0.03, "triangle");
+}
+function freezeAll() {
+  for (const z of zombies) if (z.alive) { z.frozen = 4 * 60; z.chill = 12 * 60; z.bite = 0; }
+  fx.push({ flash: true, life: 20 });
+  blip(1200, 0.2, "triangle");
+}
+function charm(z) {
+  z.charmed = true;
+  allies.push({ ...z, charmed: true, alive: true, bite: 0, chill: 0, frozen: 0, deadT: 0 });
+  blip(840, 0.18, "triangle");
+}
+function tickNight() {
+  for (const c of craters) c.life--;
+  craters = craters.filter((c) => c.life > 0);
+  if (riseAt && t >= riseAt) {
+    riseAt = 0;
+    for (const q of stones) {
+      total++;
+      spawnZombie("zombie", q.row, 0);
+      zombies[zombies.length - 1].x = LAWN_X + q.col * CELL_W + 14;
+      fx.push({ x: LAWN_X + q.col * CELL_W + 38, y: LAWN_Y + q.row * CELL_H + 44, life: 14, small: true });
+    }
+  }
+  for (const p of plants) {
+    if (p.gone || p.hp <= 0 || !NIGHT.has(p.kind)) continue;
+    const spore = SPORES[p.kind];
+    if (spore) {
+      p.hide = p.kind === "shycap" && zombies.some((z) => z.alive && Math.abs(z.row - p.row) <= 1 && Math.abs(z.x - p.x) < CELL_W * 1.6);
+      const reach = p.x + 30 + spore.cells * CELL_W;
+      if (!p.hide && p.t >= (p.nextShot || 20) && zombies.some((z) => z.alive && z.row === p.row && z.x > p.x - 10 && z.x < Math.min(W, reach))) {
+        shootSpore(p, spore);
+        p.nextShot = p.t + 90;
+      }
+    }
+    if (MIST[p.kind] && p.t >= (p.nextShot || 20)) {
+      const reach = Math.min(W, p.x + 30 + MIST[p.kind] * CELL_W);
+      const hits = zombies.filter((z) => z.alive && z.row === p.row && z.x > p.x - 10 && z.x < reach);
+      if (hits.length) {
+        for (const z of hits) { hurt(z, 20, true); if (p.kind === "frosthorn") z.chill = 10 * 60; }
+        fx.push({ mist: true, x: p.x + 50, y: LAWN_Y + p.row * CELL_H + 40, len: reach - p.x - 50, ice: p.kind === "frosthorn", life: 26 });
+        p.nextShot = p.t + 90;
+        blip(260, 0.08, "triangle");
+      }
+    }
+    if (p.kind === "mossmunch" && p.t >= 4 * 60) {
+      stones = stones.filter((q) => q.col !== p.col || q.row !== p.row);
+      p.gone = true;
+      blip(420, 0.12, "triangle");
+    }
+    if (p.kind === "frostcap" && p.t >= 60) { p.gone = true; freezeAll(); }
+    if ((p.kind === "gloomcap" || p.kind === "blizzard") && p.t >= 100) {
+      p.gone = true;
+      explode(p.col, p.row, 1800, p.kind === "blizzard", 3);
+      if (p.kind === "blizzard") freezeAll();
+      craters.push({ col: p.col, row: p.row, life: 90 * 60 });
+    }
+  }
+  for (const a of allies) {
+    if (!a.alive) { a.deadT++; continue; }
+    if (a.flash > 0) a.flash--;
+    const foe = zombies.find((z) => z.alive && !z.charmed && z.row === a.row && Math.abs(z.x - a.x) < 30);
+    if (foe) {
+      foe.hold = 2;
+      if (++a.bite >= 60) { a.bite = 0; hurt(foe, 100); hurt(a, 60); blip(140, 0.04, "square"); }
+    } else { a.bite = 0; a.x += a.speed; a.step++; }
+  }
+  allies = allies.filter((a) => a.x < W + 20 && (a.alive || a.deadT < 28));
+}
 function biting(z, p) {
   return z.x < p.x + 58 && z.x + 18 > p.x + 8;
 }
@@ -345,8 +501,9 @@ function lose() {
 }
 function win() {
   if (mode !== "play") return;
-  mode = "win";
-  if (unlocked < levelIndex + 2) unlocked = Math.min(10, levelIndex + 2);
+  mode = "win"; bannerT = 0;
+  const st = stageOf(levelIndex);
+  if (st >= 0 && unlocked < st + 2) unlocked = Math.min(STAGES.length, st + 2);
   persist();
   blip(660, 0.12, "square");
 }
@@ -387,6 +544,7 @@ function tick() {
       banner = "A BIG WAVE OF WALKERS IS COMING";
       bannerT = 160;
       w.zs.forEach((z, i) => spawnZombie(z[1], z[0], i));
+      if (stones.length) riseAt = t + 150;
     } else spawnZombie(w.k, w.row, 0);
   }
   for (const slot of slots) if (slot.cd > 0) slot.cd--;
@@ -396,7 +554,7 @@ function tick() {
     if (PRODUCERS[p.kind] && p.t >= p.next) {
       if (!lv.fun) {
         for (let n = 0; n < PRODUCERS[p.kind]; n++) {
-          spawnSun(p.x + 16 + (n === 2 ? 15 : n ? 30 : 0), p.y - 6 - n * 12, false, 50);
+          spawnSun(p.x + 16 + (n === 2 ? 15 : n ? 30 : 0), p.y - 6 - n * 12, false, sunValue(p));
           suns[suns.length - 1].rest = true;
         }
       }
@@ -447,9 +605,11 @@ function tick() {
       }
     }
   }
+  tickNight();
   for (const pea of peas) {
     if (pea.dead) continue;
     pea.x += 5.2;
+    if (pea.maxX && pea.x > pea.maxX) { pea.dead = true; continue; }
     if (pea.x > W + 8) { pea.dead = true; continue; }
     const z = zombies.find((z) => z.alive && z.row === pea.row && pea.x > z.x + 4 && pea.x < z.x + 40);
     if (z) {
@@ -464,6 +624,7 @@ function tick() {
     if (z.chill > 0) z.chill--;
     if (z.flash > 0) z.flash--;
     if (z.frozen > 0) { z.frozen--; continue; }
+    if (z.hold > 0) { z.hold--; continue; }
     const mine = plants.find((p) => (p.kind === "potato" || p.kind === "cherrytrap") && p.armed && !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (mine) {
       mine.gone = true;
@@ -485,7 +646,10 @@ function tick() {
       z.bite++;
       if (z.bite >= (z.chill > 0 ? 100 : 60)) {
         z.bite = 0;
+        if (victim.kind === "hypno") { victim.gone = true; charm(z); continue; }
         victim.hp -= 100;
+        victim.bites = (victim.bites || 0) + 1;
+        if (victim.kind === "dreamnut" && victim.bites % 8 === 0) { charm(z); continue; }
         blip(140, 0.04, "square");
         if (victim.hp <= 0 && victim.kind === "frostnut") {
           victim.gone = true;
@@ -502,7 +666,8 @@ function tick() {
       }
     } else {
       z.bite = 0;
-      z.x -= z.speed * (z.chill > 0 ? 0.5 : 1);
+      const drum = z.kind !== "drummer" && zombies.some((d) => d.kind === "drummer" && d.alive && !(d.frozen > 0) && Math.abs(d.row - z.row) <= 1 && Math.abs(d.x - z.x) < CELL_W * 2.5);
+      z.x -= z.speed * (z.chill > 0 ? 0.5 : 1) * (drum ? 1.5 : 1);
       z.step++;
     }
     const m = mowers[z.row];
@@ -550,7 +715,7 @@ function tick() {
     }
   }
   armorDrops = armorDrops.filter((a) => a.life > 0);
-  zombies = zombies.filter((z) => z.alive || z.deadT < 28);
+  zombies = zombies.filter((z) => !z.charmed && (z.alive || z.deadT < 28));
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
   if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
 }
@@ -607,11 +772,99 @@ function smile(x, y, w, open) {
 function leaf(x, y, a, fill) {
   ctx.beginPath(); ctx.ellipse(x, y, 6.5, 3.2, a, 0, 7); fillStroke(fill || "#5ED069");
 }
+const INK = "#4A2E2A";
+function capShape(c0, c1) {
+  ctx.beginPath(); ctx.moveTo(6, 52); ctx.bezierCurveTo(2, 20, 26, 5, 50, 5); ctx.bezierCurveTo(74, 5, 98, 20, 94, 52);
+  ctx.bezierCurveTo(80, 63, 20, 63, 6, 52); ctx.closePath();
+  fillStroke(radial(36, 20, 4, 50, 36, 56, c0, c1), INK, 3.6);
+  ctx.save(); ctx.translate(30, 19); ctx.rotate(-0.55);
+  ctx.beginPath(); ctx.ellipse(0, 0, 10, 4.5, 0, 0, 7); ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.fill(); ctx.restore();
+}
+function stemShape(c0, c1) {
+  ctx.beginPath(); ctx.moveTo(30, 50); ctx.bezierCurveTo(24, 68, 18, 95, 36, 96); ctx.lineTo(64, 96); ctx.bezierCurveTo(82, 95, 76, 68, 70, 50); ctx.closePath();
+  fillStroke(radial(42, 66, 4, 50, 76, 34, c0, c1), INK, 3.6);
+}
+function face(y, mood) {
+  cuteEyes(50, y, 10, 4.4, 0);
+  cuteBlush(50, y + 8, 17, 4.4);
+  if (mood === "o") { dot(50, y + 10, 4, INK); dot(50, y + 11, 2.2, "#D8465C"); }
+  else smile(50, y + 7, 5, mood === "open");
+  if (mood === "grr") {
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(34, y - 9); ctx.lineTo(45, y - 5); ctx.moveTo(66, y - 9); ctx.lineTo(55, y - 5); ctx.stroke();
+  }
+}
+function spots(list, fill) { for (const [x, y, r] of list) { ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.86, 0, 0, 7); ctx.fillStyle = fill; ctx.fill(); } }
+function swirl(x, y, r, color) {
+  ctx.beginPath();
+  for (let a = 0; a < 15; a += 0.25) { const q = a / 15 * r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.8); }
+  ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.stroke();
+}
+function moon(x, y, r, fill) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0.7, 5.2); ctx.quadraticCurveTo(x - r * 0.25, y - r * 0.1, x + Math.cos(0.7) * r, y + Math.sin(0.7) * r); ctx.closePath();
+  fillStroke(fill, "#C98A1E", 2);
+}
+function bolt(x, y, k, fill) {
+  ctx.beginPath(); ctx.moveTo(x + 4 * k, y - 11 * k); ctx.lineTo(x - 6 * k, y + 2 * k); ctx.lineTo(x, y + 2 * k); ctx.lineTo(x - 4 * k, y + 12 * k); ctx.lineTo(x + 7 * k, y - 2 * k); ctx.lineTo(x + 1 * k, y - 2 * k); ctx.closePath();
+  fillStroke(fill, INK, 2);
+}
+function flake(x, y, r) {
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 3.2; ctx.lineCap = "round";
+  for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + 0.5; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.stroke(); }
+}
+function icicles() {
+  for (const [x, l] of [[14, 13], [25, 18], [75, 18], [86, 13]]) {
+    ctx.beginPath(); ctx.moveTo(x - 5, 55); ctx.lineTo(x, 55 + l); ctx.lineTo(x + 5, 55); ctx.closePath(); fillStroke("#DDF6FF", "#4C94BE", 2);
+  }
+}
+function horn(len, c0, c1) {
+  ctx.beginPath(); ctx.moveTo(64, 70); ctx.quadraticCurveTo(76, 68, 78 + len, 56); ctx.lineTo(78 + len, 92); ctx.quadraticCurveTo(76, 84, 64, 84); ctx.closePath(); fillStroke(c1, INK, 3.2);
+  ctx.beginPath(); ctx.ellipse(79 + len, 74, 6, 18, 0, 0, 7); fillStroke(c0, INK, 3.2);
+  ctx.beginPath(); ctx.ellipse(80 + len, 74, 2.6, 11, 0, 0, 7); ctx.fillStyle = INK; ctx.fill();
+}
+function sized(k, dx, fn) { ctx.save(); ctx.translate(50 + dx, 97); ctx.scale(k, k); ctx.translate(-50, -97); fn(); ctx.restore(); }
+const NIGHT_ART = {
+  puffcap: () => sized(0.74, 0, () => { stemShape("#FFF8EC", "#EBD5C4"); capShape("#EBD5FF", "#A578E6"); spots([[52, 24, 8], [78, 38, 6], [22, 42, 5]], "#FFF3FF"); face(73, "o"); }),
+  glowcap: () => sized(0.84, 0, () => { stemShape("#FFFDF0", "#F5DFA8"); capShape("#FFF6B8", "#F8B936"); moon(56, 32, 14, "#FFFBE0"); face(73, "open"); }),
+  fogcap: () => sized(0.94, -5, () => { stemShape("#EFFFFA", "#B9E3D6"); horn(12, "#8FE3CF", "#4DB8A4"); capShape("#B5F5E3", "#3FA796"); spots([[54, 22, 7], [24, 40, 6], [76, 40, 7]], "#E9FFF8"); face(72); }),
+  mossmunch: () => {
+    ctx.beginPath();
+    for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 2, r = 37; const b = a - Math.PI / 14; ctx.quadraticCurveTo(50 + Math.cos(b) * 49, 57 + Math.sin(b) * 44, 50 + Math.cos(a) * r, 57 + Math.sin(a) * r); }
+    ctx.closePath(); fillStroke(radial(38, 36, 5, 50, 58, 50, "#C9F27A", "#5FA83A"), INK, 3.6);
+    cuteEyes(50, 46, 13, 5.4, 0); cuteBlush(50, 56, 25, 5);
+    ctx.beginPath(); ctx.moveTo(28, 62); ctx.quadraticCurveTo(50, 98, 72, 62); ctx.closePath(); fillStroke("#C23C54", INK, 3.2);
+    for (const x of [37, 50, 63]) { ctx.beginPath(); ctx.moveTo(x - 5, 63); ctx.lineTo(x, 71); ctx.lineTo(x + 5, 63); ctx.closePath(); fillStroke("#fff", INK, 1.8); }
+    leaf(50, 11, -0.6, "#8FE05A"); leaf(58, 13, 0.7, "#8FE05A");
+  },
+  hypno: () => { stemShape("#FFF6FB", "#F0C8DE"); capShape("#FFD0E8", "#F0609E"); swirl(52, 32, 24, "#FFF7FB"); face(74); },
+  shycap: () => { ctx.save(); ctx.translate(14, 0); ctx.scale(0.72, 1); stemShape("#FFFBF0", "#EBD9B4"); capShape("#FFC9A0", "#E8743C"); spots([[50, 20, 8], [22, 42, 6], [78, 42, 6]], "#FFF1DE"); ctx.restore();
+    cuteEyes(50, 70, 8, 4.2, 0); cuteBlush(50, 78, 14, 4); for (const x of [40, 60]) { ctx.beginPath(); ctx.ellipse(x, 84, 7, 5, x < 50 ? 0.5 : -0.5, 0, 7); fillStroke("#FFFBF0", INK, 2.6); } },
+  frostcap: () => { icicles(); stemShape("#F8FDFF", "#BFE3F5"); capShape("#D8F5FF", "#58B4E8"); flake(54, 32, 14); face(74, "o"); },
+  gloomcap: () => { stemShape("#E9E2F8", "#A99BD0"); capShape("#8C7BD6", "#3B2E78"); bolt(34, 36, 1, "#FFE14A"); bolt(68, 32, 1.2, "#FFE14A"); face(75, "grr"); },
+  puffduo: () => { sized(0.58, -21, () => { stemShape("#FFF8EC", "#EBD5C4"); capShape("#EBD5FF", "#A578E6"); spots([[60, 26, 9]], "#FFF3FF"); face(73, "o"); }); sized(0.7, 15, () => { stemShape("#FFF8EC", "#EBD5C4"); capShape("#FFD3F2", "#D46CC8"); spots([[52, 24, 8], [78, 40, 6]], "#FFF3FF"); face(73, "o"); }); },
+  glowpuff: () => sized(0.86, 0, () => { stemShape("#FFFDF0", "#F0DCB8"); capShape("#FFE9A0", "#B07CE8"); moon(56, 31, 13, "#FFF6C0"); spots([[22, 42, 5], [82, 42, 5]], "#FFF3FF"); face(73, "o"); }),
+  moonduo: () => { sized(0.6, -20, () => { stemShape("#FFFDF0", "#F5DFA8"); capShape("#FFF6B8", "#F8B936"); moon(56, 32, 14, "#FFFBE0"); face(73); }); sized(0.7, 15, () => { stemShape("#FFFDF0", "#F5DFA8"); capShape("#FFFBE0", "#FFCB4A"); moon(56, 32, 14, "#fff"); face(73, "open"); }); },
+  frosthorn: () => sized(0.94, -5, () => { icicles(); stemShape("#F8FDFF", "#BFE3F5"); horn(12, "#D8F5FF", "#6CBFEA"); capShape("#E2FAFF", "#4FA9DC"); flake(52, 32, 13); face(72); }),
+  longhorn: () => sized(0.86, -9, () => { stemShape("#FFFBF0", "#EBD9B4"); horn(24, "#FFD9A8", "#E8884C"); capShape("#B5F5E3", "#E8743C"); spots([[52, 22, 8], [24, 40, 6], [76, 40, 7]], "#FFF1DE"); face(72); }),
+  dreamnut: () => { ctx.beginPath(); ctx.ellipse(50, 56, 36, 41, 0, 0, 7); fillStroke(radial(38, 38, 5, 50, 58, 46, "#F0BE7C", "#B0713A"), INK, 3.6); sized(0.74, 0, () => { ctx.translate(0, -34); capShape("#FFD0E8", "#F0609E"); swirl(52, 32, 22, "#FFF7FB"); }); face(66); },
+  blizzard: () => { icicles(); stemShape("#EEF6FF", "#A9BCE0"); capShape("#9CC8FF", "#36398C"); flake(34, 34, 11); bolt(68, 32, 1.2, "#CFF4FF"); face(75, "grr"); },
+};
+function paintNight(kind) {
+  const c = document.createElement("canvas"); c.width = c.height = 180;
+  const keep = ctx, keepT = iconT;
+  ctx = c.getContext("2d"); iconT = 0;
+  ctx.scale(1.8, 1.8); ctx.lineJoin = "round";
+  NIGHT_ART[kind]();
+  ctx = keep; iconT = keepT;
+  return c;
+}
 function drawIcon(kind, x, y, s) {
+  if (NIGHT.has(kind) && !plantSprites[kind]) plantSprites[kind] = paintNight(kind);
   const img = plantSprites[kind];
-  if (!img || !img.complete || !img.naturalWidth) return;
-  const k = Math.min(43 * s / img.naturalWidth, 43 * s / img.naturalHeight);
-  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  const nw = img && (img.naturalWidth || img.width), nh = img && (img.naturalHeight || img.height);
+  if (!img || img.complete === false || !nw) return;
+  const k = Math.min(43 * s / nw, 43 * s / nh);
+  const w = nw * k, h = nh * k;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
@@ -645,7 +898,12 @@ function drawPlant(p) {
   const chewing = p.kind === "chomper" && p.chew > 0;
   ctx.save();
   if (trap && !p.armed) ctx.globalAlpha = 0.72;
-  drawIcon(p.kind, 0, chewing ? -2 : -4, 1.55);
+  if (p.hide) { ctx.translate(0, 28); ctx.scale(1.08, 0.55); ctx.translate(0, -28); }
+  if (p.kind === "mossmunch") ctx.rotate(Math.sin(p.t / 5) * 0.09);
+  const fuse = p.kind === "gloomcap" || p.kind === "blizzard" || p.kind === "frostcap";
+  if (fuse) { const g = 1 + Math.min(0.16, p.t / 600) + Math.sin(p.t / 3) * 0.02; ctx.translate(0, 28); ctx.scale(g, g); ctx.translate(0, -28); }
+  const young = (p.kind === "glowcap" || p.kind === "moonduo") && p.t < GROWN;
+  drawIcon(p.kind, 0, young ? 4 : chewing ? -2 : -4, young ? 1.2 : 1.55);
   ctx.restore();
   if (trap && !p.armed) {
     ctx.fillStyle = "#fff"; ctx.font = "700 11px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
@@ -717,6 +975,12 @@ function drawZombie(z) {
   else if (z.flash) ctx.globalAlpha = 0.65;
   ctx.fillStyle = "rgba(40, 70, 20, 0.2)";
   ctx.beginPath(); ctx.ellipse(3, 62, 22, 5, 0, 0, 7); ctx.fill();
+  if (z.charmed) {
+    ctx.scale(-1, 1);
+    ctx.fillStyle = "rgba(255, 130, 200, 0.4)"; ctx.beginPath(); ctx.ellipse(-3, 62, 28, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#FF5C9E"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("\u2665", 0, -14 - Math.abs(Math.sin(z.step / 14)) * 5);
+  }
 
   ctx.save();
   ctx.translate(3, 62);
@@ -738,6 +1002,31 @@ function drawZombie(z) {
     ctx.fillText("\u2605", 32, -64);
   }
   if (img) ctx.drawImage(img, -w / 2, -h, w, h);
+  if (z.kind === "umbrella" && z.armor > 0) {
+    ctx.save(); ctx.translate(-20, -34); ctx.rotate(-0.12);
+    ctx.strokeStyle = "#7A5A3A"; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(17, 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(2, -31); ctx.bezierCurveTo(-26, -26, -26, 26, 2, 31);
+    ctx.quadraticCurveTo(-5, 21, 0, 11); ctx.quadraticCurveTo(-7, 0, 0, -11); ctx.quadraticCurveTo(-5, -21, 2, -31); ctx.closePath();
+    fillStroke(z.armor > z.maxArmor / 2 ? "#6FC3F0" : "#9AAFC0", "#2F5F86", 2);
+    for (const d of [-15, 0, 15]) dot(-9, d, 2.6, "#fff");
+    ctx.restore();
+  }
+  if (z.kind === "roller") {
+    ctx.beginPath(); ctx.moveTo(-19, -57); ctx.quadraticCurveTo(0, -65, 19, -57); ctx.strokeStyle = "#B8305A"; ctx.lineWidth = 7; ctx.stroke(); ctx.strokeStyle = "#FF7FA5"; ctx.lineWidth = 4.5; ctx.stroke();
+    for (const fx0 of [-10, 9]) {
+      roundRect(fx0 - 10, -7, 19, 6, 3); fillStroke("#FFD54A", "#8A5A12", 1.5);
+      for (const wx of [-6, 5]) { dot(fx0 + wx, 1, 3.6, "#5A3A6A"); dot(fx0 + wx, 1, 1.4, "#fff"); }
+    }
+  }
+  if (z.kind === "drummer") {
+    const beat = z.alive && !frozen ? Math.sin(z.step / 5) * 4 : 0;
+    ctx.strokeStyle = "#F4E7C4"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-14, -46); ctx.lineTo(12, -28); ctx.stroke();
+    roundRect(-23, -30, 28, 19, 4); fillStroke("#E8574F", "#8E241F", 2);
+    ctx.strokeStyle = "#FFE08A"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-22, -14); ctx.lineTo(-15, -27); ctx.lineTo(-8, -14); ctx.lineTo(-1, -27); ctx.lineTo(4, -14); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-9, -30, 14, 4.5, 0, 0, 7); fillStroke("#FFF6E2", "#8E241F", 1.8);
+    ctx.strokeStyle = "#7A5A3A"; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-26, -44 + beat); ctx.lineTo(-13, -33); ctx.moveTo(8, -44 - beat); ctx.lineTo(-5, -33); ctx.stroke();
+    dot(-13, -33, 2.4, "#fff"); dot(-5, -33, 2.4, "#fff");
+  }
   if (frozen) {
     ctx.fillStyle = "rgba(160, 225, 255, 0.35)";
     ctx.strokeStyle = "#E8FBFF"; ctx.lineWidth = 2;
@@ -754,7 +1043,7 @@ function drawZombie(z) {
     ctx.fillStyle = body > 0.3 ? "#8BE05A" : "#FF8A65";
     ctx.fillRect(-16, 66, 38 * body, 3);
     if (armor > 0) {
-      ctx.fillStyle = z.kind === "cone" ? "#FFB347" : "#D9DDE3";
+      ctx.fillStyle = z.kind === "cone" ? "#FFB347" : z.kind === "umbrella" ? "#6FC3F0" : "#D9DDE3";
       ctx.fillRect(-16 + 38 * body, 66, 38 * armor, 3);
     }
   }
@@ -806,6 +1095,12 @@ function drawPea(pea) {
     ctx.restore();
     return;
   }
+  if (pea.spore) {
+    ctx.beginPath(); ctx.arc(0, 0, 4.8, 0, 7); fillStroke(radial(-1.4, -1.6, 0.5, 0, 0, 5.6, "#FFF0FF", "#B57CF0"), "#6A3CA8", 1.2);
+    dot(-9, 1, 2, "rgba(200, 150, 255, 0.7)"); dot(-14, -1, 1.3, "rgba(200, 150, 255, 0.5)");
+    ctx.restore();
+    return;
+  }
   ctx.beginPath(); ctx.arc(0, 0, 5.6, 0, 7);
   fillStroke(radial(-1.6, -1.8, 0.6, 0, 0, 6.5, pea.ice ? "#F4FDFF" : pea.fire ? "#FFF3A0" : "#C8F7A8", pea.ice ? "#6CC4EE" : pea.fire ? "#FF7A1A" : "#4CC043"), pea.ice ? "#2A7FAE" : pea.fire ? "#B84010" : "#2A7A30", 1.2);
   if (pea.ice) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-9, -3); ctx.lineTo(-13, -3); ctx.moveTo(-9, 3); ctx.lineTo(-12, 3); ctx.stroke(); }
@@ -842,41 +1137,63 @@ function drawMower(m, y) {
   for (const wx of [8, 28]) { dot(wx, 21, 5, "#3A3A3A"); dot(wx, 21, 2, "#BDBDBD"); }
   ctx.restore();
 }
+function drawStone(q) {
+  const x = LAWN_X + q.col * CELL_W + 38, y = LAWN_Y + q.row * CELL_H + 66;
+  const glow = riseAt ? 0.7 : 0.28 + 0.12 * Math.sin(t / 30 + q.col);
+  ctx.save(); ctx.translate(x, y); ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.ellipse(0, 0, 33, 8, 0, 0, 7); ctx.fillStyle = "rgba(160, 200, 255, " + glow + ")"; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-27, 1); ctx.bezierCurveTo(-31, -26, -20, -48, 2, -49); ctx.bezierCurveTo(23, -48, 31, -24, 27, 1); ctx.closePath();
+  fillStroke(radial(-8, -34, 4, 0, -22, 38, "#DCE4F4", "#8794B8"), "#46507A", 2.4);
+  ctx.beginPath(); ctx.moveTo(-23, -31); ctx.quadraticCurveTo(-12, -52, 3, -49); ctx.quadraticCurveTo(12, -48, 16, -42); ctx.quadraticCurveTo(8, -36, 2, -41); ctx.quadraticCurveTo(-6, -31, -11, -36); ctx.quadraticCurveTo(-17, -26, -23, -31); fillStroke("#7CC98A", "#3C7A52", 1.8);
+  cuteEyes(0, -19, 8, 3, 0, true); cuteBlush(0, -13, 14, 3.4);
+  moon(1, -29, 5, "#FFF3B0");
+  ctx.restore();
+}
+function drawCrater(c) {
+  const x = LAWN_X + c.col * CELL_W + 39, y = LAWN_Y + c.row * CELL_H + 48, k = Math.min(1, c.life / 1200);
+  ctx.save(); ctx.globalAlpha = 0.35 + 0.65 * k;
+  ctx.beginPath(); ctx.ellipse(x, y, 31, 17, 0, 0, 7); fillStroke("#6B4A3C", "#40291F", 2.5);
+  ctx.beginPath(); ctx.ellipse(x, y + 3, 22, 10, 0, 0, 7); ctx.fillStyle = "#3A2430"; ctx.fill();
+  ctx.restore();
+}
 function drawLawn() {
-  ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#B7E4A4"; ctx.fillRect(0, LAWN_Y + ROWS * CELL_H, W, H);
+  const night = !!LEVELS[levelIndex].night;
+  ctx.fillStyle = night ? "#2B3566" : "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = night ? "#9CC8B4" : "#B7E4A4"; ctx.fillRect(0, LAWN_Y + ROWS * CELL_H, W, H);
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const light = (c + r) % 2 === 0;
-      ctx.fillStyle = light ? "#63C43A" : "#4EAE2C";
+      ctx.fillStyle = night ? (light ? "#3E8C72" : "#337A66") : light ? "#63C43A" : "#4EAE2C";
       ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H);
       const hsh = (c * 7 + r * 13 + c * r) % 6;
       const cx0 = LAWN_X + c * CELL_W, cy0 = LAWN_Y + r * CELL_H;
       if (hsh === 0 || hsh === 3) {
         const gx = cx0 + (hsh === 0 ? 62 : 12), gy = cy0 + 66;
-        ctx.strokeStyle = light ? "#4EAE2C" : "#3F9A22"; ctx.lineWidth = 1.8; ctx.lineCap = "round";
+        ctx.strokeStyle = night ? "#286453" : light ? "#4EAE2C" : "#3F9A22"; ctx.lineWidth = 1.8; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(gx - 3, gy); ctx.lineTo(gx - 5, gy - 6); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy - 8); ctx.moveTo(gx + 3, gy); ctx.lineTo(gx + 5, gy - 6); ctx.stroke();
       }
       if (hsh === 1) {
         const fx0 = cx0 + 64, fy0 = cy0 + 14;
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = night ? "#B9C8FF" : "#fff";
         for (let k = 0; k < 5; k++) { const an = k / 5 * Math.PI * 2; ctx.beginPath(); ctx.arc(fx0 + Math.cos(an) * 2.6, fy0 + Math.sin(an) * 2.6, 1.7, 0, 7); ctx.fill(); }
         ctx.fillStyle = "#FFD54A"; ctx.beginPath(); ctx.arc(fx0, fy0, 1.6, 0, 7); ctx.fill();
       }
     }
   }
-  ctx.fillStyle = "#C4A06A";
+  ctx.fillStyle = night ? "#6C6488" : "#C4A06A";
   ctx.fillRect(LAWN_X + COLS * CELL_W, LAWN_Y, 70, ROWS * CELL_H);
-  ctx.fillStyle = "#6EA8E0"; ctx.fillRect(0, LAWN_Y - 8, LAWN_X, ROWS * CELL_H + 16);
+  ctx.fillStyle = night ? "#46588F" : "#6EA8E0"; ctx.fillRect(0, LAWN_Y - 8, LAWN_X, ROWS * CELL_H + 16);
   ctx.fillStyle = "#3A6EAE"; ctx.fillRect(10, LAWN_Y + 8, 72, 16);
-  ctx.fillStyle = "#F3E2B8"; ctx.fillRect(16, LAWN_Y + 24, 60, ROWS * CELL_H - 36);
+  ctx.fillStyle = night ? "#A9A3BF" : "#F3E2B8"; ctx.fillRect(16, LAWN_Y + 24, 60, ROWS * CELL_H - 36);
   ctx.fillStyle = "#8A4B2A"; ctx.fillRect(34, LAWN_Y + 150, 26, 70);
-  ctx.fillStyle = "#F4E7B0"; ctx.fillRect(24, LAWN_Y + 70, 18, 16); ctx.fillRect(52, LAWN_Y + 70, 18, 16);
+  ctx.fillStyle = night ? "#FFE27A" : "#F4E7B0"; ctx.fillRect(24, LAWN_Y + 70, 18, 16); ctx.fillRect(52, LAWN_Y + 70, 18, 16);
   for (const m of mowers) {
     if (m.used && !m.on) continue;
     const y = LAWN_Y + m.row * CELL_H + 28;
     drawMower(m, y);
   }
+  for (const c of craters) drawCrater(c);
+  for (const q of stones) drawStone(q);
 }
 function drawHud() {
   buttons = [];
@@ -911,11 +1228,13 @@ function drawHud() {
     buttons.push({ ...r, act: slot ? "slot" : "belt", i });
   });
   const sx = 122 + Math.max(cards.length, 1) * 70;
+  if (hasShovel()) {
   ctx.fillStyle = shovel ? "#FFE36A" : "#C8B48A";
   roundRect(sx, 14, 62, 80, 14); ctx.fill();
   ctx.fillStyle = "#8A8A8A"; ctx.fillRect(sx + 26, 24, 8, 36);
   ctx.fillStyle = "#8A4B2A"; ctx.fillRect(sx + 16, 54, 28, 12);
   buttons.push({ x: sx, y: 14, w: 62, h: 80, act: "shovel" });
+  }
   ctx.fillStyle = "#F4E7C4"; roundRect(W - 118, 18, 100, 36, 6); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("MENU", W - 68, 42);
@@ -946,7 +1265,7 @@ function drawHud() {
     ctx.fillStyle = "#E23A3A"; ctx.fillRect(x, H - 30, 8, 10);
   });
 }
-let guideOpen = false;
+let guideOpen = false, guidePage = 0;
 function drawGuide() {
   buttons = [];
   ctx.fillStyle = "rgba(20, 30, 15, 0.65)"; ctx.fillRect(0, 0, W, H);
@@ -955,14 +1274,15 @@ function drawGuide() {
   ctx.fillText("PLANT FUSIONS", W / 2, 44);
   ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("Create these plants by fusing base plants. Game paused.", W / 2, 66);
-  const perCol = Math.ceil(FUSIONS.length / 2);
-  FUSIONS.forEach(([a, b, result], i) => {
+  const shown = FUSIONS.filter((f) => NIGHT.has(f[2]) === (guidePage === 1));
+  const perCol = Math.ceil(shown.length / 2);
+  shown.forEach(([a, b, result], i) => {
     const col = Math.floor(i / perCol), row = i % perCol;
     const x = 100 + col * 400, y = 86 + row * 64;
     ctx.fillStyle = "#FBE9C7"; roundRect(x, y, 360, 58, 12); ctx.fill();
-    drawIcon(a, x + 45, y + 8, 1.0);
-    drawIcon(b, x + 145, y + 8, 1.0);
-    drawIcon(result, x + 245, y + 8, 1.0);
+    drawIcon(a, x + 45, y + 30, 1.0);
+    drawIcon(b, x + 145, y + 30, 1.0);
+    drawIcon(result, x + 245, y + 30, 1.0);
     ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText("+", x + 95, y + 37);
     ctx.fillText("=", x + 195, y + 37);
@@ -974,6 +1294,11 @@ function drawGuide() {
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("RESUME", W / 2, 504);
   buttons.push({ x: W / 2 - 80, y: 478, w: 160, h: 40, act: "guideClose" });
+  if (unlocked > WORLD_SIZE) {
+    ctx.fillStyle = "#6C63B8"; roundRect(W / 2 + 110, 478, 190, 40, 12); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(guidePage ? "DAY RECIPES" : "NIGHT RECIPES", W / 2 + 205, 504);
+    buttons.push({ x: W / 2 + 110, y: 478, w: 190, h: 40, act: "guidePage" });
+  }
 }
 function drawBanner() {
   if (bannerT <= 0) return;
@@ -984,16 +1309,26 @@ function drawBanner() {
 }
 function drawMap() {
   buttons = [];
-  ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
+  const dark = world === 1;
+  ctx.fillStyle = dark ? "#2F3568" : "#FFFBF0"; ctx.fillRect(0, 0, W, H);
+  if (dark) for (let i = 0; i < 40; i++) dot((i * i * 71 + i * 137) % W, (i * i * 43 + i * 211) % H, 1 + (i % 3) * 0.6, "rgba(255, 245, 190, 0.7)");
+  ctx.fillStyle = dark ? "#FFF3C4" : "#1E4A18"; ctx.textAlign = "center";
   ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("LAWN GUARD", W / 2, 78);
-  ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("DAY", W / 2, 112);
-  drawIcon("peashooter", 190, 60, 1.6);
-  drawIcon("sunflower", 260, 60, 1.6);
-  drawIcon("twinsun", 700, 60, 1.6);
-  drawIcon("wallnut", 770, 60, 1.6);
+  ctx.fillText("LAWN GUARD", W / 2, 72);
+  ["1  DAY", "2  NIGHT"].forEach((label, k) => {
+    const open = k === 0 || unlocked > WORLD_SIZE, x = W / 2 - 146 + k * 150, y = 92, w = 142, h = 34;
+    ctx.fillStyle = k === world ? "#FFD54A" : open ? "#FBE9C7" : "#A9A9A4"; roundRect(x, y, w, h, 12); ctx.fill();
+    ctx.fillStyle = "#4A2E12"; ctx.font = "700 17px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(open ? label : label + " (LOCKED)", x + w / 2, y + 23, w - 12);
+    if (open) buttons.push({ x, y, w, h, act: "world", i: k });
+  });
+  if (unlocked > ALMANAC_STAGE) {
+    ctx.fillStyle = "#C6F0FF"; roundRect(W - 134, 20, 114, 38, 12); ctx.fill();
+    ctx.fillStyle = "#4A2E12"; ctx.fillText("ALMANAC", W - 77, 45);
+    buttons.push({ x: W - 134, y: 20, w: 114, h: 38, act: "almanac" });
+  }
+  const crew = dark ? ["puffcap", "glowcap", "fogcap", "gloomcap"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
+  crew.forEach((k, i) => drawIcon(k, [190, 260, 700, 770][i], 60, 1.6));
   const eo = unlocked >= ENDLESS_AT;
   const extra = [
     { i: ENDLESS_I, open: eo, color: "#FFE36A", a: eo ? "ENDLESS" : "ENDLESS (LOCKED)", b: eo ? "BEST WAVE " + best : "CLEAR LEVEL 1-5" },
@@ -1011,10 +1346,11 @@ function drawMap() {
     ctx.fillText(e.b, x + w / 2, y + 50);
     if (e.open) buttons.push({ x, y, w, h, act: "level", i: e.i });
   });
-  LEVELS.slice(0, MAP_LEVELS).forEach((lv, i) => {
+  STAGES.slice(world * WORLD_SIZE, (world + 1) * WORLD_SIZE).forEach((levelAt, i) => {
+    const lv = LEVELS[levelAt], stage = world * WORLD_SIZE + i;
     const col = i % 5, row = (i / 5) | 0;
     const x = 130 + col * 146, y = 145 + row * 150;
-    const open = i < unlocked;
+    const open = stage < unlocked;
     ctx.fillStyle = open ? "#FBE9C7" : "#D8D5CC";
     roundRect(x, y, 126, 132, 16); ctx.fill();
     ctx.fillStyle = open ? "#5A3A12" : "#605E56";
@@ -1022,12 +1358,34 @@ function drawMap() {
     ctx.fillText(lv.id, x + 63, y + 26);
     ctx.save();
     if (!open) ctx.globalAlpha = 0.3;
-    drawIcon(ORDER[i] || ["repeater", "twinsun", "triple"][i - ORDER.length], x + 63, y + 57, 1.25);
+    drawIcon(UNLOCKS[stage] || { 4: "twinsun", 9: "triple", 14: "moonduo", 19: "blizzard" }[stage], x + 63, y + 57, 1.25);
     ctx.restore();
     ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(open ? lv.note : "LOCKED", x + 63, y + 119);
-    if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i });
+    if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
+}
+const ALMANAC = [...UNLOCKS.filter(Boolean), ...FUSIONS.map((f) => f[2]).filter((k) => !UNLOCKS.includes(k))];
+function drawAlmanac() {
+  buttons = [];
+  ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center"; ctx.font = "700 30px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("ALMANAC", W / 2, 44);
+  ALMANAC.forEach((kind, i) => {
+    const x = 34 + (i % 9) * 100, y = 72 + ((i / 9) | 0) * 100, st = UNLOCKS.indexOf(kind);
+    const known = st < 0 || st < unlocked;
+    ctx.fillStyle = known ? (st < 0 ? "#E6DCFF" : "#FBE9C7") : "#D8D5CC"; roundRect(x, y, 92, 92, 14); ctx.fill();
+    ctx.save(); if (!known) ctx.globalAlpha = 0.2; drawIcon(kind, x + 46, y + 38, 1.3); ctx.restore();
+    ctx.fillStyle = "#5A3A12"; ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(known ? DEFS[kind].name : "?", x + 46, y + 84, 86);
+    if (known) buttons.push({ x, y, w: 92, h: 92, act: "entry", kind });
+  });
+  const on = hover && buttons.find((b) => hit(hover.x, hover.y, b));
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 15px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText(on ? describe(on.kind) : "Point at a plant to read about it. Purple cards are fusions.", W / 2, 504, W - 40);
+  ctx.fillStyle = "#FBE9C7"; roundRect(24, 18, 90, 36, 14); ctx.fill();
+  ctx.fillStyle = "#5A3A12"; ctx.fillText("BACK", 69, 42);
+  buttons.push({ x: 24, y: 18, w: 90, h: 36, act: "menu" });
 }
 let hover = null;
 function describe(kind) {
@@ -1083,7 +1441,22 @@ function drawEnd() {
   ctx.fillStyle = "rgba(12, 20, 8, 0.55)"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#F4E7C4"; ctx.textAlign = "center";
   ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
-  if (mode === "win" && levelIndex === 9) ctx.fillText("DAY COMPLETE", W / 2, 230);
+  const stage = stageOf(levelIndex);
+  if (mode === "win") {
+    const gift = stage + 1 === SHOVEL_STAGE ? "THE SHOVEL" : stage + 1 === ALMANAC_STAGE ? "THE ALMANAC" : UNLOCKS[stage + 1] ? DEFS[UNLOCKS[stage + 1]].name.toUpperCase() : "";
+    const letter = LEVELS[levelIndex].letter;
+    if (gift || letter) {
+      ctx.fillStyle = "#FFF6DC"; roundRect(W / 2 - 300, 352, 600, letter ? 60 : 96, 14); ctx.fill();
+      ctx.fillStyle = "#5A3A12"; ctx.font = "700 " + (letter ? 15 : 20) + "px Trebuchet MS, Verdana, sans-serif";
+      if (letter) ctx.fillText(letter, W / 2, 388, 570);
+      else {
+        ctx.fillText("YOU GOT " + gift, W / 2 + (UNLOCKS[stage + 1] ? 40 : 0), 407);
+        if (UNLOCKS[stage + 1]) drawIcon(UNLOCKS[stage + 1], W / 2 - 170, 396, 1.8);
+      }
+    }
+    ctx.fillStyle = "#F4E7C4"; ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
+  }
+  if (mode === "win" && stage % WORLD_SIZE === 9) ctx.fillText(stage === 9 ? "DAY COMPLETE" : "NIGHT COMPLETE", W / 2, 230);
   else if (mode === "win") ctx.fillText("LEVEL COMPLETE", W / 2, 230);
   else ctx.fillText("THE WALKERS REACHED THE HOUSE", W / 2, 230);
   if (mode === "lose" && LEVELS[levelIndex].endless) {
@@ -1103,7 +1476,7 @@ function drawEnd() {
     ctx.fillText("MAP", back.x + 80, back.y + 32);
     buttons.push({ ...back, act: "menu" });
   }
-  if (mode === "win" && levelIndex < 9) {
+  if (mode === "win" && stage < STAGES.length - 1) {
     const next = { x: W / 2 + 20, y: 280, w: 160, h: 52 };
     ctx.fillStyle = "#3FAE3A"; roundRect(next.x, next.y, next.w, next.h, 8); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText("NEXT", next.x + 80, next.y + 32);
@@ -1124,7 +1497,7 @@ function drawPlacementHint() {
     if (cell && kind) {
       const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
       const fused = existing && fusionOf(existing.kind, kind);
-      if (!existing || fused) {
+      if ((!existing || fused) && groundOk(kind, cell.c, cell.r)) {
         ctx.fillStyle = fused ? "rgba(255, 230, 100, 0.4)" : "rgba(255, 255, 255, 0.25)";
         ctx.fillRect(LAWN_X + cell.c * CELL_W, LAWN_Y + cell.r * CELL_H, CELL_W, CELL_H);
         ctx.save(); ctx.globalAlpha = 0.6;
@@ -1142,15 +1515,25 @@ function drawPlacementHint() {
 function draw() {
   if (mode === "map") { drawMap(); return; }
   if (mode === "pick") { drawPick(); return; }
+  if (mode === "almanac") { drawAlmanac(); return; }
   drawLawn();
   for (const z of zombies) if (!z.alive) drawZombie(z);
   for (const p of plants) drawPlant(p);
   for (const p of plants) drawPlantHealth(p);
+  for (const a of allies) drawZombie(a);
   for (const z of zombies) if (z.alive) drawZombie(z);
   for (const a of armorDrops) drawArmorDrop(a);
   for (const pea of peas) drawPea(pea);
   for (const s of suns) drawSun(s);
   for (const f of fx) {
+    if (f.flash) { ctx.fillStyle = "rgba(190, 235, 255, " + f.life / 34 + ")"; ctx.fillRect(LAWN_X, LAWN_Y, COLS * CELL_W, ROWS * CELL_H); continue; }
+    if (f.mist) {
+      const n = Math.ceil(f.len / 26), go = 1 - f.life / 26;
+      for (let i = 0; i < n; i++) {
+        dot(f.x + i * 26 + go * 14, f.y + Math.sin(i * 2.1 + go * 4) * 8, 9 + (i % 3) * 3 + go * 4, (f.ice ? "rgba(190, 235, 255, " : "rgba(190, 245, 225, ") + (f.life / 26) * 0.55 + ")");
+      }
+      continue;
+    }
     ctx.fillStyle = f.small ? "rgba(255, 220, 80, " + (f.life / 16) + ")" : f.ice ? "rgba(120, 210, 255, " + (f.life / 16) + ")" : "rgba(255, 90, 40, " + (f.life / 16) + ")";
     ctx.beginPath(); ctx.arc(f.x, f.y, f.small ? 22 : (f.big ? 170 : 70) - f.life, 0, 7); ctx.fill();
   }
@@ -1187,17 +1570,24 @@ function pointer(x, y) {
   if (AC && AC.state === "suspended") AC.resume();
   if (guideOpen) {
     if (buttons.some((b) => b.act === "guideClose" && hit(x, y, b))) { guideOpen = false; draw(); }
+    else if (buttons.some((b) => b.act === "guidePage" && hit(x, y, b))) { guidePage = 1 - guidePage; draw(); }
     return;
   }
-  if (mode === "map" || mode === "pick" || mode === "win" || mode === "lose") {
+  if (mode === "map" || mode === "pick" || mode === "almanac" || mode === "win" || mode === "lose") {
     const b = buttons.filter((n) => hit(x, y, n)).pop();
     if (!b) return;
     if (b.act === "level") openLevel(b.i);
+    else if (b.act === "world") world = b.i;
+    else if (b.act === "almanac") mode = "almanac";
     else if (b.act === "card") toggleCard(b.kind);
     else if (b.act === "start") begin(chosen.slice());
     else if (b.act === "menu") mode = "map";
     else if (b.act === "retry") begin(slots.length ? slots.map((s) => s.kind) : cardsFor(levelIndex));
-    else if (b.act === "next") openLevel(levelIndex + 1);
+    else if (b.act === "next") {
+      const st = stageOf(levelIndex) + 1;
+      world = (st / WORLD_SIZE) | 0;
+      openLevel(STAGES[st]);
+    }
     return;
   }
   for (let i = suns.length - 1; i >= 0; i--) {
