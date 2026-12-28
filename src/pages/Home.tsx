@@ -26,7 +26,7 @@ const ARCADE: { href: string; code: string; name: string; blurb: string; preview
     href: "/play/lawn",
     code: "LAWN",
     name: "Lawn Guard",
-    blurb: "Cute 2D lawn defense: levels 1-1 to 1-10, then Endless. Collect sun, plant the row, hold the house.",
+    blurb: "Cute 2D lawn defense: ten Day levels, ten Night levels, then Endless. Fuse plants and hold the house.",
     preview: "pvz",
   },
   {
