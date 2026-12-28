@@ -1608,7 +1608,7 @@ function drawBanner() {
   ctx.fillStyle = "#F4E7C4"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
   ctx.fillText(banner, W / 2, 270);
 }
-// What clearing a stage gives: shown on the map card and on the win screen.
+// What clearing a stage gives: shown on the win screen, then on the next stage's map card.
 function rewardOf(stage) {
   if (stage + 1 === SHOVEL_STAGE) return { label: "Shovel", win: "YOU GOT THE SHOVEL", art: "shovel" };
   if (stage + 1 === ALMANAC_STAGE) return { label: "Almanac", win: "YOU GOT THE ALMANAC", kind: "moonduo" };
@@ -1709,12 +1709,11 @@ function drawMap() {
     ctx.fillText(lv.id, x + 63, y + 26);
     ctx.save();
     if (!open) ctx.globalAlpha = 0.3;
-    const reward = rewardOf(stage);
-    drawReward(reward, x + 63, y + 57, 1.25);
+    const got = stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
+    drawReward(got, x + 63, y + 64, 1.4);
     ctx.restore();
     ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText(open ? reward.label : "LOCKED", x + 63, y + 121, 116);
-    if (open && reward.art !== "sun") { ctx.font = "700 10px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle = "#A07A48"; ctx.fillText("CLEAR TO GET", x + 63, y + 103); }
+    ctx.fillText(open ? got.label : "LOCKED", x + 63, y + 118, 116);
     if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
 }
