@@ -147,6 +147,8 @@ function sunValue(p) {
 const SPORES = { puffcap: { cells: 3.4, shots: 1 }, puffduo: { cells: 3.4, shots: 2 }, glowpuff: { cells: 3.4, shots: 1 }, shycap: { cells: 99, shots: 1 } };
 const MIST = { fogcap: 4.4, frosthorn: 4.4, longhorn: 99 };
 const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "cherrypopper"]);
+// Gulper: lunge with an open mouth, snap shut, then chew until the meal is gone.
+const CHEW = 42 * 60, GULP = 14;
 const NUTS = new Set(["wallnut", "frostnut", "spikenut", "dreamnut"]);
 const plantSprites = {};
 for (const kind of Object.keys(DEFS)) {
@@ -604,10 +606,14 @@ function tick() {
     if (p.kind === "cherry" && p.t >= 90) { p.gone = true; explode(p.col, p.row, 1800); }
     if (p.kind === "potato" && !p.armed && p.t >= 15 * 60) p.armed = true;
     if (p.kind === "chomper") {
-      if (p.chew > 0) p.chew--;
+      if (p.chew > 0) {
+        p.chew--;
+        if (p.chew === CHEW - GULP) blip(110, 0.09, "square");
+        if (p.chew === 14) blip(320, 0.12, "triangle");
+      }
       else {
         const z = zombies.find((z) => z.alive && z.row === p.row && z.x < p.x + CELL_W + 6 && z.x + 20 > p.x + 16);
-        if (z) { z.alive = false; p.chew = 42 * 60; blip(160, 0.1, "square"); }
+        if (z) { z.alive = false; z.eaten = { x: p.x + 48, y: p.y + 30 }; p.chew = CHEW; blip(160, 0.1, "square"); }
       }
     }
   }
@@ -721,7 +727,7 @@ function tick() {
     }
   }
   armorDrops = armorDrops.filter((a) => a.life > 0);
-  zombies = zombies.filter((z) => !z.charmed && (z.alive || z.deadT < 28));
+  zombies = zombies.filter((z) => !z.charmed && (z.alive || z.deadT < (z.eaten ? GULP : 28)));
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
   if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
 }
@@ -912,6 +918,71 @@ function drawIcon(kind, x, y, s) {
   ctx.drawImage(img, x - w / 2, y + 21 * s - h, w, h);
   ctx.restore();
 }
+// Closed-mouth frames painted over the open sprite, using its own colours. gap is how far the lips part.
+const chewFrames = [];
+const CHEW_PAD = 10;
+function chewFrame(n) {
+  if (chewFrames[n]) return chewFrames[n];
+  const src = plantSprites.chomper;
+  if (!src.complete || !src.naturalWidth) return null;
+  const c = document.createElement("canvas"), up = 2;
+  c.width = (src.naturalWidth + CHEW_PAD * 2) * up; c.height = src.naturalHeight * up;
+  const g = c.getContext("2d"), gap = n * 2.6, line = "#501D4F";
+  g.imageSmoothingQuality = "high";
+  g.scale(up, up); g.translate(CHEW_PAD, 0); g.lineJoin = "round"; g.lineCap = "round";
+  g.drawImage(src, 0, 0);
+  const front = () => { g.bezierCurveTo(108, 20, 114, 36, 111, 51); g.bezierCurveTo(108, 65, 101, 74, 90, 80); };
+  g.beginPath(); g.moveTo(96, 11); front();
+  g.bezierCurveTo(76, 80, 54, 77, 44, 69); g.lineTo(39, 61); g.lineTo(51, 51); g.lineTo(62, 46); g.lineTo(73, 39.5); g.lineTo(83, 33); g.lineTo(91, 27); g.closePath();
+  const skin = g.createLinearGradient(66, 28, 90, 84);
+  skin.addColorStop(0, "#D572EE"); skin.addColorStop(0.5, "#C95EE7"); skin.addColorStop(1, "#AF3CCB");
+  g.fillStyle = skin; g.fill();
+  g.beginPath(); g.moveTo(96, 11); front(); g.strokeStyle = line; g.lineWidth = 4; g.stroke();
+  // Full cheek.
+  const cx = 74 + n, cy = 58 + n * 1.6, puff = g.createRadialGradient(cx - 4, cy - 5, 1, cx, cy, 17);
+  puff.addColorStop(0, "rgba(255, 205, 255, 0.5)"); puff.addColorStop(1, "rgba(255, 190, 255, 0)");
+  // Lips: one line when shut, a thin dark slit when parted.
+  g.beginPath(); g.moveTo(47, 63); g.quadraticCurveTo(80, 76, 110, 50); g.quadraticCurveTo(82, 76 + gap * 2, 47, 63); g.closePath();
+  g.fillStyle = "#6B1F52"; g.fill(); g.strokeStyle = line; g.lineWidth = 3.4; g.stroke();
+  g.beginPath(); g.moveTo(49, 58); g.quadraticCurveTo(43, 61, 46, 67); g.lineWidth = 3; g.stroke();
+  // Teeth resting over the lower lip.
+  for (const [x, y, w] of [[66, 68.6, 4], [81, 67.6, 4.6], [96, 60.8, 4.2]]) {
+    g.beginPath(); g.moveTo(x - w, y - 0.6); g.lineTo(x + 0.6, y + 8); g.lineTo(x + w, y - 1.4); g.closePath();
+    g.fillStyle = "#F8F4F3"; g.fill(); g.strokeStyle = line; g.lineWidth = 1.8; g.stroke();
+  }
+  g.fillStyle = puff; g.beginPath(); g.arc(cx, cy, 17, 0, 7); g.fill();
+  chewFrames[n] = c;
+  return c;
+}
+function drawGulper(p) {
+  const age = CHEW - p.chew, size = 43 * 1.55, foot = 28.5;
+  const beat = age * 0.2, bite = 0.5 + 0.5 * Math.sin(beat);
+  let frame = null, dx = 0, sx = 1, sy = 1, tilt = 0;
+  if (p.chew > 0) {
+    if (age < GULP) { const k = Math.sin(age / GULP * Math.PI); dx = k * 9; sx = 1 + k * 0.12; sy = 1 - k * 0.05; tilt = k * 0.12; }
+    else if (age < GULP + 8) { frame = 0; const k = 1 - (age - GULP) / 8; sx = 1 + k * 0.12; sy = 1 - k * 0.14; }
+    else if (p.chew > 26) { frame = Math.round(bite * 3); sx = 1 + (1 - bite) * 0.08; sy = 1 - (1 - bite) * 0.1; dx = Math.cos(beat) * 1.3; tilt = Math.sin(beat / 2) * 0.03; }
+    else if (p.chew > 12) { frame = 0; const k = Math.sin((26 - p.chew) / 14 * Math.PI); sx = 1 - k * 0.08; sy = 1 + k * 0.1; }
+    else { const k = p.chew / 12; sx = 1 + k * 0.08; sy = 1 - k * 0.06; }
+  }
+  const src = plantSprites.chomper, img = frame === null ? src : chewFrame(frame);
+  if (!img || !src.complete || !src.naturalWidth) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.translate(dx, foot); ctx.rotate(tilt); ctx.scale(sx, sy);
+  const pad = frame === null ? 0 : CHEW_PAD * size / src.naturalWidth;
+  ctx.drawImage(img, -size / 2 - pad, -size, size + pad * 2, size);
+  ctx.restore();
+  if (p.chew > 40 && age > GULP + 8) {
+    // Crumbs fall from the mouth on every bite.
+    for (let i = 0; i < 3; i++) {
+      const f = ((beat / (Math.PI * 2)) + i / 3) % 1;
+      ctx.globalAlpha = 1 - f;
+      dot(26 + i * 4 + f * 7, 6 + f * f * 22, 2.3 - f * 0.7, i % 2 ? "#8A5A3A" : "#9CBF7E");
+    }
+    ctx.globalAlpha = 1;
+  }
+}
 function drawPlant(p) {
   const nut = NUTS.has(p.kind);
   const bob = nut ? 0 : Math.sin(p.t / 18) * 1;
@@ -936,7 +1007,6 @@ function drawPlant(p) {
     }
   }
   const trap = p.kind === "potato" || p.kind === "cherrytrap";
-  const chewing = p.kind === "chomper" && p.chew > 0;
   ctx.save();
   if (trap && !p.armed) ctx.globalAlpha = 0.72;
   if (p.hide) { ctx.translate(0, 28); ctx.scale(1.08, 0.55); ctx.translate(0, -28); }
@@ -944,7 +1014,8 @@ function drawPlant(p) {
   const fuse = p.kind === "gloomcap" || p.kind === "blizzard" || p.kind === "frostcap";
   if (fuse) { const g = 1 + Math.min(0.16, p.t / 600) + Math.sin(p.t / 3) * 0.02; ctx.translate(0, 28); ctx.scale(g, g); ctx.translate(0, -28); }
   const young = (p.kind === "glowcap" || p.kind === "moonduo") && p.t < GROWN;
-  drawIcon(p.kind, 0, young ? 4 : chewing ? -2 : -4, young ? 1.2 : 1.55);
+  if (p.kind === "chomper") drawGulper(p);
+  else drawIcon(p.kind, 0, young ? 4 : -4, young ? 1.2 : 1.55);
   ctx.restore();
   if (trap && !p.armed) {
     ctx.fillStyle = "#fff"; ctx.font = "700 11px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
@@ -969,7 +1040,7 @@ function drawPlantHealth(p) {
     ctx.fillRect(x + 1, y + 1, 38 * ratio, 3);
     if (p.kind === "chomper" && p.chew > 0) {
       ctx.fillStyle = "rgba(42, 16, 48, 0.55)"; roundRect(x, y + 6, 40, 4, 2); ctx.fill();
-      ctx.fillStyle = "#E6B1FF"; roundRect(x, y + 6, 40 * (1 - p.chew / (42 * 60)), 4, 2); ctx.fill();
+      ctx.fillStyle = "#E6B1FF"; roundRect(x, y + 6, 40 * (1 - p.chew / CHEW), 4, 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -1061,10 +1132,16 @@ function drawZombie(z) {
   const ih = img ? (img.naturalHeight || img.height) : 287;
   const w = iw * scale, h = ih * scale;
   ctx.save();
-  ctx.translate(z.x + 18, y);
+  if (z.eaten) {
+    // Pulled into the Gulper's mouth, shrinking on the way.
+    const k = Math.min(1, z.deadT / GULP), e = k * k;
+    ctx.translate(z.x + 21 + (z.eaten.x - z.x - 21) * e, y + 26 + (z.eaten.y - y - 26) * e);
+    ctx.rotate(-k * 0.7); ctx.scale(1 - e * 0.85, 1 - e * 0.85); ctx.translate(-3, -26);
+  } else ctx.translate(z.x + 18, y);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  if (!z.alive) ctx.globalAlpha = Math.max(0, 1 - z.deadT / 28);
+  if (z.eaten) ctx.globalAlpha = 1;
+  else if (!z.alive) ctx.globalAlpha = Math.max(0, 1 - z.deadT / 28);
   else if (z.flash) ctx.globalAlpha = 0.65;
   ctx.fillStyle = "rgba(40, 70, 20, 0.2)";
   ctx.beginPath(); ctx.ellipse(3, 62, 22, 5, 0, 0, 7); ctx.fill();
@@ -1077,7 +1154,7 @@ function drawZombie(z) {
 
   ctx.save();
   ctx.translate(3, 62);
-  if (!z.alive) ctx.rotate(-Math.min(1, z.deadT / 18) * 1.25);
+  if (!z.alive && !z.eaten) ctx.rotate(-Math.min(1, z.deadT / 18) * 1.25);
   else if (eating) {
     ctx.translate(wave * 1.5, 0);
     ctx.rotate(-0.07 + wave * 0.07);
