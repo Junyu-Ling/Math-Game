@@ -95,7 +95,7 @@ const INFO = {
   twinsun: "Produces two suns worth 50 each (100 total).",
   rainbow: "Produces three suns worth 50 each (150 total).",
   magnet: "Removes cones and buckets from nearby walkers.",
-  snowbloom: "One use: snowballs rain down and slow every walker.",
+  snowbloom: "One use: snowballs rain down, hurting and slowing every walker.",
   spikenut: "Damages walkers that bite it.",
   puffcap: "Cheap spore shooter that reaches three squares.",
   glowcap: "Produces 25 sun, then 50 once it has grown up.",
@@ -149,7 +149,7 @@ const MIST = { fogcap: 4.4, frosthorn: 4.4, longhorn: 99 };
 const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "cherrypopper"]);
 // Gulper: lunge with an open mouth, snap shut, then chew until the meal is gone.
 const CHEW = 42 * 60, GULP = 14;
-const SNOW_TIME = 5 * 60, ICE_FREEZE = 5 * 60, SPLASH = 20;
+const SNOW_TIME = 5 * 60, ICE_FREEZE = 5 * 60, SPLASH = 20, SNOW_DMG = 20;
 const NUTS = new Set(["wallnut", "frostnut", "spikenut", "dreamnut"]);
 const plantSprites = {};
 for (const kind of Object.keys(DEFS)) {
@@ -445,19 +445,19 @@ function tickSnow() {
   if (snowT > 0) {
     snowT--;
     for (const z of zombies) if (z.alive) z.chill = Math.max(z.chill, 120);
-    if (snowT > 30 && snowT % 2 === 0) {
-      // Half of the snowballs aim at walkers so each one is visibly hit.
-      const live = zombies.filter((z) => z.alive && z.x < LAWN_X + COLS * CELL_W + 40);
-      const z = Math.random() < 0.5 && live.length ? live[Math.floor(Math.random() * live.length)] : null;
-      const row = z ? z.row : Math.floor(Math.random() * ROWS);
-      const x = z ? z.x + 8 + Math.random() * 24 : LAWN_X + Math.random() * COLS * CELL_W;
-      const ground = LAWN_Y + row * CELL_H + (z ? 14 : 56);
-      snow.push({ x: x + (ground + 20) * 0.16, y: -20, ground });
+    const drop = (x, ground, target) => snow.push({ x: x + (ground + 20) * 0.16, y: -20, ground, target });
+    // Once a second every walker on the lawn gets its own snowball; the rest is scenery.
+    if (snowT % 60 === 50) {
+      for (const z of zombies) if (z.alive && z.x < LAWN_X + COLS * CELL_W + 40) drop(z.x + 18, LAWN_Y + z.row * CELL_H + 20, z);
     }
+    if (snowT > 30 && snowT % 3 === 0) drop(LAWN_X + Math.random() * COLS * CELL_W, LAWN_Y + Math.floor(Math.random() * ROWS) * CELL_H + 56, null);
   }
   for (const q of snow) {
     q.y += 9; q.x -= 9 * 0.16;
-    if (q.y >= q.ground) { q.done = true; fx.push({ puff: true, x: q.x, y: q.ground, life: 12 }); }
+    if (q.y >= q.ground) {
+      q.done = true;
+      if (q.target && q.target.alive) hurt(q.target, SNOW_DMG);
+      fx.push({ puff: true, x: q.x, y: q.ground, life: 12 }); }
   }
   snow = snow.filter((q) => !q.done);
 }
