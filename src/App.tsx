@@ -77,7 +77,7 @@ export function App() {
             <Route path="/play/igonna" element={<ArcadePage src="/arcade/iwanna.html" title="I Gonna" />} />
             <Route path="/play/needlehop" element={<Navigate to="/play/igonna" replace />} />
             <Route path="/play/iwanna" element={<Navigate to="/play/igonna" replace />} />
-            <Route path="/play/lawn" element={<ArcadePage src="/arcade/lawn.html" title="Lawn Guard" />} />
+            <Route path="/play/lawn" element={<ArcadePage src="/arcade/lawn.html" title="Lawn Guard" immersive />} />
             <Route
               path="/play/jelly"
               element={

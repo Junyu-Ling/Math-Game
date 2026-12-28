@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Lawn Guard</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8f0; color: #1a2a14; }
@@ -17,16 +17,49 @@
     cursor: pointer;
   }
   .hint { margin: 0; font-size: 13px; letter-spacing: 0.02em; }
+  html, body { overscroll-behavior: none; touch-action: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  /* Phones held sideways: the lawn gets every pixel. */
+  @media (max-height: 500px) {
+    body { padding: 0; gap: 0; }
+    .hint { display: none; }
+  }
 </style>
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Click sun to collect it.</p>
+<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Pick a packet, then a square, or drag it there. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Touch or click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
 let ctx = canvas.getContext("2d");
 const W = 960, H = 540;
+const embedded = window.parent !== window;
+let touch = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+// The game draws in 960 x 540 units. viewK is how many CSS pixels one unit covers on this screen.
+let viewK = 1;
+function fitCanvas() {
+  const w = canvas.getBoundingClientRect().width;
+  if (!w) return;
+  viewK = w / W;
+  const res = Math.max(1, Math.min(2, Math.ceil(viewK * (window.devicePixelRatio || 1) * 4) / 4));
+  if (canvas.width === W * res) return;
+  canvas.width = W * res; canvas.height = H * res;
+  ctx.setTransform(res, 0, 0, res, 0, 0);
+}
+// Small labels grow on small screens so they stay near 11 CSS pixels.
+function fontPx(px) { return Math.round(Math.min(px * 1.35, Math.max(px, 11 / viewK)) * 10) / 10; }
+function font(px) { return "700 " + fontPx(px) + "px Trebuchet MS, Verdana, sans-serif"; }
+function tapWord() { return touch ? "Tap" : "Click"; }
+// One line when it fits, otherwise two around the same centre.
+function say(text, x, y, w) {
+  if (ctx.measureText(text).width <= w) { ctx.fillText(text, x, y); return; }
+  const words = text.split(" ");
+  let a = "";
+  while (words.length && ctx.measureText(a + words[0]).width <= w) a += words.shift() + " ";
+  const step = fontPx(13) + 2;
+  ctx.fillText(a.trim(), x, y - step / 2, w); ctx.fillText(words.join(" "), x, y + step / 2, w);
+}
 const ROWS = 5, COLS = 9, CELL_W = 78, CELL_H = 76;
 const LAWN_X = 96, LAWN_Y = 112;
 const SAVE = "bitefun-pvz-day";
@@ -575,7 +608,7 @@ function tickLesson() {
   if (lessonT >= LESSON_SHOW) endLesson(false);
 }
 function lessonPointer(x, y) {
-  const b = buttons.filter((n) => hit(x, y, n)).pop();
+  const b = buttonAt(x, y);
   if (b) {
     if (b.act === "lessonSkip") endLesson(true);
     else if (b.act === "menu") mode = "map";
@@ -608,9 +641,9 @@ function drawLesson() {
     ctx.restore();
   }
   const text = [
-    "Let's fuse! Click the Pea Popper card.",
+    "Let's fuse! " + tapWord() + " the Pea Popper card.",
     "Plant it on the glowing square.",
-    "Now click the Pea Popper card again.",
+    "Now " + tapWord().toLowerCase() + " the Pea Popper card again.",
     "Plant it on top of the first one.",
     "Twin Popper! It fires two peas at once.",
   ][step - 1];
@@ -620,14 +653,14 @@ function drawLesson() {
   drawIcon("peashooter", x + 44, y + 40, 1.05); drawIcon("peashooter", x + 116, y + 40, 1.05); drawIcon("repeater", x + 192, y + 40, 1.15);
   ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("+", x + 80, y + 48); ctx.fillText("=", x + 153, y + 48);
-  ctx.textAlign = "left"; ctx.font = "700 15px Trebuchet MS, Verdana, sans-serif";
+  ctx.textAlign = "left"; ctx.font = font(15);
   ctx.fillText(text, x + 226, y + 38, w - 240);
-  ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle = "#8A6A3A";
+  ctx.font = font(12); ctx.fillStyle = "#8A6A3A";
   ctx.fillText(step < 5 ? "Step " + step + " of 4" : "Get ready...", x + 226, y + 66);
   if (step < 5) {
     const b = { x: x + w - 84, y: y + h - 38, w: 70, h: 28 };
     ctx.fillStyle = "#FBE0AE"; roundRect(b.x, b.y, b.w, b.h, 9); ctx.fill();
-    ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = font(13);
     ctx.fillText("SKIP", b.x + 35, b.y + 19);
     buttons.push({ ...b, act: "lessonSkip" });
   }
@@ -1368,7 +1401,7 @@ function drawArmorDrop(a) {
     const label = a.kind === "cone" ? "CONE OFF!" : "BUCKET OFF!";
     ctx.save();
     ctx.globalAlpha = Math.min(1, (a.life - 45) / 15);
-    ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+    ctx.font = font(12);
     ctx.textAlign = "center";
     const tw = ctx.measureText(label).width + 12;
     const x = Math.max(LAWN_X + tw / 2, Math.min(W - tw / 2 - 8, a.originX - 32 - tw / 2));
@@ -1516,7 +1549,7 @@ function drawHud() {
     drawIcon(kind, r.x + 31, r.y + 35, 1.2);
     ctx.restore();
     if (slot) {
-      ctx.fillStyle = "#5A3A12"; ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
+      ctx.fillStyle = "#5A3A12"; ctx.font = font(13);
       ctx.fillText(LEVELS[levelIndex].fun ? "FREE" : String(DEFS[kind].cost), r.x + 31, r.y + 72);
       if (cd > 0) {
         ctx.fillStyle = "rgba(20,20,20,0.55)";
@@ -1532,7 +1565,7 @@ function drawHud() {
   ctx.save(); ctx.translate(sx + 31, 47); ctx.scale(1.2, 1.2);
   if (shovel && hover) ctx.globalAlpha = 0.3;
   drawShovel(); ctx.restore();
-  ctx.fillStyle = "#5A3A12"; ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = "#5A3A12"; ctx.font = font(13); ctx.textAlign = "center";
   ctx.fillText("DIG", sx + 31, 86);
   buttons.push({ x: sx, y: 14, w: 62, h: 80, act: "shovel" });
   }
@@ -1541,7 +1574,7 @@ function drawHud() {
   ctx.fillText("MENU", W - 68, 42);
   buttons.push({ x: W - 118, y: 18, w: 100, h: 36, act: "menu" });
   ctx.fillStyle = "#FBE9C7"; roundRect(W - 118, 60, 100, 34, 10); ctx.fill();
-  ctx.fillStyle = "#5A3A12"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = "#5A3A12"; ctx.font = font(14); ctx.textAlign = "center";
   ctx.fillText("FUSIONS", W - 68, 82);
   buttons.push({ x: W - 118, y: 60, w: 100, h: 34, act: "guide" });
   ctx.textAlign = "left"; ctx.fillStyle = "#F4E7C4"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
@@ -1573,7 +1606,7 @@ function drawGuide() {
   ctx.fillStyle = "#FFFBF0"; roundRect(70, 10, 820, 520, 18); ctx.fill();
   ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center"; ctx.font = "700 28px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("PLANT FUSIONS", W / 2, 44);
-  ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+  ctx.font = font(14);
   ctx.fillText("Create these plants by fusing base plants. Game paused.", W / 2, 66);
   const shown = FUSIONS.filter((f) => NIGHT.has(f[2]) === (guidePage === 1));
   const perCol = Math.ceil(shown.length / 2);
@@ -1587,9 +1620,9 @@ function drawGuide() {
     ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText("+", x + 95, y + 37);
     ctx.fillText("=", x + 195, y + 37);
-    ctx.textAlign = "left"; ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+    ctx.textAlign = "left"; ctx.font = font(12);
     const words = DEFS[result].name.split(" ");
-    words.forEach((word, n) => ctx.fillText(word, x + 278, y + 26 + n * 15, 76));
+    words.forEach((word, n) => ctx.fillText(word, x + 278, y + 26 + n * Math.max(15, fontPx(12)), 78));
   });
   ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 80, 478, 160, 40, 12); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
@@ -1637,8 +1670,13 @@ function drawShovel() {
   roundRect(-3.8, 0.4, 7.6, 4.6, 1.6); fillStroke("#FFD25A", "#8A5A12", 1.4);
   ctx.restore();
 }
-function drawHeldShovel() {
-  if (!shovel || !hover || mode !== "play") return;
+function drawHeld() {
+  if (!hover || mode !== "play") return;
+  const kind = selectedKind();
+  if (kind && drag && drag.from && drag.moved && !cellAt(hover.x, hover.y)) {
+    ctx.save(); ctx.globalAlpha = 0.8; drawIcon(kind, hover.x, hover.y - (touch ? 34 : 0), 1.5); ctx.restore();
+  }
+  if (!shovel) return;
   const s = 1.5;
   ctx.save(); ctx.translate(hover.x - SHOVEL_TIP.x * s, hover.y - SHOVEL_TIP.y * s); ctx.scale(s, s);
   drawShovel(); ctx.restore();
@@ -1678,6 +1716,15 @@ function drawMap() {
     ctx.fillStyle = "#4A2E12"; ctx.font = "700 17px Trebuchet MS, Verdana, sans-serif"; ctx.fillText("ALMANAC", W - 77, 45);
     buttons.push({ x: W - 134, y: 20, w: 114, h: 38, act: "almanac" });
   }
+  const corner = [];
+  if (embedded && window.innerHeight <= 500) corner.push(["HOME", "home"]);
+  if (touch && document.fullscreenEnabled) corner.push([document.fullscreenElement ? "EXIT FULL" : "FULL SCREEN", "full"]);
+  corner.forEach(([label, act], i) => {
+    const y = 20 + i * 48;
+    ctx.fillStyle = "#FBE9C7"; roundRect(20, y, 124, 40, 12); ctx.fill();
+    ctx.fillStyle = "#4A2E12"; ctx.font = font(15); ctx.fillText(label, 82, y + 26, 114);
+    buttons.push({ x: 20, y, w: 124, h: 40, act });
+  });
   const crew = dark ? ["puffcap", "glowcap", "fogcap", "gloomcap"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
   crew.forEach((k, i) => drawIcon(k, [190, 260, 700, 770][i], 60, 1.6));
   const eo = unlocked >= ENDLESS_AT;
@@ -1693,7 +1740,7 @@ function drawMap() {
     ctx.fillStyle = e.open ? "#5A3A12" : "#405058";
     ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(e.a, x + w / 2, y + 28);
-    ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.font = font(14);
     ctx.fillText(e.b, x + w / 2, y + 50);
     if (e.open) buttons.push({ x, y, w, h, act: "level", i: e.i });
   });
@@ -1712,7 +1759,7 @@ function drawMap() {
     const got = stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
     drawReward(got, x + 63, y + 64, 1.4);
     ctx.restore();
-    ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.font = font(14);
     ctx.fillText(open ? got.label : "LOCKED", x + 63, y + 118, 116);
     if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
@@ -1728,13 +1775,13 @@ function drawAlmanac() {
     const known = st < 0 || st < unlocked;
     ctx.fillStyle = known ? (st < 0 ? "#E6DCFF" : "#FBE9C7") : "#D8D5CC"; roundRect(x, y, 92, 92, 14); ctx.fill();
     ctx.save(); if (!known) ctx.globalAlpha = 0.2; drawIcon(kind, x + 46, y + 38, 1.3); ctx.restore();
-    ctx.fillStyle = "#5A3A12"; ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillStyle = "#5A3A12"; ctx.font = font(12);
     ctx.fillText(known ? DEFS[kind].name : "?", x + 46, y + 84, 86);
     if (known) buttons.push({ x, y, w: 92, h: 92, act: "entry", kind });
   });
   const on = hover && buttons.find((b) => hit(hover.x, hover.y, b));
-  ctx.fillStyle = "#5A3A12"; ctx.font = "700 15px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText(on ? describe(on.kind) : "Point at a plant to read about it. Purple cards are fusions.", W / 2, 504, W - 40);
+  ctx.fillStyle = "#5A3A12"; ctx.font = font(15);
+  say(on && on.kind ? describe(on.kind) : (touch ? "Tap" : "Point at") + " a plant to read about it. Purple cards are fusions.", W / 2, 504, W - 40);
   ctx.fillStyle = "#FBE9C7"; roundRect(24, 18, 90, 36, 14); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.fillText("BACK", 69, 42);
   buttons.push({ x: 24, y: 18, w: 90, h: 36, act: "menu" });
@@ -1767,17 +1814,17 @@ function drawPick() {
     roundRect(x, y, cw, ch, 14); ctx.fill();
     if (on) { ctx.strokeStyle = "#D99A16"; ctx.lineWidth = 3; ctx.stroke(); }
     drawIcon(kind, x + cw / 2, y + (many ? 36 : 44), many ? 1.45 : 1.6);
-    ctx.fillStyle = "#5A3A12"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillStyle = "#5A3A12"; ctx.font = font(14);
     ctx.fillText(DEFS[kind].name, x + cw / 2, y + ch - (many ? 24 : 20));
     if (many) {
-      ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+      ctx.font = font(12);
       ctx.fillText(String(DEFS[kind].cost) + " sun", x + cw / 2, y + ch - 8);
     }
     buttons.push({ x, y, w: cw, h: ch, act: "card", kind });
   });
   const hovered = hover && buttons.find((b) => b.act === "card" && hit(hover.x, hover.y, b));
-  ctx.fillStyle = "#5A3A12"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText(hovered ? describe(hovered.kind) : LEVELS[levelIndex].lesson ? "Pea Popper stays: this level teaches you to fuse it. Choose 5 more plants." : "Choose base plants. Fuse them on the lawn during the game.", W / 2, 440, W - 40);
+  ctx.fillStyle = "#5A3A12"; ctx.font = font(14);
+  say(hovered ? describe(hovered.kind) : LEVELS[levelIndex].lesson ? "Pea Popper stays: this level teaches you to fuse it. Choose 5 more plants." : "Choose base plants. Fuse them on the lawn during the game.", W / 2, 440, W - 40);
   const ready = chosen.length === 6;
   ctx.fillStyle = ready ? "#3FAE3A" : "#8AA0A8";
   roundRect(W / 2 - 80, 466, 160, 48, 14); ctx.fill();
@@ -1799,7 +1846,7 @@ function drawEnd() {
     const letter = LEVELS[levelIndex].letter;
     if (gift || letter) {
       ctx.fillStyle = "#FFF6DC"; roundRect(W / 2 - 300, 352, 600, letter ? 60 : 96, 14); ctx.fill();
-      ctx.fillStyle = "#5A3A12"; ctx.font = "700 " + (letter ? 15 : 20) + "px Trebuchet MS, Verdana, sans-serif";
+      ctx.fillStyle = "#5A3A12"; ctx.font = font(letter ? 15 : 20);
       if (letter) ctx.fillText(letter, W / 2, 388, 570);
       else {
         ctx.fillText(gift, W / 2 + 40, 407);
@@ -1846,13 +1893,18 @@ function drawPlacementHint() {
       if (k) text = describe(k);
     }
     const cell = cellAt(hover.x, hover.y);
+    if (cell && touch && (shovel || kind)) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.13)";
+      ctx.fillRect(LAWN_X, LAWN_Y + cell.r * CELL_H, COLS * CELL_W, CELL_H);
+      ctx.fillRect(LAWN_X + cell.c * CELL_W, LAWN_Y, CELL_W, ROWS * CELL_H);
+    }
     if (cell && shovel) {
       const target = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
       if (target) {
         roundRect(LAWN_X + cell.c * CELL_W + 3, LAWN_Y + cell.r * CELL_H + 3, CELL_W - 6, CELL_H - 6, 12);
         fillStroke("rgba(255, 120, 90, 0.22)", "#FFF1C4", 3);
         text = "Dig up " + DEFS[target.kind].name;
-      } else text = "Click a plant to dig it up.";
+      } else text = tapWord() + " a plant to dig it up.";
     } else if (cell && kind) {
       const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
       const fused = existing && fusionOf(existing.kind, kind);
@@ -1869,7 +1921,7 @@ function drawPlacementHint() {
       if (existing) text = DEFS[existing.kind].name + ": " + INFO[existing.kind];
     }
   }
-  return text;
+  return text || (shovel ? tapWord() + " a plant to dig it up." : "");
 }
 function draw() {
   if (mode === "map") { drawMap(); return; }
@@ -1928,8 +1980,8 @@ function draw() {
     const elv = LEVELS[levelIndex];
     const start = elv.endless ? 400 : 450;
     ctx.fillStyle = "#1E4A18"; ctx.textAlign = "right";
-    ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText(placementText, W - 16, H - 14, W - 16 - start);
+    ctx.font = font(13);
+    say(placementText, W - 16, H - 17, W - 16 - start);
   }
   if (GOD && mode === "play") {
     const soon = pending.slice(0, 4).map((w) => {
@@ -1940,32 +1992,52 @@ function draw() {
     ctx.fillStyle = "rgba(20,16,8,0.72)";
     ctx.fillRect(12, 48, 220, 22 + soon.length * 16);
     ctx.fillStyle = "#ffe14a";
-    ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
+    ctx.font = font(13);
     ctx.textAlign = "left";
     ctx.fillText("GOD next", 20, 64);
     soon.forEach((line, i) => ctx.fillText(line, 20, 82 + i * 16));
   }
   if (lesson && mode === "play") drawLesson();
-  drawHeldShovel();
+  drawHeld();
   drawBanner();
   if (mode === "win" || mode === "lose") drawEnd();
   if (guideOpen) drawGuide();
 }
 function hit(x, y, b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
+// Fingers may miss a button by a little.
+function buttonAt(x, y) {
+  const exact = buttons.filter((n) => hit(x, y, n)).pop();
+  if (exact || !touch) return exact;
+  return buttons.filter((n) => hit(x, y, { x: n.x - 9, y: n.y - 9, w: n.w + 18, h: n.h + 18 })).pop();
+}
+function holding() { return shovel || sel.slot != null || sel.belt != null; }
+function takeSun(x, y) {
+  const r = touch && !holding() ? 36 : 22;
+  let near = null, d = r * r;
+  for (const s of suns) {
+    if (s.got) continue;
+    const q = (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y);
+    if (q < d) { d = q; near = s; }
+  }
+  if (near) near.got = true;
+  return !!near;
+}
 function pointer(x, y) {
   audio();
   if (AC && AC.state === "suspended") AC.resume();
   if (guideOpen) {
-    if (buttons.some((b) => b.act === "guideClose" && hit(x, y, b))) { guideOpen = false; draw(); }
-    else if (buttons.some((b) => b.act === "guidePage" && hit(x, y, b))) { guidePage = 1 - guidePage; draw(); }
+    const b = buttonAt(x, y);
+    if (b && b.act === "guideClose") { guideOpen = false; draw(); }
+    else if (b && b.act === "guidePage") { guidePage = 1 - guidePage; draw(); }
     return;
   }
   if (mode === "map" || mode === "pick" || mode === "almanac" || mode === "win" || mode === "lose") {
-    const b = buttons.filter((n) => hit(x, y, n)).pop();
+    const b = buttonAt(x, y);
     if (!b) return;
     if (b.act === "level") openLevel(b.i);
     else if (b.act === "world") world = b.i;
     else if (b.act === "almanac") mode = "almanac";
+    else if (b.act === "home") window.parent.postMessage({ type: "arcade-home" }, location.origin);
     else if (b.act === "card") toggleCard(b.kind);
     else if (b.act === "start") begin(chosen.slice());
     else if (b.act === "menu") mode = "map";
@@ -1978,12 +2050,8 @@ function pointer(x, y) {
     return;
   }
   if (lesson) { lessonPointer(x, y); return; }
-  for (let i = suns.length - 1; i >= 0; i--) {
-    const s = suns[i];
-    if (s.got) continue;
-    if ((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) < 22 * 22) { s.got = true; return; }
-  }
-  const b = buttons.filter((n) => hit(x, y, n)).pop();
+  if (takeSun(x, y)) return;
+  const b = buttonAt(x, y);
   if (b) {
     if (b.act === "guide") { if (mode === "play") { guideOpen = true; draw(); } return; }
     if (b.act === "menu") { mode = "map"; return; }
@@ -2000,6 +2068,10 @@ function pointer(x, y) {
       return;
     }
   }
+  useOn(x, y);
+}
+// Plant the held seed on this square, or dig it.
+function useOn(x, y) {
   const cell = cellAt(x, y);
   if (!cell) { sel = {}; shovel = false; return; }
   if (shovel) {
@@ -2015,24 +2087,77 @@ function pointer(x, y) {
 }
 
 let hold = false;
-function loop() {
+// The rules run 60 steps a second whatever the screen refresh rate is.
+let lastFrame = 0, owed = 0;
+function sideways() { return embedded && !document.fullscreenElement && window.innerWidth <= 700 && window.innerWidth < window.innerHeight; }
+function loop(now) {
   requestAnimationFrame(loop);
-  if (!hold && !guideOpen) tick();
+  let steps = lastFrame ? Math.min(6, (now - lastFrame) * 0.06) : 1;
+  lastFrame = now;
+  if (Math.abs(steps - 1) < 0.15) steps = 1;
+  // The site asks an upright phone to turn, so the walkers wait.
+  if (hold || guideOpen || sideways()) owed = 0;
+  else for (owed += steps; owed > 0.999; owed--) tick();
   draw();
 }
+fitCanvas();
 draw();
 requestAnimationFrame(loop);
 function eventPoint(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
 }
-canvas.addEventListener("pointermove", (e) => { hover = eventPoint(e); });
-canvas.addEventListener("pointerleave", () => { hover = null; });
+// drag.from: a seed or the shovel is being dragged out of the bar. Otherwise a finger is sweeping up sun.
+let drag = null;
+canvas.addEventListener("pointermove", (e) => {
+  if (!e.isPrimary) return;
+  hover = eventPoint(e);
+  if (!drag || mode !== "play" || guideOpen) return;
+  if (drag.from) { if (Math.hypot(hover.x - drag.from.x, hover.y - drag.from.y) > 20) drag.moved = true; }
+  else if (!lesson && !holding()) takeSun(hover.x, hover.y);
+});
+canvas.addEventListener("pointerleave", (e) => {
+  // After a tap, keep the plant that was tapped so its description stays up.
+  if (e.pointerType !== "mouse" && (mode === "almanac" || mode === "pick")) return;
+  hover = null;
+});
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  const p = eventPoint(e);
+  touch = e.pointerType !== "mouse";
+  const p = eventPoint(e), playing = mode === "play" && !guideOpen;
+  if (!e.isPrimary) { pointer(p.x, p.y); return; }
+  hover = p; drag = null;
+  if (playing) {
+    const b = buttonAt(p.x, p.y);
+    if (b && (b.act === "slot" || b.act === "belt" || b.act === "shovel")) drag = { from: p, moved: false };
+    else if (touch) drag = {};
+  }
   pointer(p.x, p.y);
 });
+canvas.addEventListener("pointerup", (e) => {
+  if (!e.isPrimary) return;
+  // iOS only lets sound start when a finger lifts.
+  audio();
+  if (AC && AC.state === "suspended") AC.resume();
+  const p = eventPoint(e), from = drag && drag.moved ? drag.from : null;
+  drag = null;
+  if (from && mode === "play" && !guideOpen && cellAt(p.x, p.y)) {
+    // The press may have put an already chosen seed back.
+    if (!holding()) pointer(from.x, from.y);
+    if (lesson) lessonPointer(p.x, p.y);
+    else if (holding()) useOn(p.x, p.y);
+  }
+  const b = mode === "map" && buttonAt(p.x, p.y);
+  if (b && b.act === "full") toggleFull();
+});
+canvas.addEventListener("pointercancel", () => { drag = null; hover = null; });
+function toggleFull() {
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  document.documentElement.requestFullscreen().then(() => {
+    if (screen.orientation && screen.orientation.lock) return screen.orientation.lock("landscape");
+  }).catch(() => {});
+}
+if (window.ResizeObserver) new ResizeObserver(() => { fitCanvas(); draw(); }).observe(canvas);
 window.__lawn = {
   tick, pointer, openLevel, begin, place, draw,
   plantAt: (i, col, row) => { sel = { slot: i }; shovel = false; return place(col, row); },

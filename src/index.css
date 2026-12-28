@@ -2983,6 +2983,16 @@ h1 {
   }
 }
 
+/* Lawn Guard on a phone held sideways: no site bar, and nothing under the notch. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .shell:has(.arcade-frame.is-immersive) { grid-template-rows: minmax(0, 1fr); }
+  .shell:has(.arcade-frame.is-immersive) > .topbar { display: none; }
+  .arcade-frame.is-immersive {
+    padding: var(--sat) var(--sar) var(--sab) var(--sal);
+    background: #7ec8f0;
+  }
+}
+
 /* ---- Jelly Stack (3D soft-body falling blocks) ---- */
 .jelly-page { position: relative; overflow: hidden; background: var(--bg); width: 100%; height: 100%; touch-action: none; }
 .jelly-stage { position: absolute; inset: 0; }
