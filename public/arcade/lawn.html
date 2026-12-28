@@ -280,6 +280,7 @@ const LESSONS = {
   twin: { lock: ["peashooter"], second: "peashooter", result: "repeater", ice: false, shots: 2,
     lines: ["Let's fuse! {tap} the Pea Popper card.", "Plant it on the glowing square.", "Now {tap} the Pea Popper card again.", "Plant it on top of the first one.", "Twin Popper! It fires two peas at once."] },
   frost: { lock: ["peashooter", "frostcap"], second: "frostcap", result: "snowpea", ice: true, shots: 1,
+    note: "Frost Cap is at full health and stays awake in the day.",
     lines: ["Let's fuse! {tap} the Pea Popper card.", "Plant it on the glowing square.", "Now {tap} the Frost Cap card.", "Plant it on top of the Pea Popper.", "Frost Pop! Its peas slow the walkers."] },
 };
 function lessonLock(lv) { return lv && lv.lesson && LESSONS[lv.lesson] ? LESSONS[lv.lesson].lock : []; }
@@ -660,18 +661,19 @@ function drawLesson() {
     ctx.restore();
   }
   const text = L.lines[step - 1].replace("{tap}", step === 1 ? tapWord() : tapWord().toLowerCase());
-  const x = 330, y = 388, w = 520, h = 92;
+  const x = 330, y = L.note ? 368 : 388, w = 520, h = L.note ? 112 : 92;
   ctx.fillStyle = "#FFFBF0"; roundRect(x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = "#D99A16"; ctx.lineWidth = 3; ctx.stroke();
   drawIcon("peashooter", x + 44, y + 40, 1.05); drawIcon(L.second, x + 116, y + 40, 1.05); drawIcon(L.result, x + 192, y + 40, 1.15);
   ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("+", x + 80, y + 48); ctx.fillText("=", x + 153, y + 48);
   ctx.textAlign = "left"; ctx.font = font(15);
-  ctx.fillText(text, x + 226, y + 38, w - 240);
+  ctx.fillText(text, x + 226, y + (L.note ? 32 : 38), w - 240);
   ctx.font = font(12); ctx.fillStyle = "#8A6A3A";
-  ctx.fillText(step < 5 ? "Step " + step + " of 4" : "Get ready...", x + 226, y + 66);
+  if (L.note) ctx.fillText(L.note, x + 226, y + 52, w - 240);
+  ctx.fillText(step < 5 ? "Step " + step + " of 4" : "Get ready...", x + 226, y + (L.note ? 74 : 66));
   if (step < 5) {
-    const b = { x: x + w - 84, y: y + h - 38, w: 70, h: 28 };
+    const b = { x: x + w - 84, y: y + h - 36, w: 70, h: 28 };
     ctx.fillStyle = "#FBE0AE"; roundRect(b.x, b.y, b.w, b.h, 9); ctx.fill();
     ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = font(13);
     ctx.fillText("SKIP", b.x + 35, b.y + 19);
@@ -1079,7 +1081,7 @@ function drawIcon(kind, x, y, s) {
   const img = plantSprites[kind];
   const nw = img && (img.naturalWidth || img.width), nh = img && (img.naturalHeight || img.height);
   if (!img || img.complete === false || !nw) return;
-  const k = Math.min(43 * s / nw, 43 * s / nh);
+  const k = Math.min(43 * s / nw, 43 * s / nh) * (kind === "frostcap" ? 1.18 : 1);
   const w = nw * k, h = nh * k;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
@@ -1769,7 +1771,8 @@ function drawMap() {
     ctx.fillText(lv.id, x + 63, y + 26);
     ctx.save();
     if (!open) ctx.globalAlpha = 0.3;
-    const got = stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
+    // 1-7 teaches the Frost Pop fusion, so its cover stays the ice shooter.
+    const got = stage === 6 ? { label: DEFS.snowpea.name, kind: "snowpea" } : stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
     drawReward(got, x + 63, y + 64, 1.4);
     ctx.restore();
     ctx.font = font(14);
