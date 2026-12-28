@@ -160,7 +160,7 @@ try { unlocked = Math.max(1, Math.min(10, +(localStorage.getItem(SAVE) || 1))); 
 let mode = "map";
 let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
-let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [];
+let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [], armorDrops = [];
 let pending = [], belt = [], beltWait = 0, beltN = 0;
 let sel = {}, shovel = false;
 let banner = "", bannerT = 0;
@@ -208,7 +208,7 @@ function begin(cards) {
   const lv = LEVELS[levelIndex];
   mode = "play";
   sun = lv.sun; t = 0; spawned = 0;
-  plants = []; zombies = []; peas = []; suns = []; fx = [];
+  plants = []; zombies = []; peas = []; suns = []; fx = []; armorDrops = [];
   pending = lv.waves.map((w) => ({ ...w, zs: w.zs && w.zs.slice() }));
   total = lv.waves.reduce((n, w) => n + (w.huge ? w.zs.length : 1), 0);
   endlessN = 0; nextWaveAt = 12 * 60; newBest = false;
@@ -295,11 +295,21 @@ function spawnZombie(kind, row, i) {
   });
   spawned++;
 }
+function dropArmor(z) {
+  if (z.kind !== "cone" && z.kind !== "bucket") return;
+  const ground = LAWN_Y + z.row * CELL_H + 57;
+  armorDrops.push({
+    kind: z.kind, x: z.x + 28, y: LAWN_Y + z.row * CELL_H + 16,
+    vx: 1.6, vy: -1.2, rot: 0, ground, life: 100, landed: false, originX: z.x + 21
+  });
+  blip(z.kind === "bucket" ? 720 : 310, 0.12, "triangle");
+}
 function hurt(z, dmg) {
   let d = dmg;
   if (z.armor > 0) {
     const a = Math.min(z.armor, d);
     z.armor -= a; d -= a;
+    if (z.armor <= 0) dropArmor(z);
   }
   z.hp -= d;
   z.flash = 5;
@@ -422,6 +432,7 @@ function tick() {
       const target = zombies.find((z) => z.alive && z.armor > 0 && Math.abs(z.row - p.row) <= 1 && Math.abs(z.x - p.x) <= CELL_W * 3.5);
       if (target) {
         target.armor = 0;
+        dropArmor(target);
         p.next = p.t + 5 * 60;
         fx.push({ x: target.x + 20, y: LAWN_Y + target.row * CELL_H + 30, life: 12, small: true });
         blip(980, 0.08, "triangle");
@@ -521,6 +532,25 @@ function tick() {
   }
   suns = suns.filter((s) => s.life > 0);
   fx = fx.filter((f) => --f.life > 0);
+  for (const a of armorDrops) {
+    a.life--;
+    if (!a.landed) {
+      a.vy += 0.22;
+      a.x += a.vx;
+      a.y += a.vy;
+      a.rot += 0.055;
+      if (a.y >= a.ground) {
+        a.y = a.ground;
+        if (a.vy > 1.5) {
+          a.vy *= -0.3;
+          a.vx *= 0.5;
+        } else {
+          a.landed = true;
+        }
+      }
+    }
+  }
+  armorDrops = armorDrops.filter((a) => a.life > 0);
   zombies = zombies.filter((z) => z.alive || z.deadT < 28);
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
   if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
@@ -627,12 +657,24 @@ function drawPlant(p) {
     ctx.beginPath(); ctx.moveTo(-9, -14); ctx.lineTo(-3, -6); ctx.lineTo(-7, 2); ctx.stroke();
     if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(10, -10); ctx.lineTo(4, 0); ctx.lineTo(8, 10); ctx.stroke(); }
   }
-  if (chewing) {
-    ctx.fillStyle = "rgba(42, 16, 48, 0.55)"; roundRect(-16, 30, 32, 4, 2); ctx.fill();
-    ctx.fillStyle = "#E6B1FF"; roundRect(-16, 30, 32 * (1 - p.chew / (42 * 60)), 4, 2); ctx.fill();
-  }
   ctx.restore();
   iconT = 0; iconMood = 0;
+}
+function drawPlantHealth(p) {
+  if (p.hp > 0 && !p.gone) {
+    const ratio = Math.max(0, Math.min(1, p.hp / p.max));
+    const x = p.x + 6, y = LAWN_Y + p.row * CELL_H + 63;
+    ctx.save();
+    ctx.fillStyle = "rgba(45, 35, 25, 0.8)";
+    roundRect(x, y, 40, 5, 2); ctx.fill();
+    ctx.fillStyle = ratio > 0.6 ? "#8BE05A" : ratio > 0.3 ? "#FFD54A" : "#FF8A65";
+    ctx.fillRect(x + 1, y + 1, 38 * ratio, 3);
+    if (p.kind === "chomper" && p.chew > 0) {
+      ctx.fillStyle = "rgba(42, 16, 48, 0.55)"; roundRect(x, y + 6, 40, 4, 2); ctx.fill();
+      ctx.fillStyle = "#E6B1FF"; roundRect(x, y + 6, 40 * (1 - p.chew / (42 * 60)), 4, 2); ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 const zombieSprites = {};
 for (const kind of ["zombie", "cone", "bucket"]) {
@@ -718,6 +760,39 @@ function drawZombie(z) {
     }
   }
   ctx.restore();
+}
+const armorSprites = {};
+for (const kind of ["cone", "bucket"]) {
+  const img = new Image();
+  img.src = "/arcade/lawn/armor-" + kind + ".png";
+  armorSprites[kind] = img;
+}
+function drawArmorDrop(a) {
+  const img = armorSprites[a.kind];
+  if (!img.complete || !img.naturalWidth) return;
+  const w = img.naturalWidth * 0.255, h = img.naturalHeight * 0.255;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, a.life / 25);
+  ctx.translate(a.x, a.y);
+  ctx.rotate(a.rot);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  if (a.life > 45) {
+    const age = 100 - a.life;
+    const label = a.kind === "cone" ? "CONE OFF!" : "BUCKET OFF!";
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (a.life - 45) / 15);
+    ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+    ctx.textAlign = "center";
+    const tw = ctx.measureText(label).width + 12;
+    const x = Math.max(LAWN_X + tw / 2, Math.min(W - tw / 2 - 8, a.originX - 32 - tw / 2));
+    const y = Math.max(LAWN_Y + 16, a.ground - 35 - age * 0.12);
+    ctx.fillStyle = "rgba(45, 35, 25, 0.85)";
+    roundRect(x - tw / 2, y - 12, tw, 17, 5); ctx.fill();
+    ctx.fillStyle = a.kind === "cone" ? "#FFD18A" : "#FFFFFF";
+    ctx.fillText(label, x, y);
+    ctx.restore();
+  }
 }
 function drawPea(pea) {
   ctx.save();
@@ -1060,7 +1135,9 @@ function draw() {
   drawLawn();
   for (const z of zombies) if (!z.alive) drawZombie(z);
   for (const p of plants) drawPlant(p);
+  for (const p of plants) drawPlantHealth(p);
   for (const z of zombies) if (z.alive) drawZombie(z);
+  for (const a of armorDrops) drawArmorDrop(a);
   for (const pea of peas) drawPea(pea);
   for (const s of suns) drawSun(s);
   for (const f of fx) {
