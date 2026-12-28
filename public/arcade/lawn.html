@@ -92,7 +92,7 @@ const DEFS = {
   mossmunch: { name: "Moss Muncher", cost: 50, cd: 600, hp: 300 },
   hypno: { name: "Swirl Cap", cost: 75, cd: 1500, hp: 300 },
   shycap: { name: "Peekaboo", cost: 50, cd: 450, hp: 300 },
-  frostcap: { name: "Frost Bell", cost: 100, cd: 2700, hp: 300 },
+  frostcap: { name: "Frost Cap", cost: 100, cd: 2700, hp: 300 },
   gloomcap: { name: "Thunder Cap", cost: 150, cd: 3000, hp: 300 },
   puffduo: { name: "Puff Pair", cost: 50, cd: 450, hp: 300 },
   glowpuff: { name: "Lantern Puff", cost: 50, cd: 450, hp: 300 },
@@ -104,19 +104,21 @@ const DEFS = {
 };
 // What is new at each campaign stage. null marks a stage with no new plant (a tool, a lesson or a letter).
 const UNLOCKS = [
-  "peashooter", "sunflower", "cherry", "wallnut", null, "potato", "snowpea", "chomper", null, null,
+  "peashooter", "sunflower", "cherry", "wallnut", null, "potato", "frostcap", "chomper", null, null,
   "puffcap", "glowcap", "fogcap", "mossmunch", null, "hypno", "shycap", "frostcap", "gloomcap", null,
 ];
 const SHOVEL_STAGE = 4, ALMANAC_STAGE = 14;
 const NIGHT = new Set(["puffcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "frostcap", "gloomcap", "puffduo", "glowpuff", "moonduo", "frosthorn", "longhorn", "dreamnut", "blizzard"]);
-const DAY_CARDS = UNLOCKS.filter((k) => k && !NIGHT.has(k));
+// Day levels use the awake Frost Cap. Other mushrooms still stay at night.
+const DAY_OK = new Set(["frostcap"]);
+const dayPlant = (k) => !NIGHT.has(k) || DAY_OK.has(k);
+const DAY_CARDS = [...new Set(UNLOCKS.filter((k) => k && dayPlant(k)))];
 const INFO = {
   peashooter: "Shoots peas down its row.",
   sunflower: "Produces 50 sun.",
   cherry: "Explodes in a 3x3 area.",
   wallnut: "Tough wall that blocks walkers.",
   potato: "Arms in 15 seconds, then blasts one walker.",
-  snowpea: "Shoots peas that slow walkers.",
   chomper: "Swallows a nearby walker, then chews.",
   repeater: "Fires two peas at once.",
   sunpopper: "Produces 50 sun and shoots peas.",
@@ -136,7 +138,8 @@ const INFO = {
   mossmunch: "Plant it on a moon stone to eat the stone.",
   hypno: "The walker that bites it changes sides.",
   shycap: "Shoots the whole row, but hides when walkers come close.",
-  frostcap: "Freezes every walker on the lawn.",
+  frostcap: "Freezes every walker on the lawn. Stays awake in the day.",
+  snowpea: "Fused from Pea Popper + Frost Cap. Its peas slow walkers.",
   gloomcap: "Huge blast that leaves a crater for a while.",
   puffduo: "Two spores at once over a short range.",
   glowpuff: "Produces 25 sun and shoots spores.",
@@ -147,6 +150,7 @@ const INFO = {
   blizzard: "Huge blast that freezes everyone left standing.",
 };
 const FUSIONS = [
+  ["peashooter", "frostcap", "snowpea"],
   ["peashooter", "peashooter", "repeater"],
   ["sunflower", "peashooter", "sunpopper"],
   ["snowpea", "cherry", "icecherry"],
@@ -186,7 +190,7 @@ const SNOW_TIME = 5 * 60, ICE_FREEZE = 5 * 60, SPLASH = 20, SNOW_DMG = 20;
 const NUTS = new Set(["wallnut", "frostnut", "spikenut", "dreamnut"]);
 const plantSprites = {};
 for (const kind of Object.keys(DEFS)) {
-  if (NIGHT.has(kind)) continue; // drawn in code, see paintNight
+  if (NIGHT.has(kind) && kind !== "frostcap") continue; // drawn in code, see paintNight
   const img = new Image();
   img.src = "/arcade/lawn/" + kind + ".png";
   plantSprites[kind] = img;
@@ -214,9 +218,9 @@ const LEVELS = [
   { id: "1-4", sun: 50, sky: 6 * 60, note: "Big Nut", waves: wave([[30, 2, "zombie"], [44, 2, "zombie"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, 1, "zombie"]]) },
   { id: "1-5", sun: 50, sky: 6 * 60, note: "Shovel", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
   { id: "1-6", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
-  { id: "1-7", sun: 50, sky: 6 * 60, note: "Frost Pop", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
+  { id: "1-7", sun: 50, sky: 6 * 60, note: "Frost Cap", lesson: "frost", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
   { id: "1-8", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", lesson: true, letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", lesson: "twin", letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "peashooter", "sunflower", "wallnut", "cherry", "sunflower", "wallnut", "potato", "snowpea", "peashooter", "cherry", "snowpea", "chomper", "sunflower"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
@@ -270,8 +274,16 @@ let world = unlocked > WORLD_SIZE ? 1 : 0;
 if (ALL_OPEN) unlocked = STAGES.length;
 let stones = [], craters = [], allies = [], riseAt = 0;
 let snowT = 0, snow = [];
-// Fusion lesson: the walkers wait while the player fuses two Pea Poppers on this square.
+// Fusion lesson: the walkers wait while the player fuses the lesson plants on this square.
 const LESSON_COL = 2, LESSON_ROW = 2, LESSON_SUN = 200, LESSON_SHOW = 190;
+const LESSONS = {
+  twin: { lock: ["peashooter"], second: "peashooter", result: "repeater", ice: false, shots: 2,
+    lines: ["Let's fuse! {tap} the Pea Popper card.", "Plant it on the glowing square.", "Now {tap} the Pea Popper card again.", "Plant it on top of the first one.", "Twin Popper! It fires two peas at once."] },
+  frost: { lock: ["peashooter", "frostcap"], second: "frostcap", result: "snowpea", ice: true, shots: 1,
+    lines: ["Let's fuse! {tap} the Pea Popper card.", "Plant it on the glowing square.", "Now {tap} the Frost Cap card.", "Plant it on top of the Pea Popper.", "Frost Pop! Its peas slow the walkers."] },
+};
+function lessonLock(lv) { return lv && lv.lesson && LESSONS[lv.lesson] ? LESSONS[lv.lesson].lock : []; }
+function lessonDef() { return LESSONS[LEVELS[levelIndex].lesson]; }
 let lesson = false, lessonT = 0;
 let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
@@ -305,8 +317,9 @@ function cardsFor(i) {
   const lv = LEVELS[i];
   if (lv.belt) return lv.belt.slice();
   if (lv.endless) return DAY_CARDS.slice();
-  // Mushrooms are only offered at night.
-  return UNLOCKS.slice(0, stageOf(i) + 1).filter((k) => k && (lv.night || !NIGHT.has(k)));
+  // Night mushrooms stay off the day lawn, except the awake Frost Cap.
+  const seen = new Set();
+  return UNLOCKS.slice(0, stageOf(i) + 1).filter((k) => k && !seen.has(k) && (seen.add(k), lv.night || dayPlant(k)));
 }
 function hasShovel() {
   const st = stageOf(levelIndex);
@@ -320,7 +333,7 @@ function openLevel(i) {
   levelIndex = i;
   const cards = cardsFor(i);
   if (!LEVELS[i].belt && cards.length > 6) {
-    mode = "pick"; pool = cards; chosen = LEVELS[i].lesson ? ["peashooter"] : []; sel = {}; shovel = false; return;
+    mode = "pick"; pool = cards; chosen = lessonLock(LEVELS[i]); sel = {}; shovel = false; return;
   }
   begin(cards);
 }
@@ -337,7 +350,7 @@ function begin(cards, again) {
   stones = (lv.stones || []).map(([col, row]) => ({ col, row }));
   craters = []; allies = []; riseAt = 0;
   snowT = 0; snow = [];
-  lesson = !!lv.lesson && !again && slots.some((q) => q.kind === "peashooter"); lessonT = 0;
+  lesson = !!lv.lesson && !again && lessonLock(lv).every((k) => slots.some((q) => q.kind === k)); lessonT = 0;
   if (lesson) sun = LESSON_SUN;
   guidePage = lv.night ? 1 : 0;
   sel = {}; shovel = false;
@@ -347,7 +360,7 @@ function begin(cards, again) {
 }
 function toggleCard(kind) {
   if (!pool.includes(kind)) return;
-  if (LEVELS[levelIndex].lesson && kind === "peashooter") return;
+  if (lessonLock(LEVELS[levelIndex]).includes(kind)) return;
   const at = chosen.indexOf(kind);
   if (at >= 0) chosen.splice(at, 1);
   else if (chosen.length < 6) chosen.push(kind);
@@ -581,9 +594,9 @@ function win() {
 function lessonPlant() { return plants.find((p) => p.col === LESSON_COL && p.row === LESSON_ROW); }
 // 1 pick the card, 2 plant it, 3 pick it again, 4 stack it, 5 watch the result.
 function lessonStep() {
-  const p = lessonPlant(), held = selectedKind() === "peashooter";
-  if (!p) return held ? 2 : 1;
-  if (p.kind === "peashooter") return held ? 4 : 3;
+  const L = lessonDef(), p = lessonPlant(), held = selectedKind();
+  if (!p) return held === "peashooter" ? 2 : 1;
+  if (p.kind === "peashooter") return held === L.second ? 4 : 3;
   return 5;
 }
 function endLesson(skipped) {
@@ -600,10 +613,11 @@ function tickLesson() {
   peas = peas.filter((pea) => pea.x < W + 8);
   if (lessonStep() !== 5) return;
   lessonT++;
-  if (lessonT === 40 || lessonT === 110) {
+  const L = lessonDef();
+  if (lessonT === 40 || (L.shots > 1 && lessonT === 110)) {
     const p = lessonPlant();
-    shoot(p, false); shoot(p, false);
-    peas[peas.length - 2].y -= 7; peas[peas.length - 1].y += 7;
+    shoot(p, L.ice);
+    if (L.shots > 1) { shoot(p, L.ice); peas[peas.length - 2].y -= 7; peas[peas.length - 1].y += 7; }
   }
   if (lessonT >= LESSON_SHOW) endLesson(false);
 }
@@ -612,7 +626,10 @@ function lessonPointer(x, y) {
   if (b) {
     if (b.act === "lessonSkip") endLesson(true);
     else if (b.act === "menu") mode = "map";
-    else if (b.act === "slot" && slots[b.i].kind === "peashooter" && lessonStep() < 5) sel = sel.slot === b.i ? {} : { slot: b.i };
+    else if (b.act === "slot" && lessonStep() < 5) {
+      const want = lessonStep() <= 2 ? "peashooter" : lessonDef().second;
+      if (slots[b.i].kind === want) sel = sel.slot === b.i ? {} : { slot: b.i };
+    }
     return;
   }
   const cell = cellAt(x, y), step = lessonStep();
@@ -622,7 +639,9 @@ function lessonPointer(x, y) {
   }
 }
 function drawLesson() {
-  const step = lessonStep(), at = slots.findIndex((q) => q.kind === "peashooter");
+  const L = lessonDef(), step = lessonStep();
+  const want = step <= 2 ? "peashooter" : L.second;
+  const at = slots.findIndex((q) => q.kind === want);
   const onCard = step === 1 || step === 3;
   const box = onCard ? packetRect(at) : { x: LAWN_X + LESSON_COL * CELL_W, y: LAWN_Y + LESSON_ROW * CELL_H, w: CELL_W, h: CELL_H };
   if (step < 5) {
@@ -640,17 +659,11 @@ function drawLesson() {
     fillStroke("#FFD54A", "#8A5A12", 3);
     ctx.restore();
   }
-  const text = [
-    "Let's fuse! " + tapWord() + " the Pea Popper card.",
-    "Plant it on the glowing square.",
-    "Now " + tapWord().toLowerCase() + " the Pea Popper card again.",
-    "Plant it on top of the first one.",
-    "Twin Popper! It fires two peas at once.",
-  ][step - 1];
+  const text = L.lines[step - 1].replace("{tap}", step === 1 ? tapWord() : tapWord().toLowerCase());
   const x = 330, y = 388, w = 520, h = 92;
   ctx.fillStyle = "#FFFBF0"; roundRect(x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = "#D99A16"; ctx.lineWidth = 3; ctx.stroke();
-  drawIcon("peashooter", x + 44, y + 40, 1.05); drawIcon("peashooter", x + 116, y + 40, 1.05); drawIcon("repeater", x + 192, y + 40, 1.15);
+  drawIcon("peashooter", x + 44, y + 40, 1.05); drawIcon(L.second, x + 116, y + 40, 1.05); drawIcon(L.result, x + 192, y + 40, 1.15);
   ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("+", x + 80, y + 48); ctx.fillText("=", x + 153, y + 48);
   ctx.textAlign = "left"; ctx.font = font(15);
@@ -1764,7 +1777,7 @@ function drawMap() {
     if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
 }
-const ALMANAC = [...UNLOCKS.filter(Boolean), ...FUSIONS.map((f) => f[2]).filter((k) => !UNLOCKS.includes(k))].filter((k) => NIGHT_READY || !NIGHT.has(k));
+const ALMANAC = [...new Set([...UNLOCKS.filter(Boolean), ...FUSIONS.map((f) => f[2])])].filter((k) => NIGHT_READY || dayPlant(k));
 function drawAlmanac() {
   buttons = [];
   ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
@@ -1824,7 +1837,7 @@ function drawPick() {
   });
   const hovered = hover && buttons.find((b) => b.act === "card" && hit(hover.x, hover.y, b));
   ctx.fillStyle = "#5A3A12"; ctx.font = font(14);
-  say(hovered ? describe(hovered.kind) : LEVELS[levelIndex].lesson ? "Pea Popper stays: this level teaches you to fuse it. Choose 5 more plants." : "Choose base plants. Fuse them on the lawn during the game.", W / 2, 440, W - 40);
+  say(hovered ? describe(hovered.kind) : LEVELS[levelIndex].lesson ? lessonLock(LEVELS[levelIndex]).map((k) => DEFS[k].name).join(" and ") + " stay: this level teaches you to fuse them. Choose the rest." : "Choose base plants. Fuse them on the lawn during the game.", W / 2, 440, W - 40);
   const ready = chosen.length === 6;
   ctx.fillStyle = ready ? "#3FAE3A" : "#8AA0A8";
   roundRect(W / 2 - 80, 466, 160, 48, 14); ctx.fill();
