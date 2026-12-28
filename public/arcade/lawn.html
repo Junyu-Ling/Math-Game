@@ -21,7 +21,7 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. The shovel digs a plant up. Click sun to collect it.</p>
+<p class="hint">Lawn Guard: 1-1 to 1-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Click a packet, then a square. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
@@ -42,8 +42,63 @@ const DEFS = {
   snowpea: { name: "Frost Pop", cost: 175, cd: 450, hp: 300 },
   chomper: { name: "Gulper", cost: 150, cd: 450, hp: 300 },
   repeater: { name: "Twin Popper", cost: 200, cd: 450, hp: 300 },
+  sunpopper: { name: "Sunflower Popper", cost: 150, cd: 450, hp: 300 },
+  icecherry: { name: "Ice Cherry", cost: 175, cd: 3000, hp: 300 },
+  frostnut: { name: "Frost Nut", cost: 125, cd: 1800, hp: 4000 },
+  cherrytrap: { name: "Cherry Trap", cost: 100, cd: 1800, hp: 300 },
+  triple: { name: "Triple Popper", cost: 275, cd: 450, hp: 300 },
+  firepopper: { name: "Fire Popper", cost: 200, cd: 450, hp: 300 },
+  rainbow: { name: "Rainbow Bloom", cost: 100, cd: 900, hp: 300 },
+  magnet: { name: "Magnet Plant", cost: 100, cd: 900, hp: 300 },
+  snowbloom: { name: "Snow Bloom", cost: 125, cd: 900, hp: 300 },
+  spikenut: { name: "Spike Nut", cost: 100, cd: 1800, hp: 3000 },
 };
 const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper", "repeater"];
+const EXTRA = ["sunpopper", "icecherry", "frostnut", "cherrytrap", "triple", "firepopper", "rainbow", "magnet", "snowbloom", "spikenut"];
+const INFO = {
+  peashooter: "Shoots peas down its row.",
+  sunflower: "Produces sun.",
+  cherry: "Explodes in a 3x3 area.",
+  wallnut: "Tough wall that blocks walkers.",
+  potato: "Arms in 15 seconds, then blasts one walker.",
+  snowpea: "Shoots peas that slow walkers.",
+  chomper: "Swallows a nearby walker, then chews.",
+  repeater: "Fires two peas in a row.",
+  sunpopper: "Produces sun and shoots peas.",
+  icecherry: "Explodes and slows every walker on the lawn.",
+  frostnut: "Tough wall that slows walkers biting it.",
+  cherrytrap: "Arms in 5 seconds, then explodes in a 3x3 area.",
+  triple: "Shoots its row and both neighboring rows.",
+  firepopper: "Shoots fire peas with double damage.",
+  rainbow: "Produces two suns at a time.",
+  magnet: "Removes cones and buckets from nearby walkers.",
+  snowbloom: "Produces sun and slows nearby walkers.",
+  spikenut: "Damages walkers that bite it.",
+};
+const FUSIONS = [
+  ["sunflower", "peashooter", "sunpopper"],
+  ["snowpea", "cherry", "icecherry"],
+  ["snowpea", "wallnut", "frostnut"],
+  ["cherry", "potato", "cherrytrap"],
+  ["repeater", "peashooter", "triple"],
+  ["peashooter", "cherry", "firepopper"],
+  ["sunflower", "sunflower", "rainbow"],
+  ["snowpea", "sunflower", "snowbloom"],
+  ["wallnut", "wallnut", "spikenut"],
+];
+function fusionOf(a, b) {
+  const f = FUSIONS.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  return f ? f[2] : null;
+}
+const PRODUCERS = { sunflower: 1, sunpopper: 1, rainbow: 2, snowbloom: 1 };
+const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "firepopper"]);
+const NUTS = new Set(["wallnut", "frostnut", "spikenut"]);
+const plantSprites = {};
+for (const kind of Object.keys(DEFS)) {
+  const img = new Image();
+  img.src = "/arcade/lawn/" + kind + ".png";
+  plantSprites[kind] = img;
+}
 const ZDEF = {
   // Original PvZ numbers: body 270 HP, pea 20 damage, cone 370 and bucket 1100 armor on top.
   zombie: { hp: 270, armor: 0, speed: 0.32 },
@@ -67,7 +122,7 @@ const LEVELS = [
   { id: "1-7", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
   { id: "1-8", sun: 50, sky: 6 * 60, note: "Twin Popper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-9", sun: 50, sky: 6 * 60, note: "Your seeds", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "sunflower", "wallnut", "cherry", "peashooter", "wallnut", "potato", "repeater"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
+  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "sunflower", "wallnut", "cherry", "sunpopper", "wallnut", "potato", "repeater", "firepopper", "frostnut", "triple", "spikenut", "icecherry", "magnet"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
   { id: "FUN NO WAIT", endless: true, casual: true, nocd: true, sun: 150, sky: 6 * 60, note: "Fun", waves: [] },
@@ -130,7 +185,10 @@ function blip(freq, dur, type) {
 function cardsFor(i) {
   const lv = LEVELS[i];
   if (lv.belt) return lv.belt.slice();
-  return ORDER.slice(0, Math.min(ORDER.length, i + 1));
+  const base = ORDER.slice(0, Math.min(ORDER.length, i + 1));
+  if (i === 7) return base.concat(EXTRA.slice(0, 5));
+  if (i >= 8) return base.concat(EXTRA);
+  return base;
 }
 function persist() {
   try { localStorage.setItem(SAVE, String(unlocked)); } catch (e) {}
@@ -178,17 +236,25 @@ function addPlant(kind, col, row) {
     y: LAWN_Y + row * CELL_H + 6,
     hp: DEFS[kind].hp, max: DEFS[kind].hp,
     // Every sunflower runs its own clock: its own first-sun delay, then its own jittered 24s cycle.
-    t: 0, next: kind === "sunflower" ? sunDelay(true) : 20,
+    t: 0, next: PRODUCERS[kind] ? sunDelay(true) : 20,
     armed: false, chew: 0, twin: 0, gone: false,
   });
   blip(520, 0.06, "triangle");
 }
+function selectedKind() {
+  if (sel.belt != null) return belt[sel.belt] || null;
+  const slot = slots[sel.slot];
+  return slot ? slot.kind : null;
+}
 function place(col, row) {
-  if (plants.some((p) => p.col === col && p.row === row && p.hp > 0 && !p.gone)) return false;
+  const existing = plants.find((p) => p.col === col && p.row === row && p.hp > 0 && !p.gone);
+  const kind = selectedKind();
+  if (!kind) return false;
+  const fused = existing ? fusionOf(existing.kind, kind) : null;
+  if (existing && !fused) return false;
   if (sel.belt != null) {
-    const item = belt[sel.belt];
-    if (!item) return false;
-    addPlant(item, col, row);
+    if (existing) plants = plants.filter((p) => p !== existing);
+    addPlant(fused || kind, col, row);
     belt.splice(sel.belt, 1);
     sel = {};
     return true;
@@ -202,7 +268,12 @@ function place(col, row) {
     sun -= def.cost;
   }
   slot.cd = lv.nocd ? 0 : def.cd;
-  addPlant(slot.kind, col, row);
+  if (existing) plants = plants.filter((p) => p !== existing);
+  addPlant(fused || kind, col, row);
+  if (fused) {
+    banner = "FUSION: " + DEFS[fused].name.toUpperCase();
+    bannerT = 60;
+  }
   sel = {};
   return true;
 }
@@ -252,8 +323,8 @@ function hurt(z, dmg) {
   if (!z.headLost && z.hp > 0 && before > headAt && z.hp <= headAt) dropHead(z);
   if (z.hp <= 0) z.alive = false;
 }
-function explode(col, row, dmg) {
-  fx.push({ x: LAWN_X + col * CELL_W + CELL_W / 2, y: LAWN_Y + row * CELL_H + CELL_H / 2, life: 16 });
+function explode(col, row, dmg, ice) {
+  fx.push({ x: LAWN_X + col * CELL_W + CELL_W / 2, y: LAWN_Y + row * CELL_H + CELL_H / 2, life: 16, ice: !!ice });
   blip(90, 0.18, "sawtooth");
   for (const z of zombies) {
     if (!z.alive) continue;
@@ -261,8 +332,9 @@ function explode(col, row, dmg) {
     if (Math.abs(c - col) <= 1 && Math.abs(z.row - row) <= 1) hurt(z, dmg);
   }
 }
-function shoot(p, ice) {
-  peas.push({ x: p.x + 48, y: p.y + 22, row: p.row, ice: !!ice, dead: false });
+function shoot(p, ice, row = p.row) {
+  const fire = p.kind === "firepopper";
+  peas.push({ x: p.x + 48, y: LAWN_Y + row * CELL_H + 28, row, ice: !!ice, fire, dmg: fire ? 40 : 20, dead: false });
   blip(ice ? 880 : 740, 0.03, "square");
 }
 function biting(z, p) {
@@ -327,21 +399,45 @@ function tick() {
   for (const p of plants) {
     if (p.gone || p.hp <= 0) continue;
     p.t++;
-    if (p.kind === "sunflower" && p.t >= p.next) {
+    if (PRODUCERS[p.kind] && p.t >= p.next) {
       if (!lv.fun) {
-        spawnSun(p.x + 16, p.y - 6, false);
-        suns[suns.length - 1].rest = true;
+        for (let n = 0; n < PRODUCERS[p.kind]; n++) {
+          spawnSun(p.x + 16 + (n ? 30 : 0), p.y - 6 - n * 12, false);
+          suns[suns.length - 1].rest = true;
+        }
       }
       p.next = p.t + sunDelay(false);
     }
-    if (p.kind === "peashooter" || p.kind === "snowpea" || p.kind === "repeater") {
-      const threat = zombies.some((z) => z.alive && z.row === p.row && z.x > p.x - 10);
-      if (threat && p.t >= p.next) {
-        shoot(p, p.kind === "snowpea");
+    if (SHOOTERS.has(p.kind)) {
+      const rows = p.kind === "triple" ? [p.row - 1, p.row, p.row + 1].filter((r) => r >= 0 && r < ROWS) : [p.row];
+      const threat = zombies.some((z) => z.alive && rows.includes(z.row) && z.x > p.x - 10);
+      const timer = PRODUCERS[p.kind] ? "nextShot" : "next";
+      if (threat && p.t >= (p[timer] || 0)) {
+        for (const row of rows) shoot(p, p.kind === "snowpea", row);
         if (p.kind === "repeater") p.twin = 9;
-        p.next = p.t + 90;
+        p[timer] = p.t + 90;
       }
       if (p.twin > 0) { p.twin--; if (p.twin === 0) shoot(p, false); }
+    }
+    if (p.kind === "icecherry" && p.t >= 72) {
+      p.gone = true;
+      explode(p.col, p.row, 1800, true);
+      for (const z of zombies) if (z.alive) z.chill = 10 * 60;
+    }
+    if (p.kind === "cherrytrap" && !p.armed && p.t >= 5 * 60) p.armed = true;
+    if (p.kind === "snowbloom" && p.t % 60 === 0) {
+      for (const z of zombies) {
+        if (z.alive && Math.abs(z.row - p.row) <= 1 && Math.abs(z.x - p.x) <= CELL_W * 2.5) z.chill = Math.max(z.chill, 120);
+      }
+    }
+    if (p.kind === "magnet" && p.t >= p.next) {
+      const target = zombies.find((z) => z.alive && z.armor > 0 && Math.abs(z.row - p.row) <= 1 && Math.abs(z.x - p.x) <= CELL_W * 3.5);
+      if (target) {
+        target.armor = 0;
+        p.next = p.t + 5 * 60;
+        fx.push({ x: target.x + 20, y: LAWN_Y + target.row * CELL_H + 30, life: 12, small: true });
+        blip(980, 0.08, "triangle");
+      }
     }
     if (p.kind === "cherry" && p.t >= 72) { p.gone = true; explode(p.col, p.row, 1800); }
     if (p.kind === "potato" && !p.armed && p.t >= 15 * 60) p.armed = true;
@@ -359,7 +455,7 @@ function tick() {
     if (pea.x > W + 8) { pea.dead = true; continue; }
     const z = zombies.find((z) => z.alive && z.row === pea.row && pea.x > z.x + 4 && pea.x < z.x + 40);
     if (z) {
-      hurt(z, 20);
+      hurt(z, pea.dmg || 20);
       if (pea.ice) z.chill = 10 * 60;
       pea.dead = true;
     }
@@ -369,16 +465,24 @@ function tick() {
     if (!z.alive) { z.deadT++; continue; }
     if (z.chill > 0) z.chill--;
     if (z.flash > 0) z.flash--;
-    const mine = plants.find((p) => p.kind === "potato" && p.armed && !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+    const mine = plants.find((p) => (p.kind === "potato" || p.kind === "cherrytrap") && p.armed && !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (mine) {
-      hurt(z, 1800);
       mine.gone = true;
-      fx.push({ x: mine.x + 28, y: mine.y + 30, life: 14 });
-      blip(110, 0.14, "sawtooth");
+      if (mine.kind === "cherrytrap") explode(mine.col, mine.row, 1800);
+      else {
+        hurt(z, 1800);
+        fx.push({ x: mine.x + 28, y: mine.y + 30, life: 14 });
+        blip(110, 0.14, "sawtooth");
+      }
       continue;
     }
     const victim = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (victim) {
+      if (victim.kind === "frostnut") z.chill = Math.max(z.chill, 120);
+      if (victim.kind === "spikenut" && t % 60 === 0) {
+        hurt(z, 40);
+        if (!z.alive) continue;
+      }
       z.bite++;
       if (z.bite >= (z.chill > 0 ? 100 : 60)) {
         z.bite = 0;
@@ -476,238 +580,30 @@ function leaf(x, y, a, fill) {
   ctx.beginPath(); ctx.ellipse(x, y, 6.5, 3.2, a, 0, 7); fillStroke(fill || "#5ED069");
 }
 function drawIcon(kind, x, y, s) {
+  const img = plantSprites[kind];
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const k = Math.min(43 * s / img.naturalWidth, 43 * s / img.naturalHeight);
+  const w = img.naturalWidth * k, h = img.naturalHeight * k;
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s, s);
-  ctx.lineJoin = "round"; ctx.lineCap = "round";
-  if (kind === "sunflower") {
-    roundRect(-2.5, 8, 5, 14, 2); fillStroke("#52C25A");
-    leaf(-9, 16, -0.6); leaf(9, 16, 0.6);
-    ctx.save();
-    ctx.translate(Math.sin(iconT / 22) * 0.5, -1);
-    for (let i = 0; i < 10; i++) {
-      ctx.save(); ctx.rotate(i / 10 * Math.PI * 2 + 0.15);
-      ctx.beginPath(); ctx.ellipse(0, -11.5, 4.3, 6, 0, 0, 7); fillStroke("#FFB927", "#D9890F");
-      ctx.restore();
-    }
-    for (let i = 0; i < 10; i++) {
-      ctx.save(); ctx.rotate(i / 10 * Math.PI * 2 + 0.15 + Math.PI / 10);
-      ctx.beginPath(); ctx.ellipse(0, -10.5, 4.2, 5.4, 0, 0, 7); fillStroke("#FFE156", "#E8A317");
-      ctx.restore();
-    }
-    ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); fillStroke(radial(-3, -4, 1, 0, 0, 10, "#D9985A", "#9A6232"), "#6A3E1B");
-    cuteEyes(0, -1.5, 3.2, 1.5, 0);
-    cuteBlush(0, 2.4, 5.6, 1.8);
-    smile(0, 2.2, 2.3, false);
-    ctx.restore();
-  } else if (kind === "peashooter" || kind === "snowpea" || kind === "repeater") {
-    const ice = kind === "snowpea", rep = kind === "repeater";
-    const c1 = ice ? "#E6FAFF" : rep ? "#C9F06A" : "#E0F980";
-    const c2 = ice ? "#5EB8EA" : rep ? "#3F9A2A" : "#72BC2A";
-    const line = ice ? "#1D5F8A" : rep ? "#134510" : "#1B5A12";
-    const hole = ice ? "#082A44" : "#0F2E0B";
-    const stem = ice ? "#4FB4CF" : "#62B52E";
-    const lf = ice ? "#69CDE4" : "#7AD040";
-    const lfDark = ice ? "#3A97B8" : "#4D9E22";
-    // curved stalk
-    ctx.beginPath(); ctx.moveTo(-1, 6); ctx.bezierCurveTo(-6, 11, 4, 14, 0, 20);
-    ctx.strokeStyle = line; ctx.lineWidth = 6.6; ctx.stroke();
-    ctx.strokeStyle = stem; ctx.lineWidth = 4.1; ctx.stroke();
-    // two big base leaves
-    for (const sx of [-1, 1]) {
-      ctx.save(); ctx.translate(sx * 8.8, 19.2); ctx.rotate(sx * 0.34);
-      ctx.beginPath(); ctx.ellipse(0, 0, 10.4, 5.2, 0, 0, 7);
-      fillStroke(radial(-3 * sx, -2, 1, 0, 0, 11, lf, lfDark), line, 1.5);
-      ctx.strokeStyle = lfDark; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(-7, 0.4); ctx.quadraticCurveTo(0, -1.4, 7, 0.4); ctx.stroke();
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.translate(0, Math.sin(iconT / 16) * 0.8);
-    // crest: one big curled leaf (peas) or ice shards (snow pea)
-    if (ice) {
-      for (const [dx, dy, k, a] of [[-9, -14, 0.8, -0.5], [-4, -18.5, 1.1, -0.1], [2, -15.5, 0.8, 0.35]]) {
-        ctx.save(); ctx.translate(dx, dy); ctx.rotate(a);
-        ctx.beginPath(); ctx.moveTo(0, -6 * k); ctx.lineTo(3 * k, 0); ctx.lineTo(0, 4 * k); ctx.lineTo(-3 * k, 0); ctx.closePath();
-        fillStroke("#E8FBFF", "#2F86B3", 1.2);
-        ctx.restore();
-      }
-    } else {
-      ctx.beginPath(); ctx.moveTo(-5, -12); ctx.bezierCurveTo(-18, -12, -21, -22, -13, -27); ctx.bezierCurveTo(-6, -23, -3, -17, -5, -12); ctx.closePath();
-      fillStroke(radial(-12, -22, 1, -10, -19, 10, "#9BE25A", lfDark), line, 1.6);
-      ctx.strokeStyle = lfDark; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(-6, -13); ctx.quadraticCurveTo(-11, -17, -13, -25); ctx.stroke();
-      if (rep) {
-        ctx.beginPath(); ctx.moveTo(-1, -15); ctx.bezierCurveTo(-3, -22, 3, -26, 8, -23); ctx.bezierCurveTo(7, -18, 3, -15, -1, -15); ctx.closePath();
-        fillStroke(radial(2, -21, 1, 3, -20, 8, "#9BE25A", lfDark), line, 1.5);
-      }
-    }
-    // barrel
-    const sy = -2;
-    const bg = ctx.createLinearGradient(0, sy - 7, 0, sy + 7);
-    bg.addColorStop(0, c1); bg.addColorStop(1, c2);
-    ctx.beginPath(); ctx.moveTo(3, sy - 6.4); ctx.lineTo(14, sy - 6.8); ctx.lineTo(14, sy + 6.8); ctx.lineTo(3, sy + 6.4); ctx.closePath();
-    fillStroke(bg, line, 1.7);
-    // lip + dark mouth of the barrel
-    ctx.beginPath(); ctx.ellipse(14.2, sy, 4.9, 7.4, 0, 0, 7); fillStroke(radial(12.5, sy - 3, 1, 14.2, sy, 8, c1, c2), line, 1.7);
-    ctx.beginPath(); ctx.ellipse(14.8, sy, 3.3, 5.3, 0, 0, 7); ctx.fillStyle = hole; ctx.fill();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.beginPath(); ctx.ellipse(13.6, sy - 2.6, 1.3, 2, 0, 0, 7); ctx.fill();
-    // big round head
-    ctx.beginPath(); ctx.arc(-1, -4, 13.2, 0, 7);
-    fillStroke(radial(-6.5, -10.5, 1.5, -1, -4, 16, c1, c2), line, 1.9);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
-    ctx.beginPath(); ctx.ellipse(-6.4, -10.8, 4.2, 2.4, -0.7, 0, 7); ctx.fill();
-    // wide, shiny eyes looking down the barrel
-    for (const ex of [1.8, 8.4]) {
-      ctx.beginPath(); ctx.ellipse(ex, -9.8, 3.2, 4.4, 0, 0, 7); fillStroke("#fff", line, 1.3);
-      dot(ex + 1.1, -9, 2, "#14240F"); dot(ex + 0.5, -10.2, 0.8, "#fff");
-    }
-    if (rep) {
-      ctx.strokeStyle = line; ctx.lineWidth = 1.9;
-      ctx.beginPath(); ctx.moveTo(-1.2, -15.6); ctx.lineTo(4.6, -13.6); ctx.moveTo(6, -13.8); ctx.lineTo(11.4, -16); ctx.stroke();
-    }
-    cuteBlush(-7.4, -0.8, 0, 2.2);
-    ctx.restore();
-  } else if (kind === "cherry") {
-    ctx.strokeStyle = "#3F8F34"; ctx.lineWidth = 2; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-6.5, -4); ctx.quadraticCurveTo(-5, -13, 3, -15);
-    ctx.moveTo(6.5, -3); ctx.quadraticCurveTo(8, -12, 3, -15); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(8, -15, 5.2, 2.7, -0.35, 0, 7); fillStroke("#5ED069");
-    const bounce = Math.sin(iconT / 9) * 0.6;
-    for (const [cx, cy] of [[-6.5, 4 + bounce], [6.5, 5 - bounce]]) {
-      ctx.beginPath(); ctx.arc(cx, cy, 8.8, 0, 7);
-      fillStroke(radial(cx - 3, cy - 3.5, 1, cx, cy, 10, "#FF8C95", "#D81F3B"), "#8E1428");
-      ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-      ctx.beginPath(); ctx.ellipse(cx - 3.8, cy - 4.2, 2.3, 1.5, -0.6, 0, 7); ctx.fill();
-      cuteEyes(cx, cy + 0.2, 2.9, 1.6, 0);
-      cuteBlush(cx, cy + 4.2, 4.6, 1.5);
-      smile(cx, cy + 4, 1.7, false);
-    }
-  } else if (kind === "wallnut") {
-    ctx.beginPath(); ctx.ellipse(0, 1, 13.6, 16, 0, 0, 7);
-    fillStroke(radial(-5.5, -8, 2, 0, 1, 19, "#FADF9E", "#C98A3A"), "#6E4018", 1.9);
-    ctx.strokeStyle = "rgba(110, 64, 24, 0.4)"; ctx.lineWidth = 1.2; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.ellipse(0, 1, 9.6, 13, 0, 2.35, 3.95); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(0, 1, 9.6, 13, 0, 5.25, 7.05); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-3, -14); ctx.quadraticCurveTo(-1, -12, -2.5, -10); ctx.moveTo(4, 13); ctx.quadraticCurveTo(2.5, 11, 4.4, 9); ctx.stroke();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-    ctx.beginPath(); ctx.ellipse(-6.4, -9, 3.1, 2, -0.7, 0, 7); ctx.fill();
-    for (const ex of [-4.8, 4.8]) {
-      ctx.beginPath(); ctx.ellipse(ex, -3, 3.8, 4.6, 0, 0, 7); fillStroke("#fff", "#4A2A0C", 1.3);
-      dot(ex + 0.5, -2.4, 2.2, "#1C1008"); dot(ex - 0.3, -3.6, 0.9, "#fff");
-    }
-    if (iconMood >= 1) {
-      ctx.strokeStyle = "#4A2A0C"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(-8.6, -9.6); ctx.lineTo(-2.6, -8); ctx.moveTo(8.6, -9.6); ctx.lineTo(2.6, -8); ctx.stroke();
-    }
-    cuteBlush(0, 4.6, 8.6, 2.4);
-    if (iconMood >= 2) {
-      ctx.beginPath(); ctx.ellipse(0, 8.6, 2.4, 1.8, 0, 0, 7); ctx.fillStyle = "#5A1E1E"; ctx.fill();
-      ctx.beginPath(); ctx.moveTo(11, -10); ctx.quadraticCurveTo(14, -5, 11, -3.5); ctx.quadraticCurveTo(8, -5, 11, -10);
-      fillStroke("#BDEBFF", "#4A93C2", 1);
-    } else if (iconMood === 1) smile(0, 7.4, 3, false);
-    else {
-      ctx.beginPath(); ctx.moveTo(-4.6, 5.8); ctx.quadraticCurveTo(0, 12, 4.6, 5.8); ctx.closePath();
-      fillStroke("#6A2B2B", "#4A2A0C", 1.1);
-      ctx.beginPath(); ctx.ellipse(0, 9, 2.4, 1.3, 0, 0, 7); ctx.fillStyle = "#FF8FA6"; ctx.fill();
-    }
-  } else if (kind === "potato") {
-    ctx.beginPath(); ctx.ellipse(0, 4, 13.4, 10.6, 0, 0, 7);
-    fillStroke(radial(-4.5, -1.5, 2, 0, 4, 16, "#F0CC8C", "#B47C42"), "#6A3F1C", 1.8);
-    dot(-8, 0.5, 1.2, "#8E5C2C"); dot(8.4, -0.4, 1.1, "#8E5C2C"); dot(6.4, 11, 1.1, "#8E5C2C"); dot(-6.6, 11, 1, "#8E5C2C");
-    ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
-    ctx.beginPath(); ctx.ellipse(-6.4, -1.8, 3, 1.7, -0.5, 0, 7); ctx.fill();
-    roundRect(-1.4, -9, 2.8, 4.6, 1); fillStroke("#6A3F1C", "#3F2410", 1);
-    dot(0, -10.8, 3.8, (Math.floor(iconT / 12) % 2) ? "#FF4D4D" : "#FFA6A6");
-    ctx.beginPath(); ctx.arc(0, -10.8, 3.8, 0, 7); ctx.strokeStyle = "#8E1428"; ctx.lineWidth = 1.2; ctx.stroke();
-    dot(-1.2, -12, 1.1, "rgba(255,255,255,0.8)");
-    for (const ex of [-4.4, 4.4]) {
-      ctx.beginPath(); ctx.ellipse(ex, 2.4, 3.2, 3.9, 0, 0, 7); fillStroke("#fff", "#3F2410", 1.2);
-      dot(ex + 0.5, 3, 1.9, "#1C1008"); dot(ex - 0.2, 2, 0.7, "#fff");
-    }
-    cuteBlush(0, 7.6, 8.4, 2.1);
-    ctx.beginPath(); ctx.moveTo(-4.4, 6.6); ctx.quadraticCurveTo(0, 11.4, 4.4, 6.6); ctx.closePath(); fillStroke("#5C2424", "#3F2410", 1);
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.rect(-3.2, 6.7, 2.2, 1.8); ctx.rect(1, 6.7, 2.2, 1.8); ctx.fill();
-  } else if (kind === "chomper") {
-    const chew = iconMood === 3;
-    const open = chew ? 0 : 0.36 + Math.sin(iconT / 9) * 0.05;
-    const pl = "#35125F", p1 = "#CFA0FF", p2 = "#7A32C4";
-    // stalk
-    ctx.beginPath(); ctx.moveTo(-4, 9); ctx.bezierCurveTo(-9, 14, 3, 15, -1, 20);
-    ctx.strokeStyle = "#1B5A12"; ctx.lineWidth = 6.6; ctx.stroke();
-    ctx.strokeStyle = "#62B52E"; ctx.lineWidth = 4.1; ctx.stroke();
-    for (const sx of [-1, 1]) {
-      ctx.save(); ctx.translate(sx * 8.8, 19.2); ctx.rotate(sx * 0.34);
-      ctx.beginPath(); ctx.ellipse(0, 0, 10.4, 5.2, 0, 0, 7);
-      fillStroke(radial(-3 * sx, -2, 1, 0, 0, 11, "#7AD040", "#4D9E22"), "#1B5A12", 1.5);
-      ctx.strokeStyle = "#4D9E22"; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(-7, 0.4); ctx.quadraticCurveTo(0, -1.4, 7, 0.4); ctx.stroke();
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.translate(-9, 4 + Math.sin(iconT / 18) * 0.8); ctx.rotate(-0.32);
-    const lo = open * 0.95;
-    // mouth cavity
-    ctx.beginPath(); ctx.moveTo(0, 0);
-    ctx.lineTo(24 * Math.cos(-open), 24 * Math.sin(-open));
-    ctx.quadraticCurveTo(31, 0, 23 * Math.cos(lo), 23 * Math.sin(lo)); ctx.closePath();
-    fillStroke("#F7CFE8", pl, 1.4);
-    // tongue
-    if (open > 0.1) {
-      ctx.beginPath(); ctx.ellipse(11, 3.2, 8, 2.4, lo * 0.5, 0, 7); ctx.fillStyle = "#FF7FA6"; ctx.fill();
-    }
-    // lower jaw
-    ctx.save(); ctx.rotate(lo);
-    ctx.beginPath(); ctx.moveTo(-1, -0.5); ctx.lineTo(24, -0.5); ctx.bezierCurveTo(25, 9, 15, 14, 6, 12); ctx.quadraticCurveTo(-3, 10, -1, -0.5); ctx.closePath();
-    fillStroke(radial(8, 10, 1, 10, 6, 14, p1, p2), pl, 1.8);
-    ctx.fillStyle = "#FFF8E6"; ctx.strokeStyle = pl; ctx.lineWidth = 0.9;
-    for (const tx of [6, 12, 18]) { ctx.beginPath(); ctx.moveTo(tx - 2.3, -0.4); ctx.lineTo(tx + 2.3, -0.4); ctx.lineTo(tx, -4.4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.restore();
-    // upper jaw / dome
-    ctx.save(); ctx.rotate(-open);
-    ctx.beginPath(); ctx.moveTo(-2, 1); ctx.bezierCurveTo(-5, -20, 22, -25, 26, -3); ctx.quadraticCurveTo(27, 1.4, 24, 1.8); ctx.lineTo(-2, 1.8); ctx.closePath();
-    fillStroke(radial(7, -17, 2, 10, -9, 22, p1, p2), pl, 1.9);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-    ctx.beginPath(); ctx.ellipse(5, -17, 4.6, 2.2, -0.5, 0, 7); ctx.fill();
-    ctx.fillStyle = "#FFF8E6"; ctx.strokeStyle = pl; ctx.lineWidth = 0.9;
-    for (const tx of [4, 9.5, 15, 20.5]) { ctx.beginPath(); ctx.moveTo(tx - 2.4, 1.6); ctx.lineTo(tx + 2.4, 1.6); ctx.lineTo(tx, 6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    // crest spikes
-    for (const [sx, sy, a] of [[2, -15, -0.6], [9, -20.4, -0.15], [16.5, -20, 0.35]]) {
-      ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
-      ctx.beginPath(); ctx.moveTo(-2.4, 1); ctx.lineTo(0, -5); ctx.lineTo(2.4, 1); ctx.closePath(); fillStroke("#C9F08A", "#2F6A18", 1);
-      ctx.restore();
-    }
-    // eyes
-    for (const ex of [8.4, 16.2]) {
-      if (chew) {
-        ctx.strokeStyle = pl; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ex - 3, -9); ctx.quadraticCurveTo(ex, -13, ex + 3, -9); ctx.stroke();
-      } else {
-        ctx.beginPath(); ctx.ellipse(ex, -10.5, 3.3, 4.2, 0, 0, 7); fillStroke("#fff", pl, 1.3);
-        dot(ex + 1, -9.8, 2.1, "#1A0A2A"); dot(ex + 0.3, -11.2, 0.8, "#fff");
-      }
-    }
-    ctx.restore();
-    ctx.restore();
-  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, x - w / 2, y + 21 * s - h, w, h);
   ctx.restore();
 }
 function drawPlant(p) {
-  const bob = p.kind === "wallnut" ? 0 : Math.sin(p.t / 18) * 1;
+  const nut = NUTS.has(p.kind);
+  const bob = nut ? 0 : Math.sin(p.t / 18) * 1;
   iconT = p.t + 1;
   iconMood = 0;
-  if (p.kind === "wallnut") iconMood = p.hp < p.max * 0.33 ? 2 : p.hp < p.max * 0.66 ? 1 : 0;
-  if (p.kind === "chomper" && p.chew > 0) iconMood = 3;
   ctx.save();
   ctx.translate(p.x + 26, p.y + 28 + bob);
   ctx.fillStyle = "rgba(40, 80, 20, 0.18)";
-  ctx.beginPath(); ctx.ellipse(0, 31, 17, 5, 0, 0, 7); ctx.fill();
-  const sq = p.kind === "wallnut" ? 0 : Math.sin(p.t / 14) * 0.022;
+  ctx.beginPath(); ctx.ellipse(0, 31, 23, 5, 0, 0, 7); ctx.fill();
+  const sq = nut ? 0 : Math.sin(p.t / 14) * 0.022;
   ctx.translate(0, 28); ctx.scale(1 - sq, 1 + sq); ctx.translate(0, -28);
-  if (p.kind === "sunflower") {
-    // This flower's own sun is about to pop: it glows, so each one visibly keeps its own clock.
+  if (PRODUCERS[p.kind] && !LEVELS[levelIndex].fun) {
     const left = p.next - p.t;
-    if (!LEVELS[levelIndex].fun && left > 0 && left < 120) {
+    if (left > 0 && left < 120) {
       const k = 1 - left / 120;
       ctx.save();
       ctx.globalAlpha = 0.25 + 0.4 * k * (0.6 + 0.4 * Math.sin(p.t / 4));
@@ -716,34 +612,26 @@ function drawPlant(p) {
       ctx.fill();
       ctx.restore();
     }
-    drawIcon("sunflower", 0, 3, 1.5);
   }
-  else if (p.kind === "cherry") drawIcon("cherry", 0, 2, 1.6);
-  else if (p.kind === "wallnut") {
-    drawIcon("wallnut", 0, 0, 1.7);
+  const trap = p.kind === "potato" || p.kind === "cherrytrap";
+  const chewing = p.kind === "chomper" && p.chew > 0;
+  ctx.save();
+  if (trap && !p.armed) ctx.globalAlpha = 0.72;
+  drawIcon(p.kind, 0, chewing ? -2 : -4, 1.55);
+  ctx.restore();
+  if (trap && !p.armed) {
+    ctx.fillStyle = "#fff"; ctx.font = "700 11px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("z", 22 + Math.sin(p.t / 20) * 2, -18 - (p.t % 60) / 6);
+  }
+  if (nut && p.hp < p.max * 0.66) {
     ctx.strokeStyle = "#5A3010"; ctx.lineWidth = 2; ctx.lineCap = "round";
-    if (p.hp < p.max * 0.66) { ctx.beginPath(); ctx.moveTo(-9, -14); ctx.lineTo(-3, -6); ctx.lineTo(-7, 2); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(-9, -14); ctx.lineTo(-3, -6); ctx.lineTo(-7, 2); ctx.stroke();
     if (p.hp < p.max * 0.33) { ctx.beginPath(); ctx.moveTo(10, -10); ctx.lineTo(4, 0); ctx.lineTo(8, 10); ctx.stroke(); }
-  } else if (p.kind === "potato") {
-    if (!p.armed) {
-      ctx.beginPath(); ctx.ellipse(0, 12, 17, 8.5, 0, 0, 7);
-      fillStroke(radial(-5, 8, 2, 0, 12, 18, "#B07840", "#7A4A24"), "#52301A", 1.6);
-      dot(-8, 11, 1.5, "#5C3A1E"); dot(9, 13, 1.4, "#5C3A1E");
-      ctx.strokeStyle = "#46B552"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(0, 6); ctx.quadraticCurveTo(1, 0, 0, -4); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(-4, -5, 4.2, 2.2, -0.5, 0, 7); fillStroke("#5ED069", OL, 1.1);
-      ctx.beginPath(); ctx.ellipse(4, -6, 4.2, 2.2, 0.5, 0, 7); fillStroke("#5ED069", OL, 1.1);
-      ctx.save(); ctx.translate(0, 11); ctx.scale(1.2, 1.2); cuteEyes(0, 0, 4.4, 1.7, 0, true); ctx.restore();
-      ctx.fillStyle = "#fff"; ctx.font = "700 11px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("z", 15 + Math.sin(p.t / 20) * 2, 0 - (p.t % 60) / 6);
-    } else drawIcon("potato", 0, 0, 1.8);
-  } else if (p.kind === "chomper") {
-    drawIcon("chomper", 0, p.chew > 0 ? 5 : 1, 1.7);
-    if (p.chew > 0) {
-      ctx.fillStyle = "rgba(42, 16, 48, 0.55)"; roundRect(-16, 30, 32, 4, 2); ctx.fill();
-      ctx.fillStyle = "#E6B1FF"; roundRect(-16, 30, 32 * (1 - p.chew / (42 * 60)), 4, 2); ctx.fill();
-    }
-  } else drawIcon(p.kind, 0, 3, 1.55);
+  }
+  if (chewing) {
+    ctx.fillStyle = "rgba(42, 16, 48, 0.55)"; roundRect(-16, 30, 32, 4, 2); ctx.fill();
+    ctx.fillStyle = "#E6B1FF"; roundRect(-16, 30, 32 * (1 - p.chew / (42 * 60)), 4, 2); ctx.fill();
+  }
   ctx.restore();
   iconT = 0; iconMood = 0;
 }
@@ -905,7 +793,7 @@ function drawPea(pea) {
   ctx.save();
   ctx.translate(pea.x, pea.y);
   ctx.beginPath(); ctx.arc(0, 0, 5.6, 0, 7);
-  fillStroke(radial(-1.6, -1.8, 0.6, 0, 0, 6.5, pea.ice ? "#F4FDFF" : "#C8F7A8", pea.ice ? "#6CC4EE" : "#4CC043"), pea.ice ? "#2A7FAE" : "#2A7A30", 1.2);
+  fillStroke(radial(-1.6, -1.8, 0.6, 0, 0, 6.5, pea.ice ? "#F4FDFF" : pea.fire ? "#FFF3A0" : "#C8F7A8", pea.ice ? "#6CC4EE" : pea.fire ? "#FF7A1A" : "#4CC043"), pea.ice ? "#2A7FAE" : pea.fire ? "#B84010" : "#2A7A30", 1.2);
   if (pea.ice) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-9, -3); ctx.lineTo(-13, -3); ctx.moveTo(-9, 3); ctx.lineTo(-12, 3); ctx.stroke(); }
   ctx.restore();
 }
@@ -977,9 +865,9 @@ function drawLawn() {
 }
 function drawHud() {
   buttons = [];
-  ctx.fillStyle = "#6B3E1A"; ctx.fillRect(0, 0, W, 104);
-  ctx.fillStyle = "#8B5A2B"; ctx.fillRect(0, 100, W, 8);
-  roundRect(16, 14, 92, 80, 8); ctx.fillStyle = "#F6E2A0"; ctx.fill();
+  ctx.fillStyle = "#8A5A32"; ctx.fillRect(0, 0, W, 104);
+  ctx.fillStyle = "#B9854E"; ctx.fillRect(0, 100, W, 8);
+  roundRect(16, 14, 92, 80, 18); ctx.fillStyle = "#FBE9C7"; ctx.fill();
   ctx.fillStyle = "#E2B43A"; ctx.beginPath(); ctx.arc(62, 40, 14, 0, 7); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign = "center";
   ctx.fillText(LEVELS[levelIndex].fun ? "\u221E" : String(sun), 62, 78);
@@ -989,11 +877,14 @@ function drawHud() {
     const slot = slots[i];
     const cd = slot ? slot.cd / DEFS[kind].cd : 0;
     const poor = slot && !LEVELS[levelIndex].fun && sun < DEFS[kind].cost;
-    ctx.fillStyle = poor ? "#6E6248" : "#F4E7C4";
-    roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
+    ctx.fillStyle = poor ? "#B8A98C" : "#FFF4DC";
+    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fill();
     const on = (sel.slot === i && slot) || sel.belt === i;
     if (on) { ctx.strokeStyle = "#FFE36A"; ctx.lineWidth = 4; ctx.stroke(); }
-    drawIcon(kind, r.x + 31, r.y + 34, 1);
+    ctx.save();
+    if (poor) ctx.globalAlpha = 0.65;
+    drawIcon(kind, r.x + 31, r.y + 35, 1.2);
+    ctx.restore();
     if (slot) {
       ctx.fillStyle = "#5A3A12"; ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
       ctx.fillText(LEVELS[levelIndex].fun ? "FREE" : String(DEFS[kind].cost), r.x + 31, r.y + 72);
@@ -1006,7 +897,7 @@ function drawHud() {
   });
   const sx = 122 + Math.max(cards.length, 1) * 70;
   ctx.fillStyle = shovel ? "#FFE36A" : "#C8B48A";
-  roundRect(sx, 14, 62, 80, 6); ctx.fill();
+  roundRect(sx, 14, 62, 80, 14); ctx.fill();
   ctx.fillStyle = "#8A8A8A"; ctx.fillRect(sx + 26, 24, 8, 36);
   ctx.fillStyle = "#8A4B2A"; ctx.fillRect(sx + 16, 54, 28, 12);
   buttons.push({ x: sx, y: 14, w: 62, h: 80, act: "shovel" });
@@ -1045,12 +936,16 @@ function drawBanner() {
 }
 function drawMap() {
   buttons = [];
-  ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
   ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("LAWN GUARD", W / 2, 78);
   ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("DAY", W / 2, 112);
+  drawIcon("peashooter", 190, 60, 1.6);
+  drawIcon("sunflower", 260, 60, 1.6);
+  drawIcon("rainbow", 700, 60, 1.6);
+  drawIcon("wallnut", 770, 60, 1.6);
   const eo = unlocked >= ENDLESS_AT;
   const extra = [
     { i: ENDLESS_I, open: eo, color: "#FFE36A", a: eo ? "ENDLESS" : "ENDLESS (LOCKED)", b: eo ? "BEST WAVE " + best : "CLEAR LEVEL 1-5" },
@@ -1070,44 +965,68 @@ function drawMap() {
   });
   LEVELS.slice(0, MAP_LEVELS).forEach((lv, i) => {
     const col = i % 5, row = (i / 5) | 0;
-    const x = 130 + col * 146, y = 160 + row * 160;
+    const x = 130 + col * 146, y = 145 + row * 150;
     const open = i < unlocked;
-    ctx.fillStyle = open ? "#F4E7C4" : "#8AA0A8";
-    roundRect(x, y, 126, 120, 8); ctx.fill();
-    ctx.fillStyle = open ? "#5A3A12" : "#405058";
-    ctx.font = "700 28px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText(lv.id, x + 63, y + 48);
+    ctx.fillStyle = open ? "#FBE9C7" : "#D8D5CC";
+    roundRect(x, y, 126, 132, 16); ctx.fill();
+    ctx.fillStyle = open ? "#5A3A12" : "#605E56";
+    ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(lv.id, x + 63, y + 26);
+    ctx.save();
+    if (!open) ctx.globalAlpha = 0.3;
+    drawIcon(ORDER[i] || (i === 8 ? "rainbow" : "triple"), x + 63, y + 57, 1.25);
+    ctx.restore();
     ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText(open ? lv.note : "LOCKED", x + 63, y + 82);
-    if (open) buttons.push({ x, y, w: 126, h: 120, act: "level", i });
+    ctx.fillText(open ? lv.note : "LOCKED", x + 63, y + 119);
+    if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i });
   });
+}
+let hover = null;
+function describe(kind) {
+  const recipe = FUSIONS.find((f) => f[2] === kind);
+  return DEFS[kind].name + " (" + DEFS[kind].cost + "): " + INFO[kind] +
+    (recipe ? "  Fuse: " + DEFS[recipe[0]].name + " + " + DEFS[recipe[1]].name + "." : "");
 }
 function drawPick() {
   buttons = [];
-  ctx.fillStyle = "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
-  ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("CHOOSE YOUR SEEDS", W / 2, 64);
+  ctx.font = "700 30px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText("CHOOSE YOUR SEEDS", W / 2, 38);
   ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText(chosen.length + " / 6", W / 2, 96);
+  ctx.fillText(chosen.length + " / 6", W / 2, 62);
+  const many = pool.length > 8;
+  const perRow = many ? 6 : 4;
+  const cw = many ? 142 : 140, ch = many ? 108 : 120;
+  const gapX = many ? 10 : 20, gapY = many ? 8 : 20;
+  const left = (W - (perRow * cw + (perRow - 1) * gapX)) / 2;
+  const top = many ? 76 : 130;
   pool.forEach((kind, i) => {
-    const col = i % 4, row = (i / 4) | 0;
-    const x = 180 + col * 160, y = 130 + row * 140;
+    const col = i % perRow, row = (i / perRow) | 0;
+    const x = left + col * (cw + gapX), y = top + row * (ch + gapY);
     const on = chosen.indexOf(kind) >= 0;
-    ctx.fillStyle = on ? "#FFE36A" : "#F4E7C4";
-    roundRect(x, y, 140, 120, 8); ctx.fill();
-    drawIcon(kind, x + 70, y + 48, 1.6);
+    ctx.fillStyle = on ? "#FFE36A" : "#FBE9C7";
+    roundRect(x, y, cw, ch, 14); ctx.fill();
+    if (on) { ctx.strokeStyle = "#D99A16"; ctx.lineWidth = 3; ctx.stroke(); }
+    drawIcon(kind, x + cw / 2, y + (many ? 36 : 44), many ? 1.45 : 1.6);
     ctx.fillStyle = "#5A3A12"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText(DEFS[kind].name, x + 70, y + 100);
-    buttons.push({ x, y, w: 140, h: 120, act: "card", kind });
+    ctx.fillText(DEFS[kind].name, x + cw / 2, y + ch - (many ? 24 : 20));
+    if (many) {
+      ctx.font = "700 12px Trebuchet MS, Verdana, sans-serif";
+      ctx.fillText(String(DEFS[kind].cost) + " sun", x + cw / 2, y + ch - 8);
+    }
+    buttons.push({ x, y, w: cw, h: ch, act: "card", kind });
   });
+  const hovered = hover && buttons.find((b) => b.act === "card" && hit(hover.x, hover.y, b));
+  ctx.fillStyle = "#5A3A12"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText(hovered ? describe(hovered.kind) : "Hover over a plant to see what it does.", W / 2, 440, W - 40);
   const ready = chosen.length === 6;
   ctx.fillStyle = ready ? "#3FAE3A" : "#8AA0A8";
-  roundRect(W / 2 - 80, 450, 160, 48, 8); ctx.fill();
+  roundRect(W / 2 - 80, 466, 160, 48, 14); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("START", W / 2, 482);
-  if (ready) buttons.push({ x: W / 2 - 80, y: 450, w: 160, h: 48, act: "start" });
-  ctx.fillStyle = "#F4E7C4"; roundRect(24, 24, 90, 36, 6); ctx.fill();
+  ctx.fillText("START", W / 2, 498);
+  if (ready) buttons.push({ x: W / 2 - 80, y: 466, w: 160, h: 48, act: "start" });
+  ctx.fillStyle = "#FBE9C7"; roundRect(24, 24, 90, 36, 14); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("BACK", 69, 48);
   buttons.push({ x: 24, y: 24, w: 90, h: 36, act: "menu" });
@@ -1143,6 +1062,35 @@ function drawEnd() {
     buttons.push({ ...next, act: "next" });
   }
 }
+function drawPlacementHint() {
+  if (mode !== "play") return;
+  const kind = selectedKind();
+  let text = kind ? describe(kind) : "";
+  if (hover) {
+    const b = buttons.find((n) => (n.act === "slot" || n.act === "belt") && hit(hover.x, hover.y, n));
+    if (b) {
+      const k = b.act === "slot" ? slots[b.i] && slots[b.i].kind : belt[b.i];
+      if (k) text = describe(k);
+    }
+    const cell = cellAt(hover.x, hover.y);
+    if (cell && kind) {
+      const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
+      const fused = existing && fusionOf(existing.kind, kind);
+      if (!existing || fused) {
+        ctx.fillStyle = fused ? "rgba(255, 230, 100, 0.4)" : "rgba(255, 255, 255, 0.25)";
+        ctx.fillRect(LAWN_X + cell.c * CELL_W, LAWN_Y + cell.r * CELL_H, CELL_W, CELL_H);
+        ctx.save(); ctx.globalAlpha = 0.6;
+        drawIcon(fused || kind, LAWN_X + cell.c * CELL_W + 34, LAWN_Y + cell.r * CELL_H + 30, 1.55);
+        ctx.restore();
+        if (fused) text = "Fuse into " + DEFS[fused].name + ": " + INFO[fused];
+      }
+    } else if (cell && !text) {
+      const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
+      if (existing) text = DEFS[existing.kind].name + ": " + INFO[existing.kind];
+    }
+  }
+  return text;
+}
 function draw() {
   if (mode === "map") { drawMap(); return; }
   if (mode === "pick") { drawPick(); return; }
@@ -1154,10 +1102,18 @@ function draw() {
   for (const pea of peas) drawPea(pea);
   for (const s of suns) drawSun(s);
   for (const f of fx) {
-    ctx.fillStyle = "rgba(255, 90, 40, " + (f.life / 16) + ")";
-    ctx.beginPath(); ctx.arc(f.x, f.y, 70 - f.life, 0, 7); ctx.fill();
+    ctx.fillStyle = f.small ? "rgba(255, 220, 80, " + (f.life / 16) + ")" : f.ice ? "rgba(120, 210, 255, " + (f.life / 16) + ")" : "rgba(255, 90, 40, " + (f.life / 16) + ")";
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.small ? 22 : 70 - f.life, 0, 7); ctx.fill();
   }
+  const placementText = drawPlacementHint();
   drawHud();
+  if (placementText) {
+    const elv = LEVELS[levelIndex];
+    const start = elv.endless ? 400 : 450;
+    ctx.fillStyle = "#1E4A18"; ctx.textAlign = "right";
+    ctx.font = "700 13px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(placementText, W - 16, H - 14, W - 16 - start);
+  }
   if (GOD && mode === "play") {
     const soon = pending.slice(0, 4).map((w) => {
       const who = w.huge ? "huge wave" : (w.k || "zombie");
@@ -1234,6 +1190,8 @@ function eventPoint(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
 }
+canvas.addEventListener("pointermove", (e) => { hover = eventPoint(e); });
+canvas.addEventListener("pointerleave", () => { hover = null; });
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   const p = eventPoint(e);

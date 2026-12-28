@@ -354,17 +354,9 @@ function ArcadePreview({ kind }: { kind: "pac" | "iwanna" | "pvz" | "jelly" }) {
             <rect y="46" width="120" height="16" fill="#8DDE62" />
             <rect y="62" width="120" height="16" fill="#6FCB4A" />
             <circle cx="18" cy="16" r="7" fill="#F2C230" />
-            <circle cx="34" cy="36" r="4" fill="#F2C230" />
-            <circle cx="46" cy="36" r="4" fill="#F2C230" />
-            <circle cx="40" cy="30" r="4" fill="#F2C230" />
-            <circle cx="40" cy="46" r="4" fill="#F2C230" />
-            <circle cx="40" cy="38" r="4" fill="#7A4A12" />
-            <rect x="38" y="46" width="4" height="10" fill="#2F8A32" />
-            <circle cx="66" cy="40" r="7" fill="#1E6B28" />
-            <circle cx="65" cy="39" r="5" fill="#3CB44A" />
-            <circle cx="73" cy="39" r="3" fill="#1E6B28" />
-            <circle cx="75" cy="39" r="1.3" fill="#102010" />
-            <rect x="64" y="46" width="3" height="8" fill="#2F8A32" />
+            <image href="/arcade/lawn/sunflower.png" x="4" y="32" width="34" height="34" preserveAspectRatio="xMidYMax meet" />
+            <image href="/arcade/lawn/peashooter.png" x="36" y="32" width="34" height="34" preserveAspectRatio="xMidYMax meet" />
+            <image href="/arcade/lawn/wallnut.png" x="66" y="36" width="27" height="30" preserveAspectRatio="xMidYMax meet" />
             <circle cx="100" cy="36" r="8" fill="#B6E39A" />
             <circle cx="97" cy="35" r="1.2" fill="#3A2A22" />
             <circle cx="102" cy="35" r="1.2" fill="#3A2A22" />
