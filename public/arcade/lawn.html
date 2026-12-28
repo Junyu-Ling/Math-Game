@@ -57,23 +57,23 @@ const DEFS = {
 const ORDER = ["peashooter", "sunflower", "cherry", "wallnut", "potato", "snowpea", "chomper"];
 const INFO = {
   peashooter: "Shoots peas down its row.",
-  sunflower: "Produces sun.",
+  sunflower: "Produces 50 sun.",
   cherry: "Explodes in a 3x3 area.",
   wallnut: "Tough wall that blocks walkers.",
   potato: "Arms in 15 seconds, then blasts one walker.",
   snowpea: "Shoots peas that slow walkers.",
   chomper: "Swallows a nearby walker, then chews.",
   repeater: "Fires two peas at once.",
-  sunpopper: "Produces sun and shoots peas.",
+  sunpopper: "Produces 50 sun and shoots peas.",
   icecherry: "Explodes, damaging and slowing walkers in a 3x3 area.",
   frostnut: "Slows walkers eating it and freezes them when eaten.",
   cherrytrap: "Arms in 5 seconds, then triggers a stronger 5x5 explosion.",
   triple: "Shoots its row and both neighboring rows.",
   cherrypopper: "Shoots cherries with double damage.",
-  twinsun: "Produces two suns at a time.",
-  rainbow: "Produces three suns at a time.",
+  twinsun: "Produces two suns worth 50 each (100 total).",
+  rainbow: "Produces three suns worth 50 each (150 total).",
   magnet: "Removes cones and buckets from nearby walkers.",
-  snowbloom: "Produces sun and slows nearby walkers.",
+  snowbloom: "Produces 50 sun and slows nearby walkers.",
   spikenut: "Damages walkers that bite it.",
 };
 const FUSIONS = [
@@ -103,11 +103,11 @@ for (const kind of Object.keys(DEFS)) {
   plantSprites[kind] = img;
 }
 const ZDEF = {
-  // Original PvZ numbers: body 270 HP, pea 20 damage, cone 370 and bucket 1100 armor on top.
-  zombie: { hp: 270, armor: 0, speed: 0.32 },
-  cone: { hp: 270, armor: 370, speed: 0.32 },
-  bucket: { hp: 270, armor: 1100, speed: 0.32 },
-  flag: { hp: 270, armor: 0, speed: 0.38 },
+  // Body 200 HP: ten 20-damage peas defeat a normal zombie. Cones and buckets add armor.
+  zombie: { hp: 200, armor: 0, speed: 0.32 },
+  cone: { hp: 200, armor: 370, speed: 0.32 },
+  bucket: { hp: 200, armor: 1100, speed: 0.32 },
+  flag: { hp: 200, armor: 0, speed: 0.38 },
 };
 
 function wave(entries) {
@@ -282,8 +282,8 @@ function place(col, row) {
   sel = {};
   return true;
 }
-function spawnSun(x, y, fall) {
-  suns.push({ x, y, vy: fall ? 0.7 : 0, to: fall ? y : y, life: 640, got: false, rest: !fall });
+function spawnSun(x, y, fall, value = 25) {
+  suns.push({ x, y, vy: fall ? 0.7 : 0, to: fall ? y : y, life: 640, got: false, rest: !fall, value });
 }
 function spawnZombie(kind, row, i) {
   const d = ZDEF[kind];
@@ -396,7 +396,7 @@ function tick() {
     if (PRODUCERS[p.kind] && p.t >= p.next) {
       if (!lv.fun) {
         for (let n = 0; n < PRODUCERS[p.kind]; n++) {
-          spawnSun(p.x + 16 + (n === 2 ? 15 : n ? 30 : 0), p.y - 6 - n * 12, false);
+          spawnSun(p.x + 16 + (n === 2 ? 15 : n ? 30 : 0), p.y - 6 - n * 12, false, 50);
           suns[suns.length - 1].rest = true;
         }
       }
@@ -522,7 +522,7 @@ function tick() {
       s.x += (46 - s.x) * 0.18;
       s.y += (42 - s.y) * 0.18;
       s.life--;
-      if (Math.abs(s.x - 46) < 8 && Math.abs(s.y - 42) < 8) { sun += 25; s.life = 0; blip(980, 0.05, "triangle"); }
+      if (Math.abs(s.x - 46) < 8 && Math.abs(s.y - 42) < 8) { sun += s.value; s.life = 0; blip(980, 0.05, "triangle"); }
     } else {
       if (!s.rest && s.y < s.to) s.y += s.vy;
       else s.rest = true;
@@ -814,6 +814,7 @@ function drawPea(pea) {
 function drawSun(s) {
   ctx.save();
   ctx.translate(s.x, s.y);
+  if (s.value > 25) ctx.scale(1.3, 1.3);
   ctx.rotate(s.life / 40);
   ctx.fillStyle = "#FFC53A";
   for (let i = 0; i < 8; i++) {
