@@ -104,12 +104,6 @@ const RULES: Record<string, string[]> = {
     "WILD substitutes on three-of-a-kind. Paytable (× bet): 7s ×80 · WILD ×50 · BAR ×40 · Bell ×25 · Plum ×15 · Orange ×12 · Lemon ×10 · Cherry ×8 · two Cherries ×2.",
     "Fixed fun paytable — not calibrated casino RTP. Practice chips sync to your account when signed in.",
   ],
-  monty: [
-    "Classic Monty Hall: three doors hide one prize. You pick one door. The host knows the prize and always opens a different door that is empty. You may stay or switch to the last closed door.",
-    "In that classic game, staying wins with probability 1/3 and switching wins with probability 2/3. Switching wins more often than staying.",
-    "Why switching wins: the first pick is wrong 2/3 of the time. The host then opens the only other empty door, so the remaining closed door holds the prize. Switching takes that door.",
-    "The prize starts equally likely behind any door. A new round hides it again.",
-  ],
 };
 
 type Sample = { rank: Rank; suit: Suit };

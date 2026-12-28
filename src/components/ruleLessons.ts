@@ -17,7 +17,6 @@ import { pocketColor } from "../games/roulette/engine";
 import { labelUno, legalCards, type UnoState } from "../games/uno/engine";
 import type { SlotsState } from "../games/slots/engine";
 import { SYMBOL_LABEL } from "../games/slots/engine";
-import { doorLabel, type MontyState } from "../games/monty/engine";
 import type { SnakeState } from "../games/snake/engine";
 import type { TttState, Mark } from "../games/ttt/engine";
 import type { Lesson } from "./RuleSession";
@@ -751,30 +750,5 @@ export function lessonSlots(state: SlotsState | null): Lesson {
       : `The stake ${state.bet} is bigger than your ${state.chips} chips. Pick a smaller bet, then spin.`,
     veteran: "Changing the bet does not change which symbols are likely. It only changes how many chips the next line is worth.",
     aim: affordable ? "spin" : "bet-1",
-  };
-}
-
-export function lessonMonty(state: MontyState | null): Lesson {
-  if (!state || state.phase === "pick") {
-    return {
-      title: "Pick one door",
-      body: "Three doors, one prize. Choose a door.",
-      veteran: "In the classic game the host always opens an empty door after your first pick, and switching then wins 2/3 of the time.",
-      aim: null,
-    };
-  }
-  if (state.phase === "offer") {
-    return {
-      title: "Stay or switch",
-      body: `${doorLabel(state.opened ?? 0)} is open and empty. Stay with ${doorLabel(state.pick ?? 0)}, or switch to the other closed door.`,
-      veteran: "Classic Monty Hall: switching wins more often than staying, 2/3 against 1/3.",
-      aim: "stay",
-    };
-  }
-  return {
-    title: state.won ? "The prize is yours" : "This round missed",
-    body: state.message,
-    veteran: "Classic switching wins 2/3. Staying wins 1/3.",
-    aim: null,
   };
 }

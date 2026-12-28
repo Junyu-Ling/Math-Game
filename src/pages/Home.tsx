@@ -273,15 +273,6 @@ function Preview({ kind }: { kind: CatalogPreview }) {
       </div>
     );
   }
-  if (kind === "monty") {
-    return (
-      <div className="preview-row monty-home-preview" aria-hidden>
-        <span>1</span>
-        <span className="is-open">2</span>
-        <span>3</span>
-      </div>
-    );
-  }
   return (
     <div className="preview-row slots-home-preview">
       {SLOT_PREVIEW.map((sym) => (
