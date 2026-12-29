@@ -121,7 +121,7 @@ const INFO = {
   potato: "Arms in 15 seconds, then blasts one walker.",
   chomper: "Swallows a nearby walker, then chews.",
   repeater: "Fires two peas at once.",
-  sunpopper: "Produces 50 sun and shoots peas.",
+  sunpopper: "Produces 50 sun and shoots sunlight. Each shot hits a little harder than a pea, and you can collect it for 25 sun while it flies.",
   icecherry: "Freezes walkers in a 3x3 area. Deals no damage.",
   frostnut: "Slows walkers eating it and freezes them when eaten.",
   cherrytrap: "Ready at once. Blows up a 3x3 area when a walker steps on it.",
@@ -484,6 +484,11 @@ function explode(col, row, dmg, ice, radius = 1) {
     }
   }
 }
+function shootSun(p) {
+  const y = LAWN_Y + p.row * CELL_H + 28;
+  suns.push({ x: p.x + 48, y, vy: 0, to: y, life: 640, got: false, rest: false, value: 25, shot: true, row: p.row, dmg: 25 });
+  blip(860, 0.04, "triangle");
+}
 function shoot(p, ice, row = p.row) {
   const fire = p.kind === "cherrypopper";
   peas.push({ x: p.x + 48, y: LAWN_Y + row * CELL_H + 28, row, ice: !!ice, fire, dmg: fire ? 40 : 20, dead: false });
@@ -755,7 +760,8 @@ function tick() {
       const threat = zombies.some((z) => z.alive && rows.includes(z.row) && z.x > p.x - 10);
       const timer = PRODUCERS[p.kind] ? "nextShot" : "next";
       if (threat && p.t >= (p[timer] || 0)) {
-        for (const row of rows) shoot(p, p.kind === "snowpea", row);
+        if (p.kind === "sunpopper") shootSun(p);
+        else for (const row of rows) shoot(p, p.kind === "snowpea", row);
         if (p.kind === "repeater") {
           shoot(p, false);
           peas[peas.length - 2].y -= 7;
@@ -831,6 +837,13 @@ function tick() {
     }
   }
   peas = peas.filter((p) => !p.dead);
+  for (const s of suns) {
+    if (!s.shot || s.got || s.life <= 0) continue;
+    s.x += 5.2;
+    if (s.x > W + 8) { s.life = 0; continue; }
+    const z = zombies.find((z) => z.alive && z.row === s.row && s.x > z.x + 4 && s.x < z.x + 40);
+    if (z) { hurt(z, s.dmg || 25); s.life = 0; }
+  }
   for (const z of zombies) {
     if (!z.alive) { z.deadT++; continue; }
     if (z.chill > 0) z.chill--;
@@ -900,6 +913,8 @@ function tick() {
       s.y += (42 - s.y) * 0.18;
       s.life--;
       if (Math.abs(s.x - 46) < 8 && Math.abs(s.y - 42) < 8) { sun += s.value; s.life = 0; blip(980, 0.05, "triangle"); }
+    } else if (s.shot) {
+      // Flying shots are moved with the peas. A collected shot still flies to the counter.
     } else {
       if (!s.rest && s.y < s.to) s.y += s.vy;
       else s.rest = true;
@@ -2242,7 +2257,7 @@ window.__lawn = {
     mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, endlessN, best, lesson: lesson ? lessonStep() : 0,
     zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind, hp: z.hp, armor: z.armor, chill: z.chill | 0, frozen: z.frozen | 0, ice: z.ice | 0 })),
     plants: plants.map((p) => ({ kind: p.kind, col: p.col, row: p.row })),
-    suns: suns.filter((s) => !s.got && (s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0 })),
+    suns: suns.filter((s) => !s.got && (s.shot || s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0, value: s.value, shot: !!s.shot })),
     slots: slots.map((s) => ({ kind: s.kind, cd: s.cd })),
     belt: belt.slice(),
   }),
