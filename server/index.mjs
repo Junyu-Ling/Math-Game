@@ -43,6 +43,8 @@ import {
   saveAccount,
   updateAccountProfile,
   setGodView,
+  readLawnSave,
+  writeLawnSave,
   snapshot,
   markAway,
   watchLobby,
@@ -587,6 +589,22 @@ app.patch("/api/me", auth, async (req, res) => {
     writeUsers(users);
     const user = publicUser(users[idx >= 0 ? idx : users.length - 1]);
     res.json({ user, token: signUser(user) });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Could not save" });
+  }
+});
+
+app.get("/api/me/lawn", auth, async (req, res) => {
+  try {
+    res.json({ save: await readLawnSave(req.user) });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Could not load" });
+  }
+});
+
+app.put("/api/me/lawn", auth, async (req, res) => {
+  try {
+    res.json({ save: await writeLawnSave(req.user, req.body || {}) });
   } catch (err) {
     res.status(400).json({ error: err.message || "Could not save" });
   }

@@ -983,6 +983,59 @@ export async function setGodView(user, on) {
   return saved;
 }
 
+const LAWN_RUN_LIMIT = 180000;
+
+export function cleanLawnSave(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const bests = src.bests && typeof src.bests === "object" ? src.bests : {};
+  const num = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
+  let run = null;
+  if (src.run && typeof src.run === "object") {
+    const text = JSON.stringify(src.run);
+    if (text.length <= LAWN_RUN_LIMIT) run = src.run;
+  }
+  return {
+    v: 1,
+    earned: Math.max(1, Math.min(20, Math.floor(Number(src.earned) || 1))),
+    bests: { endless: num(bests.endless, 9999), fun: num(bests.fun, 9999), fast: num(bests.fast, 9999) },
+    run,
+    at: Math.max(0, Math.floor(Number(src.at) || Date.now())),
+  };
+}
+
+export async function readLawnSave(user) {
+  const id = String(user?.id || "");
+  if (!id) throw new Error("Not signed in");
+  const current = (await findAccountById(id)) || {};
+  return cleanLawnSave(current.lawn || {});
+}
+
+export async function writeLawnSave(user, raw) {
+  const id = String(user?.id || "");
+  if (!id) throw new Error("Not signed in");
+  const current = (await findAccountById(id)) || { ...user, id };
+  const incoming = cleanLawnSave(raw);
+  const prev = cleanLawnSave(current.lawn || {});
+  // Campaign progress and best waves only move forward, even if an older tab saves later.
+  const next = {
+    v: 1,
+    earned: Math.max(prev.earned, incoming.earned),
+    bests: {
+      endless: Math.max(prev.bests.endless, incoming.bests.endless),
+      fun: Math.max(prev.bests.fun, incoming.bests.fun),
+      fast: Math.max(prev.bests.fast, incoming.bests.fast),
+    },
+    run: incoming.at >= prev.at ? incoming.run : prev.run,
+    at: Math.max(prev.at, incoming.at),
+  };
+  const saved = { ...current, id, lawn: next };
+  delete saved.stats;
+  delete saved.statsReady;
+  delete saved.careerPending;
+  await saveAccount(saved);
+  return next;
+}
+
 export async function findAccountByEmail(email) {
   const id = await kvGet(`axiom:acctemail:${String(email).toLowerCase()}`);
   if (!id) return null;

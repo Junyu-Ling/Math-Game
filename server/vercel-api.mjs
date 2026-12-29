@@ -34,6 +34,8 @@ import {
   rememberPlayer,
   updateAccountProfile,
   setGodView,
+  readLawnSave,
+  writeLawnSave,
   respondInvite,
   saveAccount,
   stashVerify,
@@ -499,6 +501,26 @@ export async function handle(req, res, path) {
       send(res, 200, { token: signUser(user), user: publicUser(user) });
     } catch (err) {
       send(res, err.status || 400, { error: String(err.message || "Login failed") });
+    }
+    return;
+  }
+
+  if (path === "me/lawn") {
+    try {
+      const actor = await authUser(req);
+      if (req.method === "GET") {
+        send(res, 200, { save: await readLawnSave(actor) });
+        return;
+      }
+      if (req.method === "PUT") {
+        const body = await readBody(req);
+        send(res, 200, { save: await writeLawnSave(actor, body) });
+        return;
+      }
+      send(res, 405, { error: "Method not allowed" });
+    } catch (err) {
+      const status = err?.name === "JsonWebTokenError" || err?.name === "TokenExpiredError" ? 401 : 400;
+      send(res, status, { error: String(err.message || "Could not save") });
     }
     return;
   }

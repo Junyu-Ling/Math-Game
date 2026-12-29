@@ -287,15 +287,89 @@ function bestOf(lv) { return bests[bestKey(lv)] || 0; }
 let best = bests.endless;
 let endlessN = 0, nextWaveAt = 0, newBest = false;
 
-// Every level is open from the start. Set to false to go back to unlocking one level per win.
-const ALL_OPEN = true;
-let earned = 1;
-try { earned = Math.max(1, Math.min(STAGES.length, +(localStorage.getItem(SAVE) || 1))); } catch (e) { earned = 1; }
+const GOD = new URLSearchParams(location.search).get("god") === "1";
+// God view opens every level. Otherwise the map follows the account's cleared stages.
+const ALL_OPEN = GOD;
+const TOKEN_KEY = "axiom.token", USER_KEY = "axiom.user", MOCK_KEY = "axiom.mockUsers";
+const RUN_KEY = "bitefun-lawn-run";
+function accountId() {
+  try {
+    const user = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+    return user && user.id ? String(user.id) : "";
+  } catch (e) { return ""; }
+}
+function saveSlot() { return accountId() ? "bitefun-lawn-acct-" + accountId() : "bitefun-lawn-guest"; }
+function readJson(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; }
+}
+function clampSave(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const bestsIn = src.bests && typeof src.bests === "object" ? src.bests : {};
+  const num = (v) => Math.max(0, Math.min(9999, Math.floor(+v || 0)));
+  return {
+    v: 1,
+    earned: Math.max(1, Math.min(STAGES.length, Math.floor(+src.earned || 1))),
+    bests: { endless: num(bestsIn.endless), fun: num(bestsIn.fun), fast: num(bestsIn.fast) },
+    run: src.run && typeof src.run === "object" ? src.run : null,
+    at: Math.max(0, Math.floor(+src.at || 0)),
+  };
+}
+function legacySave() {
+  let earnedN = 1;
+  try { earnedN = Math.max(1, Math.min(STAGES.length, +(localStorage.getItem(SAVE) || 1))); } catch (e) { earnedN = 1; }
+  return clampSave({
+    earned: earnedN,
+    bests: { endless: readBest(BEST), fun: readBest(BEST_FUN), fast: readBest(BEST_FAST) },
+    run: readJson(RUN_KEY),
+    at: 0,
+  });
+}
+function mergeSave(a, b) {
+  const left = clampSave(a), right = clampSave(b);
+  const newer = right.at >= left.at ? right : left;
+  return {
+    v: 1,
+    earned: Math.max(left.earned, right.earned),
+    bests: {
+      endless: Math.max(left.bests.endless, right.bests.endless),
+      fun: Math.max(left.bests.fun, right.bests.fun),
+      fast: Math.max(left.bests.fast, right.bests.fast),
+    },
+    run: newer.run,
+    at: Math.max(left.at, right.at),
+  };
+}
+function readMockSave(id) {
+  const users = readJson(MOCK_KEY);
+  if (!Array.isArray(users)) return null;
+  const user = users.find((u) => String(u.id) === id);
+  return user && user.lawn ? user.lawn : null;
+}
+function writeMockSave(id, save) {
+  const users = readJson(MOCK_KEY);
+  if (!Array.isArray(users)) return;
+  const user = users.find((u) => String(u.id) === id);
+  if (!user) return;
+  user.lawn = save;
+  try { localStorage.setItem(MOCK_KEY, JSON.stringify(users)); } catch (e) {}
+}
+let saved = mergeSave(legacySave(), readJson(saveSlot()));
+const signedId = accountId();
+if (signedId) saved = mergeSave(saved, readMockSave(signedId));
+let earned = saved.earned;
+let keptRun = saved.run;
 let unlocked = earned;
-
 let mode = "map";
 let world = unlocked > WORLD_SIZE ? 1 : 0;
 if (ALL_OPEN) unlocked = STAGES.length;
+let saveAt = saved.at;
+function applyBests(next) {
+  bests.endless = Math.max(bests.endless, next.endless || 0);
+  bests.fun = Math.max(bests.fun, next.fun || 0);
+  bests.fast = Math.max(bests.fast, next.fast || 0);
+  best = bests.endless;
+}
+applyBests(saved.bests);
 let bookPage = 0;
 function catalogueReady() { return earned > ALMANAC_STAGE; }
 let stones = [], craters = [], allies = [], riseAt = 0;
@@ -324,7 +398,6 @@ let banner = "", bannerT = 0;
 let pool = [], chosen = [];
 let buttons = [];
 let AC;
-const GOD = new URLSearchParams(location.search).get("god") === "1";
 
 function audio() {
   if (AC) return;
@@ -356,11 +429,110 @@ function hasShovel() {
   const st = stageOf(levelIndex);
   return st < 0 || st >= SHOVEL_STAGE;
 }
+function snapshotSave() {
+  return { v: 1, earned, bests: { endless: bests.endless, fun: bests.fun, fast: bests.fast }, run: keptRun, at: saveAt || Date.now() };
+}
+function writeLocalSave() {
+  const pack = snapshotSave();
+  try {
+    localStorage.setItem(saveSlot(), JSON.stringify(pack));
+    localStorage.setItem(SAVE, String(earned));
+    localStorage.setItem(BEST, String(bests.endless));
+    localStorage.setItem(BEST_FUN, String(bests.fun));
+    localStorage.setItem(BEST_FAST, String(bests.fast));
+    if (keptRun) localStorage.setItem(RUN_KEY, JSON.stringify(keptRun));
+    else localStorage.removeItem(RUN_KEY);
+  } catch (e) {}
+  const id = accountId();
+  if (id) writeMockSave(id, pack);
+  const token = localStorage.getItem(TOKEN_KEY) || "";
+  if (id && token && token.indexOf("mock.") !== 0) {
+    fetch("/api/me/lawn", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify(pack),
+    }).catch(() => {});
+  }
+}
 function persist() {
-  if (ALL_OPEN) return; // keep the earned progress untouched
-  try { localStorage.setItem(SAVE, String(unlocked)); } catch (e) {}
+  saveAt = Date.now();
+  writeLocalSave();
+}
+function dropRun() {
+  if (!keptRun) return;
+  keptRun = null;
+  persist();
+}
+function captureRun() {
+  return {
+    levelIndex, sun, t, spawned, total, endlessN, nextWaveAt, newBest,
+    slots, plants, zombies, peas, suns, fx, mowers, armorDrops,
+    pending, belt, beltWait, beltN, stones, craters, allies, riseAt,
+    snowT, snow, lesson, lessonT, iceIntro, banner, bannerT,
+    pool, chosen, world, guidePage,
+    picked: slots.map((s) => s.kind),
+  };
+}
+function keepRun() {
+  keptRun = captureRun();
+  persist();
+}
+function restoreRun(run) {
+  if (!run || !LEVELS[run.levelIndex]) return false;
+  levelIndex = run.levelIndex;
+  mode = "play";
+  sun = run.sun; t = run.t; spawned = run.spawned; total = run.total;
+  endlessN = run.endlessN || 0; nextWaveAt = run.nextWaveAt || 0; newBest = !!run.newBest;
+  slots = run.slots || []; plants = run.plants || []; zombies = run.zombies || [];
+  peas = run.peas || []; suns = run.suns || []; fx = run.fx || [];
+  mowers = run.mowers || []; armorDrops = run.armorDrops || [];
+  pending = run.pending || []; belt = run.belt || []; beltWait = run.beltWait || 0; beltN = run.beltN || 0;
+  stones = run.stones || []; craters = run.craters || []; allies = run.allies || []; riseAt = run.riseAt || 0;
+  snowT = run.snowT || 0; snow = run.snow || [];
+  lesson = !!run.lesson; lessonT = run.lessonT || 0; iceIntro = !!run.iceIntro;
+  banner = run.banner || ""; bannerT = run.bannerT || 0;
+  pool = run.pool || []; chosen = run.chosen || [];
+  world = run.world || 0; guidePage = run.guidePage || 0;
+  sel = {}; shovel = false; guideOpen = false; drag = null;
+  return true;
+}
+function pauseGame() {
+  if (mode !== "play") return;
+  mode = "pause";
+  sel = {}; shovel = false; drag = null;
+}
+function leavePaused() {
+  mode = "asksave";
+}
+function pullAccountSave() {
+  const id = accountId();
+  const token = localStorage.getItem(TOKEN_KEY) || "";
+  if (!id || !token || token.indexOf("mock.") === 0) return;
+  fetch("/api/me/lawn", { headers: { Authorization: "Bearer " + token } })
+    .then((res) => res.ok ? res.json() : null)
+    .then((data) => {
+      if (!data || !data.save) return;
+      const merged = mergeSave(snapshotSave(), data.save);
+      earned = merged.earned;
+      keptRun = mode === "map" ? merged.run : keptRun;
+      saveAt = merged.at;
+      applyBests(merged.bests);
+      if (!ALL_OPEN) unlocked = earned;
+      if (unlocked <= WORLD_SIZE) world = 0;
+      writeLocalSave();
+    })
+    .catch(() => {});
+}
+pullAccountSave();
+function levelOpen(i) {
+  const lv = LEVELS[i];
+  if (!lv) return false;
+  if (lv.endless) return lv.casual || unlocked >= ENDLESS_AT;
+  const st = stageOf(i);
+  return st >= 0 && st < unlocked;
 }
 function openLevel(i) {
+  if (!levelOpen(i)) return;
   levelIndex = i;
   const cards = cardsFor(i);
   if (!LEVELS[i].belt && cards.length > 6) {
@@ -657,9 +829,9 @@ function lose() {
     bests[slot] = endlessN;
     if (slot === "endless") best = endlessN;
     newBest = true;
-    const key = slot === "fast" ? BEST_FAST : slot === "fun" ? BEST_FUN : BEST;
-    try { localStorage.setItem(key, String(endlessN)); } catch (e) {}
+    persist();
   }
+  dropRun();
   blip(70, 0.4, "sawtooth");
 }
 function win() {
@@ -667,7 +839,8 @@ function win() {
   mode = "win"; bannerT = 0;
   const st = stageOf(levelIndex);
   if (st >= 0 && earned < st + 2) earned = Math.min(STAGES.length, st + 2);
-  if (st >= 0 && unlocked < st + 2) unlocked = Math.min(STAGES.length, st + 2);
+  unlocked = ALL_OPEN ? STAGES.length : earned;
+  dropRun();
   persist();
   blip(660, 0.12, "square");
 }
@@ -730,7 +903,7 @@ function lessonPointer(x, y) {
   if (b) {
     if (b.act === "lessonSkip") endLesson(true);
     else if (b.act === "lessonNext") iceIntro = false;
-    else if (b.act === "menu") mode = "map";
+    else if (b.act === "menu") pauseGame();
     else if (!iceIntro && b.act === "slot" && lessonStep() < last) {
       const want = iceLesson() ? "frostcap" : lessonStep() <= 2 ? "peashooter" : lessonDef().second;
       if (slots[b.i].kind === want) sel = sel.slot === b.i ? {} : { slot: b.i };
@@ -1268,6 +1441,22 @@ function drawIcon(kind, x, y, s) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, x - w / 2, y + 21 * s - h, w, h);
+  ctx.restore();
+}
+function drawShade(kind, x, y, s) {
+  ctx.save();
+  ctx.filter = "brightness(0)";
+  drawIcon(kind, x, y, s);
+  ctx.restore();
+}
+function drawLock(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = "#3A342C"; ctx.fillStyle = "#5C5348"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, -5, 6, Math.PI, 0); ctx.stroke();
+  roundRect(-8, -4, 16, 13, 3); ctx.fill();
+  ctx.fillStyle = "#F4E7C4";
+  ctx.beginPath(); ctx.arc(0, 2, 1.6, 0, 7); ctx.fill();
   ctx.restore();
 }
 // Closed-mouth frames painted over the open sprite, using its own colours. gap is how far the lips part.
@@ -1906,10 +2095,10 @@ function drawMap() {
   if (dark) for (let i = 0; i < 40; i++) dot((i * i * 71 + i * 137) % W, (i * i * 43 + i * 211) % H, 1 + (i % 3) * 0.6, "rgba(255, 245, 190, 0.7)");
   ctx.fillStyle = dark ? "#FFF3C4" : "#1E4A18"; ctx.textAlign = "center";
   ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
-  ctx.fillText("LAWN GUARD", W / 2, 72);
+  ctx.fillText("LAWN GUARD", W / 2, keptRun ? 52 : 72);
   if (!NIGHT_READY) { ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif"; ctx.fillText("DAY", W / 2, 112); }
   else ["1  DAY", "2  NIGHT"].forEach((label, k) => {
-    const open = k === 0 || unlocked > WORLD_SIZE, x = W / 2 - 146 + k * 150, y = 92, w = 142, h = 34;
+    const open = k === 0 || unlocked > WORLD_SIZE, x = W / 2 - 146 + k * 150, y = keptRun ? 114 : 92, w = 142, h = 34;
     ctx.fillStyle = k === world ? "#FFD54A" : open ? "#FBE9C7" : "#A9A9A4"; roundRect(x, y, w, h, 12); ctx.fill();
     ctx.fillStyle = "#4A2E12"; ctx.font = "700 17px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(open ? label : label + " (LOCKED)", x + w / 2, y + 23, w - 12);
@@ -1951,23 +2140,30 @@ function drawMap() {
   STAGES.slice(world * WORLD_SIZE, (world + 1) * WORLD_SIZE).forEach((levelAt, i) => {
     const lv = LEVELS[levelAt], stage = world * WORLD_SIZE + i;
     const col = i % 5, row = (i / 5) | 0;
-    const x = 130 + col * 146, y = 145 + row * 150;
+    const x = 130 + col * 146, y = (keptRun ? 160 : 145) + row * 142;
     const open = stage < unlocked;
     ctx.fillStyle = open ? "#FBE9C7" : "#D8D5CC";
     roundRect(x, y, 126, 132, 16); ctx.fill();
     ctx.fillStyle = open ? "#5A3A12" : "#605E56";
     ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(lv.id, x + 63, y + 26);
-    ctx.save();
-    if (!open) ctx.globalAlpha = 0.3;
     // 1-7 teaches the Frost Pop fusion, so its cover stays the ice shooter.
     const got = stage === 6 ? { label: DEFS.snowpea.name, kind: "snowpea" } : stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
-    drawReward(got, x + 63, y + 64, 1.4);
-    ctx.restore();
+    if (open) drawReward(got, x + 63, y + 64, 1.4);
+    else if (got.kind) drawShade(got.kind, x + 63, y + 58, 1.4);
+    else drawLock(x + 63, y + 62);
+    if (!open) drawLock(x + 104, y + 104);
     ctx.font = font(14);
-    ctx.fillText(open ? got.label : "LOCKED", x + 63, y + 118, 116);
+    ctx.fillStyle = open ? "#5A3A12" : "#605E56";
+    ctx.fillText(open ? got.label : "", x + 63, y + 118, 116);
     if (open) buttons.push({ x, y, w: 126, h: 132, act: "level", i: levelAt });
   });
+  if (keptRun && LEVELS[keptRun.levelIndex]) {
+    ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 110, 78, 220, 28, 10); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "700 14px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText("CONTINUE " + (LEVELS[keptRun.levelIndex].id || "LAWN"), W / 2, 97);
+    buttons.push({ x: W / 2 - 110, y: 78, w: 220, h: 28, act: "continue" });
+  }
 }
 const ALMANAC = [...new Set([...UNLOCKS.filter(Boolean), ...FUSIONS.filter((f) => !NIGHT.has(f[2])).map((f) => f[2])])].filter((k) => NIGHT_READY || dayPlant(k));
 const ZBOOK = ["zombie", "cone", "bucket", "flag", "umbrella", "roller", "drummer"];
@@ -2008,9 +2204,10 @@ function drawAlmanac() {
       const x = 34 + (i % 9) * 100, y = 100 + ((i / 9) | 0) * 96, st = UNLOCKS.indexOf(kind);
       const known = st < 0 || st < unlocked;
       ctx.fillStyle = known ? (st < 0 ? "#E6DCFF" : "#FBE9C7") : "#D8D5CC"; roundRect(x, y, 92, 88, 14); ctx.fill();
-      ctx.save(); if (!known) ctx.globalAlpha = 0.2; drawIcon(kind, x + 46, y + 34, 1.2); ctx.restore();
+      if (known) drawIcon(kind, x + 46, y + 34, 1.2);
+      else drawShade(kind, x + 46, y + 28, 1.2);
       ctx.fillStyle = "#5A3A12"; ctx.font = font(12);
-      ctx.fillText(known ? DEFS[kind].name : "?", x + 46, y + 78, 86);
+      ctx.fillText(known ? DEFS[kind].name : "", x + 46, y + 78, 86);
       if (known) buttons.push({ x, y, w: 92, h: 88, act: "entry", kind });
     });
   } else {
@@ -2267,6 +2464,28 @@ function draw() {
   for (const f of fx) if (f.boom) drawBoomWord(f);
   if (mode === "win" || mode === "lose") drawEnd();
   if (guideOpen) drawGuide();
+  if (mode === "pause" || mode === "asksave") drawPause();
+}
+function drawPause() {
+  buttons = [];
+  ctx.fillStyle = "rgba(12, 20, 8, 0.55)"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#FFFBF0"; roundRect(W / 2 - 230, 150, 460, 240, 18); ctx.fill();
+  ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
+  ctx.font = "700 30px Trebuchet MS, Verdana, sans-serif";
+  ctx.fillText(mode === "pause" ? "PAUSED" : "KEEP THIS LAWN?", W / 2, 205);
+  ctx.font = font(16);
+  ctx.fillStyle = "#5A3A12";
+  ctx.fillText(mode === "pause" ? "The walkers are waiting." : "Keep it, and this lawn will be here next time.", W / 2, 238);
+  const labels = mode === "pause" ? [["RESUME", "resume"], ["LEAVE", "leave"]] : [["KEEP", "keep"], ["DON'T KEEP", "drop"]];
+  labels.forEach(([label, act], i) => {
+    const x = W / 2 - 170 + i * 180, y = 270, w = 160, h = 52;
+    ctx.fillStyle = act === "resume" || act === "keep" ? "#3FAE3A" : "#F4E7C4";
+    roundRect(x, y, w, h, 10); ctx.fill();
+    ctx.fillStyle = act === "resume" || act === "keep" ? "#fff" : "#5A3A12";
+    ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
+    ctx.fillText(label, x + w / 2, y + 33);
+    buttons.push({ x, y, w, h, act });
+  });
 }
 function hit(x, y, b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
 // Fingers may miss a button by a little.
@@ -2296,9 +2515,19 @@ function pointer(x, y) {
     else if (b && b.act === "guidePage") { guidePage = 1 - guidePage; draw(); }
     return;
   }
+  if (mode === "pause" || mode === "asksave") {
+    const b = buttonAt(x, y);
+    if (!b) return;
+    if (b.act === "resume") mode = "play";
+    else if (b.act === "leave") leavePaused();
+    else if (b.act === "keep") { keepRun(); mode = "map"; }
+    else if (b.act === "drop") { keptRun = null; persist(); mode = "map"; }
+    return;
+  }
   if (mode === "map" || mode === "pick" || mode === "almanac" || mode === "win" || mode === "lose") {
     const b = buttonAt(x, y);
     if (!b) return;
+    if (b.act === "continue") { restoreRun(keptRun); return; }
     if (b.act === "level") openLevel(b.i);
     else if (b.act === "world") world = b.i;
     else if (b.act === "almanac" && catalogueReady()) { mode = "almanac"; bookPage = 0; }
@@ -2320,7 +2549,7 @@ function pointer(x, y) {
   const b = buttonAt(x, y);
   if (b) {
     if (b.act === "guide") { if (mode === "play") { guideOpen = true; draw(); } return; }
-    if (b.act === "menu") { mode = "map"; return; }
+    if (b.act === "menu") { pauseGame(); return; }
     if (b.act === "shovel") { shovel = !shovel; sel = {}; return; }
     if (b.act === "slot") {
       shovel = false;
@@ -2375,6 +2604,9 @@ function eventPoint(e) {
 }
 // drag.from: a seed or the shovel is being dragged out of the bar. Otherwise a finger is sweeping up sun.
 let drag = null;
+window.addEventListener("pagehide", () => {
+  if (mode === "play" || mode === "pause" || mode === "asksave") keepRun();
+});
 canvas.addEventListener("pointermove", (e) => {
   if (!e.isPrimary) return;
   hover = eventPoint(e);
@@ -2430,7 +2662,7 @@ window.__lawn = {
   beltAt: (i, col, row) => { sel = { belt: i }; shovel = false; return place(col, row); },
   hold: (v) => { hold = v; },
   state: () => ({
-    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, endlessN, best: bestOf(LEVELS[levelIndex]), bests: { ...bests }, lesson: lesson ? lessonStep() : 0,
+    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, earned, kept: !!keptRun, endlessN, best: bestOf(LEVELS[levelIndex]), bests: { ...bests }, lesson: lesson ? lessonStep() : 0,
     zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind, hp: z.hp, armor: z.armor, chill: z.chill | 0, frozen: z.frozen | 0, ice: z.ice | 0 })),
     plants: plants.map((p) => ({ kind: p.kind, col: p.col, row: p.row })),
     suns: suns.filter((s) => !s.got && (s.shot || s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0, value: s.value, shot: !!s.shot })),
