@@ -80,6 +80,7 @@ const DEFS = {
   frostnut: { name: "Frost Nut", cost: 125, cd: 1800, hp: 4000 },
   cherrytrap: { name: "Cherry Trap", cost: 100, cd: 1800, hp: 300 },
   triple: { name: "Triple Popper", cost: 275, cd: 450, hp: 300 },
+  gatling: { name: "Gatling Pea", cost: 350, cd: 450, hp: 300 },
   cherrypopper: { name: "Cherry Popper", cost: 200, cd: 450, hp: 300 },
   twinsun: { name: "Twin Sunflower", cost: 100, cd: 900, hp: 300 },
   rainbow: { name: "Rainbow Bloom", cost: 100, cd: 900, hp: 300 },
@@ -128,6 +129,7 @@ const INFO = {
   frostnut: "Slows walkers eating it and freezes them when eaten.",
   cherrytrap: "Ready at once. Blows up a 3x3 area when a walker steps on it.",
   triple: "Shoots its row and both neighboring rows.",
+  gatling: "Fused from Triple Popper + Pea Popper. Fires four peas at once.",
   cherrypopper: "Cherries deal double damage plus a small splash.",
   twinsun: "Produces two suns worth 50 each (100 total).",
   rainbow: "Produces three suns worth 50 each (150 total).",
@@ -159,6 +161,7 @@ const FUSIONS = [
   ["frostcap", "wallnut", "frostnut"],
   ["cherry", "potato", "cherrytrap"],
   ["repeater", "peashooter", "triple"],
+  ["triple", "peashooter", "gatling"],
   ["peashooter", "cherry", "cherrypopper"],
   ["sunflower", "sunflower", "twinsun"],
   ["twinsun", "sunflower", "rainbow"],
@@ -188,7 +191,7 @@ function sunValue(p) {
 }
 const SPORES = { puffcap: { cells: 3.4, shots: 1 }, puffduo: { cells: 3.4, shots: 2 }, glowpuff: { cells: 3.4, shots: 1 }, shycap: { cells: 99, shots: 1 } };
 const MIST = { fogcap: 4.4, frosthorn: 4.4, longhorn: 99 };
-const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "cherrypopper"]);
+const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "gatling", "cherrypopper"]);
 // Gulper: lunge with an open mouth, snap shut, then chew until the meal is gone.
 const CHEW = 42 * 60, GULP = 14;
 const SNOW_TIME = 5 * 60, ICE_FREEZE = 5 * 60, SPLASH = 20, SNOW_DMG = 20;
@@ -828,7 +831,12 @@ function tick() {
       const timer = PRODUCERS[p.kind] ? "nextShot" : "next";
       if (threat && p.t >= (p[timer] || 0)) {
         if (p.kind === "sunpopper") shootSun(p);
-        else for (const row of rows) shoot(p, p.kind === "snowpea", row);
+        else if (p.kind === "gatling") {
+          for (const dy of [-12, -4, 4, 12]) {
+            shoot(p, false);
+            peas[peas.length - 1].y += dy;
+          }
+        } else for (const row of rows) shoot(p, p.kind === "snowpea", row);
         if (p.kind === "repeater") {
           shoot(p, false);
           peas[peas.length - 2].y -= 7;
