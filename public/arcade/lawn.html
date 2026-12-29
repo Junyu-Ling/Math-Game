@@ -1233,13 +1233,24 @@ function paintNight(kind) {
   ctx = keep; iconT = keepT;
   return c;
 }
+// One shared scale for every mushroom. Fitting each sprite into the same box made Fume-shroom shrink around its smoke.
+const SHROOM_H = {
+  puffcap: 33, glowcap: 42, fogcap: 45, shycap: 47, hypno: 37, frostcap: 30, gloomcap: 41,
+  puffduo: 34, glowpuff: 38, moonduo: 40, frosthorn: 44, longhorn: 46, blizzard: 42,
+};
 function drawIcon(kind, x, y, s) {
   if (NIGHT.has(kind) && !plantSprites[kind]) plantSprites[kind] = paintNight(kind);
   const img = plantSprites[kind];
   const nw = img && (img.naturalWidth || img.width), nh = img && (img.naturalHeight || img.height);
   if (!img || img.complete === false || !nw) return;
-  const k = Math.min(43 * s / nw, 43 * s / nh) * (kind === "frostcap" ? 1.18 : 1);
-  const w = nw * k, h = nh * k;
+  let w, h;
+  if (SHROOM_H[kind]) {
+    h = SHROOM_H[kind] * s;
+    w = h * nw / nh;
+  } else {
+    const k = Math.min(43 * s / nw, 43 * s / nh);
+    w = nw * k; h = nh * k;
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
@@ -1724,7 +1735,7 @@ function drawHud() {
     if (on) { ctx.strokeStyle = "#FFE36A"; ctx.lineWidth = 4; ctx.stroke(); }
     ctx.save();
     if (poor) ctx.globalAlpha = 0.65;
-    drawIcon(kind, r.x + 31, r.y + 35, 1.2);
+    drawIcon(kind, r.x + 31, r.y + 35, SHROOM_H[kind] ? 0.98 : 1.2);
     ctx.restore();
     if (slot) {
       ctx.fillStyle = "#5A3A12"; ctx.font = font(13);
