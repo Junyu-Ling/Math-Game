@@ -294,8 +294,10 @@ let best = bests.endless;
 let endlessN = 0, nextWaveAt = 0, newBest = false;
 
 const GOD = new URLSearchParams(location.search).get("god") === "1";
-// God view opens every level. Otherwise the map follows the account's cleared stages.
-const ALL_OPEN = GOD;
+// Temporary: every campaign stage counts as cleared, so the cover keeps the catalogue.
+const TEMP_CLEAR = true;
+// God view and the temporary clear both open every level. Account progress is left as it is.
+const ALL_OPEN = GOD || TEMP_CLEAR;
 const TOKEN_KEY = "axiom.token", USER_KEY = "axiom.user", MOCK_KEY = "axiom.mockUsers";
 const RUN_KEY = "bitefun-lawn-run";
 function accountId() {
@@ -377,7 +379,7 @@ function applyBests(next) {
 }
 applyBests(saved.bests);
 let bookPage = 0;
-function catalogueReady() { return earned > ALMANAC_STAGE; }
+function catalogueReady() { return TEMP_CLEAR || earned > ALMANAC_STAGE; }
 let stones = [], craters = [], allies = [], riseAt = 0;
 let snowT = 0, snow = [];
 // Fusion lesson: the walkers wait while the player fuses the lesson plants on this square.
@@ -403,23 +405,77 @@ let sel = {}, shovel = false;
 let banner = "", bannerT = 0;
 let pool = [], chosen = [];
 let buttons = [];
-let AC;
+let AC, sfxBus;
 
 function audio() {
   if (AC) return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
   AC = new Ctx();
+  const master = AC.createGain();
+  master.gain.value = 0.42;
+  master.connect(AC.destination);
+  sfxBus = AC.createGain();
+  sfxBus.connect(master);
 }
-function blip(freq, dur, type) {
-  if (!AC) return;
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type || "square";
-  o.frequency.value = freq;
-  g.gain.setValueAtTime(0.04, AC.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
-  o.connect(g); g.connect(AC.destination);
-  o.start(); o.stop(AC.currentTime + dur);
+function tone(freq, dur, peak, type, to, when) {
+  if (!AC || !sfxBus) return;
+  const t = when == null ? AC.currentTime : when;
+  const o = AC.createOscillator();
+  const g = AC.createGain();
+  o.type = type || "sine";
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + Math.min(0.018, dur * 0.35));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(sfxBus);
+  o.start(t); o.stop(t + dur + 0.03);
+}
+function hush(dur, peak, freq, when) {
+  if (!AC || !sfxBus) return;
+  const t = when == null ? AC.currentTime : when;
+  const n = Math.max(1, (AC.sampleRate * dur) | 0);
+  const buf = AC.createBuffer(1, n, AC.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = AC.createBufferSource();
+  src.buffer = buf;
+  const filter = AC.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = freq || 700;
+  filter.Q.value = 0.8;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(peak, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(filter); filter.connect(g); g.connect(sfxBus);
+  src.start(t);
+}
+function sfxPlant() { tone(392, 0.09, 0.07, "sine", 587); tone(784, 0.07, 0.03, "triangle", 0, AC && AC.currentTime + 0.03); }
+function sfxSun() { const t = AC && AC.currentTime; tone(988, 0.08, 0.05, "sine", 0, t); tone(1319, 0.12, 0.04, "sine", 0, t + 0.06); }
+function sfxPea(ice) { tone(ice ? 880 : 620, 0.055, 0.035, "sine", ice ? 1320 : 380); }
+function sfxSpore() { tone(340, 0.07, 0.03, "triangle", 220); hush(0.05, 0.02, 900); }
+function sfxArmor(bucket) { tone(bucket ? 740 : 280, 0.11, 0.045, "triangle", bucket ? 520 : 180); hush(0.06, 0.025, bucket ? 1800 : 500); }
+function sfxBoom(big) { hush(big ? 0.32 : 0.2, big ? 0.09 : 0.06, 160); tone(big ? 78 : 98, big ? 0.28 : 0.18, 0.07, "sine", 42); }
+function sfxFreeze() { const t = AC && AC.currentTime; tone(1240, 0.16, 0.04, "sine", 1860, t); tone(1660, 0.18, 0.03, "triangle", 980, t + 0.05); }
+function sfxChill() { tone(980, 0.16, 0.035, "sine", 620); }
+function sfxCharm() { const t = AC && AC.currentTime; tone(659, 0.1, 0.04, "sine", 0, t); tone(880, 0.14, 0.035, "sine", 0, t + 0.08); }
+function sfxMist() { hush(0.12, 0.035, 480); tone(240, 0.1, 0.02, "sine", 160); }
+function sfxDig() { hush(0.08, 0.04, 320); tone(180, 0.07, 0.03, "triangle", 120); }
+function sfxBite() { tone(168, 0.045, 0.022, "triangle", 110); }
+function sfxChomp() { tone(140, 0.09, 0.04, "triangle", 90); hush(0.06, 0.03, 280); }
+function sfxChew() { tone(120, 0.06, 0.025, "sine", 90); }
+function sfxSwallow() { tone(360, 0.1, 0.03, "sine", 240); }
+function sfxMower() { tone(150, 0.16, 0.035, "triangle", 110); hush(0.14, 0.03, 240); }
+function sfxMagnet() { tone(1180, 0.09, 0.035, "sine", 1760); }
+function sfxWin() {
+  const t = AC && AC.currentTime;
+  [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 0.045, "sine", 0, t + i * 0.09));
+}
+function sfxLose() {
+  const t = AC && AC.currentTime;
+  tone(392, 0.22, 0.04, "sine", 294, t);
+  tone(247, 0.34, 0.035, "triangle", 165, t + 0.16);
 }
 
 function cardsFor(i) {
@@ -602,7 +658,7 @@ function addPlant(kind, col, row) {
     t: 0, next: PRODUCERS[kind] ? sunDelay(true) : 20,
     armed: kind === "cherrytrap", chew: 0, twin: 0, gone: false,
   });
-  blip(520, 0.06, "triangle");
+  sfxPlant();
 }
 function selectedKind() {
   if (sel.belt != null) return belt[sel.belt] || null;
@@ -685,7 +741,7 @@ function dropArmor(z) {
     kind: z.kind, x: z.x + 28, y: LAWN_Y + z.row * CELL_H + 16,
     vx: 1.6, vy: -1.2, rot: 0, ground, life: 100, landed: false, originX: z.x + 21
   });
-  blip(z.kind === "bucket" ? 720 : 310, 0.12, "triangle");
+  sfxArmor(z.kind === "bucket");
 }
 function hurt(z, dmg, mist) {
   let d = dmg;
@@ -712,7 +768,7 @@ function explode(col, row, dmg, ice, radius = 1) {
     big: radius > 1,
     boom,
   });
-  blip(90, 0.18, "sawtooth");
+  if (ice) sfxFreeze(); else sfxBoom(radius > 1);
   for (const z of zombies) {
     if (!z.alive) continue;
     const c = Math.floor((z.x + 16 - LAWN_X) / CELL_W);
@@ -725,33 +781,33 @@ function explode(col, row, dmg, ice, radius = 1) {
 function shootSun(p) {
   const y = LAWN_Y + p.row * CELL_H + 28;
   suns.push({ x: p.x + 48, y, vy: 0, to: y, life: 640, got: false, rest: false, value: 25, shot: true, row: p.row, dmg: 25 });
-  blip(860, 0.04, "triangle");
+  sfxSun();
 }
-function shoot(p, ice, row = p.row) {
+function shoot(p, ice, row = p.row, quiet) {
   const fire = p.kind === "cherrypopper";
   peas.push({ x: p.x + 48, y: LAWN_Y + row * CELL_H + 28, row, ice: !!ice, fire, dmg: fire ? 40 : 20, dead: false });
-  blip(ice ? 880 : 740, 0.03, "square");
+  if (!quiet) sfxPea(ice);
 }
 function shootSpore(p, conf) {
   for (let n = 0; n < conf.shots; n++) {
     peas.push({ x: p.x + 46 + n * 14, y: LAWN_Y + p.row * CELL_H + 40, row: p.row, spore: true, dmg: 20, dead: false, maxX: p.x + 40 + conf.cells * CELL_W });
   }
-  blip(610, 0.03, "triangle");
+  sfxSpore();
 }
 function freezeAll() {
   for (const z of zombies) if (z.alive) { z.frozen = 4 * 60; z.chill = 12 * 60; z.bite = 0; }
   fx.push({ flash: true, life: 20 });
-  blip(1200, 0.2, "triangle");
+  sfxFreeze();
 }
 function chillAll() {
   for (const z of zombies) if (z.alive) z.chill = Math.max(z.chill, 12 * 60);
   fx.push({ flash: true, life: 20 });
-  blip(980, 0.16, "triangle");
+  sfxChill();
 }
 function charm(z) {
   z.charmed = true;
   allies.push({ ...z, charmed: true, alive: true, bite: 0, chill: 0, frozen: 0, deadT: 0 });
-  blip(840, 0.18, "triangle");
+  sfxCharm();
 }
 function iceHit(z) {
   z.chill = Math.max(z.chill, 10 * 60);
@@ -763,7 +819,7 @@ function iceHit(z) {
     z.chill = Math.max(z.chill, ICE_POP_FREEZE + 5 * 60);
     z.bite = 0;
     fx.push({ x: z.x + 20, y: LAWN_Y + z.row * CELL_H + 28, life: 16, ice: true });
-    blip(1100, 0.12, "triangle");
+    sfxFreeze();
   }
 }
 function tickSnow() {
@@ -819,13 +875,13 @@ function tickNight() {
         for (const z of hits) { hurt(z, 20, true); if (p.kind === "frosthorn") z.chill = 10 * 60; }
         fx.push({ mist: true, x: p.x + 50, y: LAWN_Y + p.row * CELL_H + 40, len: reach - p.x - 50, ice: p.kind === "frosthorn", life: 26 });
         p.nextShot = p.t + 90;
-        blip(260, 0.08, "triangle");
+        sfxMist();
       }
     }
     if (p.kind === "mossmunch" && p.t >= 4 * 60) {
       stones = stones.filter((q) => q.col !== p.col || q.row !== p.row);
       p.gone = true;
-      blip(420, 0.12, "triangle");
+      sfxDig();
     }
     if (p.kind === "frostcap" && p.t >= 60) { p.gone = true; if (LEVELS[levelIndex].night) freezeAll(); else chillAll(); }
     if ((p.kind === "gloomcap" || p.kind === "blizzard") && p.t >= 100) {
@@ -841,7 +897,7 @@ function tickNight() {
     const foe = zombies.find((z) => z.alive && !z.charmed && z.row === a.row && Math.abs(z.x - a.x) < 30);
     if (foe) {
       foe.hold = 2;
-      if (++a.bite >= 60) { a.bite = 0; hurt(foe, 100); hurt(a, 60); blip(140, 0.04, "square"); }
+      if (++a.bite >= 60) { a.bite = 0; hurt(foe, 100); hurt(a, 60); sfxBite(); }
     } else { a.bite = 0; a.x += a.speed; a.step++; }
   }
   allies = allies.filter((a) => a.x < W + 20 && (a.alive || a.deadT < 28));
@@ -861,7 +917,7 @@ function lose() {
     persist();
   }
   dropRun();
-  blip(70, 0.4, "sawtooth");
+  sfxLose();
 }
 function win() {
   if (mode !== "play") return;
@@ -871,7 +927,7 @@ function win() {
   unlocked = ALL_OPEN ? STAGES.length : earned;
   dropRun();
   persist();
-  blip(660, 0.12, "square");
+  sfxWin();
 }
 
 function lessonPlant() { return plants.find((p) => p.col === LESSON_COL && p.row === LESSON_ROW); }
@@ -1082,10 +1138,10 @@ function tick() {
       if (threat && p.t >= (p[timer] || 0)) {
         if (p.kind === "sunpopper") shootSun(p);
         else if (p.kind === "gatling") {
-          for (const dy of [-12, -4, 4, 12]) {
-            shoot(p, false);
+          [-12, -4, 4, 12].forEach((dy, n) => {
+            shoot(p, false, p.row, n > 0);
             peas[peas.length - 1].y += dy;
-          }
+          });
         } else for (const row of rows) shoot(p, p.kind === "snowpea", row);
         if (p.kind === "repeater") {
           shoot(p, false);
@@ -1102,7 +1158,7 @@ function tick() {
       explode(p.col, p.row, 0, true);
     }
     if (p.kind === "snowbloom") {
-      if (p.t === 1) { snowT = SNOW_TIME; blip(1050, 0.25, "triangle"); }
+      if (p.t === 1) { snowT = SNOW_TIME; sfxFreeze(); }
       if (p.t >= SNOW_TIME) p.gone = true;
     }
     if (p.kind === "magnet" && p.t >= p.next) {
@@ -1113,7 +1169,7 @@ function tick() {
         if (target.kind === "news") target.speed = 0.74;
         p.next = p.t + 5 * 60;
         fx.push({ x: target.x + 20, y: LAWN_Y + target.row * CELL_H + 30, life: 12, small: true });
-        blip(980, 0.08, "triangle");
+        sfxMagnet();
       }
     }
     if (p.kind === "cherry" && p.t >= 90) { p.gone = true; explode(p.col, p.row, 1800); }
@@ -1121,12 +1177,12 @@ function tick() {
     if (p.kind === "chomper") {
       if (p.chew > 0) {
         p.chew--;
-        if (p.chew === CHEW - GULP) blip(110, 0.09, "square");
-        if (p.chew === 14) blip(320, 0.12, "triangle");
+        if (p.chew === CHEW - GULP) sfxChew();
+        if (p.chew === 14) sfxSwallow();
       }
       else {
         const z = zombies.find((z) => z.alive && z.row === p.row && z.x < p.x + CELL_W + 6 && z.x + 20 > p.x + 16);
-        if (z) { z.alive = false; z.eaten = { x: p.x + 48, y: p.y + 30 }; p.chew = CHEW; blip(160, 0.1, "square"); }
+        if (z) { z.alive = false; z.eaten = { x: p.x + 48, y: p.y + 30 }; p.chew = CHEW; sfxChomp(); }
       }
     }
   }
@@ -1171,7 +1227,7 @@ function tick() {
       else {
         hurt(z, 1800);
         fx.push({ x: mine.x + 28, y: mine.y + 30, life: 14 });
-        blip(110, 0.14, "sawtooth");
+        sfxBoom(false);
       }
       continue;
     }
@@ -1203,7 +1259,7 @@ function tick() {
         victim.hp -= 100;
         victim.bites = (victim.bites || 0) + 1;
         if (victim.kind === "dreamnut" && victim.bites % 8 === 0) { charm(z); continue; }
-        blip(140, 0.04, "square");
+        sfxBite();
         if (victim.hp <= 0 && victim.kind === "frostnut") {
           victim.gone = true;
           for (const other of zombies) {
@@ -1214,7 +1270,7 @@ function tick() {
             }
           }
           fx.push({ x: victim.x + 26, y: victim.y + 28, life: 16, ice: true });
-          blip(1100, 0.12, "triangle");
+          sfxFreeze();
         }
       }
     } else {
@@ -1225,7 +1281,7 @@ function tick() {
     }
     const m = mowers[z.row];
     if (z.alive && z.x < LAWN_X - 6) {
-      if (!m.used && !m.on) { m.on = true; blip(200, 0.08, "sawtooth"); }
+      if (!m.used && !m.on) { m.on = true; sfxMower(); }
       else if (m.used && !m.on) lose();
     }
   }
@@ -1240,7 +1296,7 @@ function tick() {
       s.x += (46 - s.x) * 0.18;
       s.y += (42 - s.y) * 0.18;
       s.life--;
-      if (Math.abs(s.x - 46) < 8 && Math.abs(s.y - 42) < 8) { sun += s.value; s.life = 0; blip(980, 0.05, "triangle"); }
+      if (Math.abs(s.x - 46) < 8 && Math.abs(s.y - 42) < 8) { sun += s.value; s.life = 0; sfxSun(); }
     } else if (s.shot) {
       // Flying shots are moved with the peas. A collected shot still flies to the counter.
     } else {
@@ -2659,7 +2715,7 @@ function useOn(x, y) {
   if (shovel) {
     const p = plants.find((q) => q.col === cell.c && q.row === cell.r);
     if (p) {
-      p.gone = true; plants = plants.filter((q) => q !== p); blip(200, 0.05, "triangle");
+      p.gone = true; plants = plants.filter((q) => q !== p); sfxDig();
       fx.push({ dig: true, x: LAWN_X + cell.c * CELL_W + CELL_W / 2, y: LAWN_Y + cell.r * CELL_H + CELL_H - 18, life: 24 });
     }
     shovel = false;
