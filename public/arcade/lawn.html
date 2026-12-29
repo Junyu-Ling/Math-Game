@@ -474,8 +474,7 @@ function explode(col, row, dmg, ice, radius = 1) {
     big: radius > 1,
     boom,
   });
-  blip(boom ? 70 : 90, boom ? 0.28 : 0.18, "sawtooth");
-  if (boom) blip(180, 0.16, "triangle");
+  blip(90, 0.18, "sawtooth");
   for (const z of zombies) {
     if (!z.alive) continue;
     const c = Math.floor((z.x + 16 - LAWN_X) / CELL_W);
@@ -928,59 +927,6 @@ function tick() {
   if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
 }
 
-function drawBoom(f) {
-  const max = f.max || 36;
-  const age = max - f.life;
-  const grow = Math.min(1, age / 9);
-  const fade = Math.max(0, Math.min(1, f.life / 16));
-  ctx.save();
-  ctx.fillStyle = "rgba(62, 22, 8, " + (0.34 * fade) + ")";
-  ctx.beginPath();
-  ctx.ellipse(f.x, f.y + 22, 26 + grow * 70, 9 + grow * 12, 0, 0, 7);
-  ctx.fill();
-  const reach = 28 + grow * 86;
-  ctx.beginPath();
-  for (let i = 0; i < 18; i++) {
-    const an = i / 18 * Math.PI * 2 - Math.PI / 2 + age * 0.02;
-    const rad = reach * (i % 2 ? 0.62 : 1);
-    const x = f.x + Math.cos(an) * rad;
-    const y = f.y + Math.sin(an) * rad * 0.9;
-    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fillStyle = "rgba(214, 48, 22, " + (0.88 * fade) + ")";
-  ctx.fill();
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = "rgba(120, 24, 10, " + (0.7 * fade) + ")";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  const glow = ctx.createRadialGradient(f.x, f.y - 6, 4, f.x, f.y, reach * 0.72);
-  glow.addColorStop(0, "rgba(255, 252, 230, " + fade + ")");
-  glow.addColorStop(0.35, "rgba(255, 196, 64, " + (0.95 * fade) + ")");
-  glow.addColorStop(0.75, "rgba(255, 92, 28, " + (0.55 * fade) + ")");
-  glow.addColorStop(1, "rgba(255, 70, 20, 0)");
-  ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.arc(f.x, f.y, reach * 0.72, 0, 7); ctx.fill();
-  ctx.strokeStyle = "rgba(255, 236, 170, " + (0.9 * fade) + ")";
-  ctx.lineWidth = 3 + 4 * fade;
-  ctx.beginPath(); ctx.arc(f.x, f.y, 18 + grow * 96, 0, 7); ctx.stroke();
-  for (let i = 0; i < 8; i++) {
-    const an = i / 8 * Math.PI * 2 + 0.4;
-    const dist = 16 + grow * (40 + (i % 3) * 12);
-    ctx.fillStyle = "rgba(90, 70, 60, " + (0.28 * fade) + ")";
-    ctx.beginPath();
-    ctx.arc(f.x + Math.cos(an) * dist, f.y + Math.sin(an) * dist * 0.7 - grow * 16, 8 + grow * 7, 0, 7);
-    ctx.fill();
-  }
-  for (let i = 0; i < 14; i++) {
-    const an = i / 14 * Math.PI * 2 + 0.2;
-    const dist = 12 + grow * (58 + (i % 4) * 11);
-    const sx = f.x + Math.cos(an) * dist;
-    const sy = f.y + Math.sin(an) * dist * 0.78 - grow * 10;
-    dot(sx, sy, (i % 3 === 0 ? 5 : 3) * fade + 0.8, i % 2 ? "rgba(255, 220, 90, " + fade + ")" : "rgba(255, 86, 32, " + fade + ")");
-  }
-  ctx.restore();
-}
 function drawBoomWord(f) {
   const max = f.max || 36;
   const age = max - f.life;
@@ -2080,7 +2026,7 @@ function draw() {
       for (let i = 0; i < 6; i++) { const an = i / 6 * Math.PI * 2 + 0.4; dot(f.x + Math.cos(an) * (8 + k * 32), f.y + Math.sin(an) * (8 + k * 32), 3.4 - k * 2, "rgba(226, 48, 66, " + (1 - k) + ")"); }
       continue;
     }
-    if (f.boom) { drawBoom(f); continue; }
+    if (f.boom) continue;
     if (f.flash) { ctx.fillStyle = "rgba(190, 235, 255, " + f.life / 34 + ")"; ctx.fillRect(LAWN_X, LAWN_Y, COLS * CELL_W, ROWS * CELL_H); continue; }
     if (f.mist) {
       const n = Math.ceil(f.len / 26), go = 1 - f.life / 26;
