@@ -64,6 +64,8 @@ const ROWS = 5, COLS = 9, CELL_W = 78, CELL_H = 76;
 const LAWN_X = 96, LAWN_Y = 112;
 const SAVE = "bitefun-pvz-day";
 const BEST = "bitefun-lawn-best";
+const BEST_FUN = "bitefun-lawn-best-fun";
+const BEST_FAST = "bitefun-lawn-best-fast";
 const ENDLESS_AT = 6;
 
 const DEFS = {
@@ -276,8 +278,13 @@ function endlessWave(n) {
 }
 function endlessGap(n) { return Math.max(7 * 60, Math.round((24 - n * 0.5) * 60)); }
 
-let best = 0;
-try { best = +(localStorage.getItem(BEST) || 0) || 0; } catch (e) { best = 0; }
+function readBest(key) {
+  try { return +(localStorage.getItem(key) || 0) || 0; } catch (e) { return 0; }
+}
+const bests = { endless: readBest(BEST), fun: readBest(BEST_FUN), fast: readBest(BEST_FAST) };
+function bestKey(lv) { return lv && lv.nocd ? "fast" : lv && lv.fun ? "fun" : "endless"; }
+function bestOf(lv) { return bests[bestKey(lv)] || 0; }
+let best = bests.endless;
 let endlessN = 0, nextWaveAt = 0, newBest = false;
 
 // Every level is open from the start. Set to false to go back to unlocking one level per win.
@@ -644,9 +651,14 @@ function biting(z, p) {
 function lose() {
   if (mode !== "play") return;
   mode = "lose";
-  if (LEVELS[levelIndex].endless && !LEVELS[levelIndex].casual && endlessN > best) {
-    best = endlessN; newBest = true;
-    try { localStorage.setItem(BEST, String(best)); } catch (e) {}
+  const lv = LEVELS[levelIndex];
+  if (lv.endless && endlessN > bestOf(lv)) {
+    const slot = bestKey(lv);
+    bests[slot] = endlessN;
+    if (slot === "endless") best = endlessN;
+    newBest = true;
+    const key = slot === "fast" ? BEST_FAST : slot === "fun" ? BEST_FUN : BEST;
+    try { localStorage.setItem(key, String(endlessN)); } catch (e) {}
   }
   blip(70, 0.4, "sawtooth");
 }
@@ -1671,10 +1683,13 @@ function drawStone(q) {
   ctx.restore();
 }
 function drawCrater(c) {
-  const x = LAWN_X + c.col * CELL_W + 39, y = LAWN_Y + c.row * CELL_H + 48, k = Math.min(1, c.life / 1200);
-  ctx.save(); ctx.globalAlpha = 0.35 + 0.65 * k;
-  ctx.beginPath(); ctx.ellipse(x, y, 31, 17, 0, 0, 7); fillStroke("#6B4A3C", "#40291F", 2.5);
-  ctx.beginPath(); ctx.ellipse(x, y + 3, 22, 10, 0, 0, 7); ctx.fillStyle = "#3A2430"; ctx.fill();
+  const x = LAWN_X + c.col * CELL_W + 39, y = LAWN_Y + c.row * CELL_H + 48;
+  // The pit stays a while, then slowly sinks and shrinks back into the lawn.
+  const k = Math.max(0, Math.min(1, c.life / (90 * 60)));
+  const sink = (1 - k) * 12;
+  ctx.save(); ctx.globalAlpha = 0.2 + 0.8 * k;
+  ctx.beginPath(); ctx.ellipse(x, y + sink, 31 * (0.28 + 0.72 * k), 17 * (0.22 + 0.78 * k), 0, 0, 7); fillStroke("#6B4A3C", "#40291F", 2.5);
+  ctx.beginPath(); ctx.ellipse(x, y + 3 + sink, 22 * (0.28 + 0.72 * k), 10 * (0.22 + 0.78 * k), 0, 0, 7); ctx.fillStyle = "#3A2430"; ctx.fill();
   ctx.restore();
 }
 function drawLawn() {
@@ -1771,9 +1786,7 @@ function drawHud() {
   const elv = LEVELS[levelIndex];
   ctx.fillStyle = "#1E4A18";
   if (elv.endless) {
-    ctx.fillText(elv.casual
-      ? "FUN  " + (elv.nocd ? "NO COOLDOWNS" : "\u221E SUN") + "  WAVE " + endlessN
-      : "ENDLESS  WAVE " + endlessN + "   BEST " + best, 16, H - 14);
+    ctx.fillText((elv.casual ? "FUN  " + (elv.nocd ? "NO COOLDOWNS" : "\u221E SUN") : "ENDLESS") + "  WAVE " + endlessN + "   BEST " + bestOf(elv), 16, H - 14);
     return;
   }
   ctx.fillText("LEVEL " + elv.id, 16, H - 14);
@@ -1920,9 +1933,9 @@ function drawMap() {
   crew.forEach((k, i) => drawIcon(k, [190, 260, 700, 770][i], 60, 1.6));
   const eo = unlocked >= ENDLESS_AT;
   const extra = [
-    { i: ENDLESS_I, open: eo, color: "#FFE36A", a: eo ? "ENDLESS" : "ENDLESS (LOCKED)", b: eo ? "BEST WAVE " + best : "CLEAR LEVEL 1-5" },
-    { i: FUN_WAIT_I, open: true, color: "#FFC6E0", a: "FUN \u221E SUN", b: "SEEDS HAVE COOLDOWNS" },
-    { i: FUN_FAST_I, open: true, color: "#C6F0FF", a: "FUN NO COOLDOWNS", b: "SUN STILL BUILDS UP" },
+    { i: ENDLESS_I, open: eo, color: "#FFE36A", a: eo ? "ENDLESS" : "ENDLESS (LOCKED)", b: eo ? "BEST WAVE " + bests.endless : "CLEAR LEVEL 1-5" },
+    { i: FUN_WAIT_I, open: true, color: "#FFC6E0", a: "FUN \u221E SUN", b: "BEST WAVE " + bests.fun },
+    { i: FUN_FAST_I, open: true, color: "#C6F0FF", a: "FUN NO COOLDOWNS", b: "BEST WAVE " + bests.fast },
   ];
   extra.forEach((e, k) => {
     const x = 93 + k * 262, y = 458, w = 250, h = 62;
@@ -2104,8 +2117,7 @@ function drawEnd() {
   else ctx.fillText("THE WALKERS REACHED THE HOUSE", W / 2, 230);
   if (mode === "lose" && LEVELS[levelIndex].endless) {
     ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif";
-    const fun = LEVELS[levelIndex].casual;
-    ctx.fillText("WAVE " + endlessN + (fun ? "" : newBest ? "  \u00B7  NEW BEST!" : "  \u00B7  BEST " + best), W / 2, 262);
+    ctx.fillText("WAVE " + endlessN + (newBest ? "  \u00B7  NEW BEST!" : "  \u00B7  BEST " + bestOf(LEVELS[levelIndex])), W / 2, 262);
   }
   const again = { x: W / 2 - 180, y: 280, w: 160, h: 52 };
   ctx.fillStyle = "#F4E7C4"; roundRect(again.x, again.y, again.w, again.h, 8); ctx.fill();
@@ -2418,7 +2430,7 @@ window.__lawn = {
   beltAt: (i, col, row) => { sel = { belt: i }; shovel = false; return place(col, row); },
   hold: (v) => { hold = v; },
   state: () => ({
-    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, endlessN, best, lesson: lesson ? lessonStep() : 0,
+    mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, endlessN, best: bestOf(LEVELS[levelIndex]), bests: { ...bests }, lesson: lesson ? lessonStep() : 0,
     zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind, hp: z.hp, armor: z.armor, chill: z.chill | 0, frozen: z.frozen | 0, ice: z.ice | 0 })),
     plants: plants.map((p) => ({ kind: p.kind, col: p.col, row: p.row })),
     suns: suns.filter((s) => !s.got && (s.shot || s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0, value: s.value, shot: !!s.shot })),
