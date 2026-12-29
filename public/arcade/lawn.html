@@ -299,11 +299,12 @@ const LESSONS = {
     note: "Ice-shroom is at full health and stays awake in the day.",
     lines: ["Let's fuse! {tap} the Pea Popper card.", "Plant it on the glowing square.", "Now {tap} the Ice-shroom card.", "Plant it on top of the Pea Popper.", "Frost Pop! Its peas slow the walkers. Five hits freeze them."] },
   ice: { lock: ["frostcap"],
+    intro: "You have already met Ice-shroom. In the day it slows every walker on the lawn. At night it freezes every walker for a while.",
     lines: ["{tap} the Ice-shroom card.", "Plant it on the glowing square.", "At night it freezes every walker on the lawn."] },
 };
 function lessonLock(lv) { return lv && lv.lesson && LESSONS[lv.lesson] ? LESSONS[lv.lesson].lock : []; }
 function lessonDef() { return LESSONS[LEVELS[levelIndex].lesson]; }
-let lesson = false, lessonT = 0;
+let lesson = false, lessonT = 0, iceIntro = false;
 let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
 let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [], armorDrops = [];
@@ -371,6 +372,7 @@ function begin(cards, again) {
   craters = []; allies = []; riseAt = 0;
   snowT = 0; snow = [];
   lesson = !!lv.lesson && !again && lessonLock(lv).every((k) => slots.some((q) => q.kind === k)); lessonT = 0;
+  iceIntro = lesson && lv.lesson === "ice";
   if (lesson) sun = LESSON_SUN;
   if (lesson && lv.lesson === "ice") {
     spawned = 0;
@@ -671,7 +673,7 @@ function lessonStep() {
 }
 function endLesson(skipped) {
   const iceDone = LEVELS[levelIndex] && LEVELS[levelIndex].lesson === "ice";
-  lesson = false;
+  lesson = false; iceIntro = false;
   if (skipped || iceDone) plants = [];
   peas = []; zombies = []; spawned = 0; sel = {}; shovel = false;
   sun = LEVELS[levelIndex].sun;
@@ -711,13 +713,15 @@ function lessonPointer(x, y) {
   const last = iceLesson() ? 3 : 5;
   if (b) {
     if (b.act === "lessonSkip") endLesson(true);
+    else if (b.act === "lessonNext") iceIntro = false;
     else if (b.act === "menu") mode = "map";
-    else if (b.act === "slot" && lessonStep() < last) {
+    else if (!iceIntro && b.act === "slot" && lessonStep() < last) {
       const want = iceLesson() ? "frostcap" : lessonStep() <= 2 ? "peashooter" : lessonDef().second;
       if (slots[b.i].kind === want) sel = sel.slot === b.i ? {} : { slot: b.i };
     }
     return;
   }
+  if (iceIntro) return;
   const cell = cellAt(x, y), step = lessonStep();
   const plantStep = iceLesson() ? step === 2 : step === 2 || step === 4;
   if (cell && cell.c === LESSON_COL && cell.r === LESSON_ROW && plantStep && place(cell.c, cell.r)) {
@@ -728,6 +732,34 @@ function lessonPointer(x, y) {
 function drawLesson() {
   const L = lessonDef(), step = lessonStep();
   const ice = iceLesson();
+  if (ice && iceIntro) {
+    ctx.fillStyle = "rgba(20, 30, 15, 0.45)"; ctx.fillRect(0, 0, W, H);
+    const x = 220, y = 348, w = 640, h = 148;
+    ctx.fillStyle = "#FFFBF0"; roundRect(x, y, w, h, 16); ctx.fill();
+    ctx.strokeStyle = "#D99A16"; ctx.lineWidth = 3; ctx.stroke();
+    drawIcon("frostcap", x + 52, y + 58, 1.35);
+    ctx.fillStyle = "#5A3A12"; ctx.textAlign = "left"; ctx.font = font(16);
+    const words = L.intro.split(" ");
+    const lines = [];
+    let line = "";
+    for (const word of words) {
+      const next = line ? line + " " + word : word;
+      if (ctx.measureText(next).width <= w - 130) line = next;
+      else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    lines.forEach((row, i) => ctx.fillText(row, x + 100, y + 36 + i * 22, w - 130));
+    const next = { x: x + w - 168, y: y + h - 42, w: 78, h: 28 };
+    const skip = { x: x + w - 84, y: y + h - 42, w: 70, h: 28 };
+    ctx.fillStyle = "#3FAE3A"; roundRect(next.x, next.y, next.w, next.h, 9); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = font(13);
+    ctx.fillText("NEXT", next.x + 39, next.y + 19);
+    ctx.fillStyle = "#FBE0AE"; roundRect(skip.x, skip.y, skip.w, skip.h, 9); ctx.fill();
+    ctx.fillStyle = "#5A3A12";
+    ctx.fillText("SKIP", skip.x + 35, skip.y + 19);
+    buttons.push({ ...next, act: "lessonNext" }, { ...skip, act: "lessonSkip" });
+    return;
+  }
   const want = ice ? "frostcap" : step <= 2 ? "peashooter" : L.second;
   const at = slots.findIndex((q) => q.kind === want);
   const onCard = ice ? step === 1 : step === 1 || step === 3;
