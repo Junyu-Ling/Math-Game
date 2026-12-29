@@ -130,7 +130,7 @@ const INFO = {
   twinsun: "Produces two suns worth 50 each (100 total).",
   rainbow: "Produces three suns worth 50 each (150 total).",
   magnet: "Removes cones and buckets from nearby walkers.",
-  snowbloom: "One use: snowballs rain down, hurting and slowing every walker.",
+  snowbloom: "One use: icy snowballs rain down, hurting walkers and filling their freeze.",
   spikenut: "Damages walkers that bite it.",
   puffcap: "Cheap spore shooter that reaches three squares.",
   glowcap: "Produces 25 sun, then 50 once it has grown up.",
@@ -161,6 +161,7 @@ const FUSIONS = [
   ["sunflower", "sunflower", "twinsun"],
   ["twinsun", "sunflower", "rainbow"],
   ["snowpea", "sunflower", "snowbloom"],
+  ["sunpopper", "frostcap", "snowbloom"],
   ["wallnut", "wallnut", "spikenut"],
   ["puffcap", "puffcap", "puffduo"],
   ["puffcap", "glowcap", "glowpuff"],
@@ -515,6 +516,19 @@ function charm(z) {
   allies.push({ ...z, charmed: true, alive: true, bite: 0, chill: 0, frozen: 0, deadT: 0 });
   blip(840, 0.18, "triangle");
 }
+function iceHit(z) {
+  z.chill = Math.max(z.chill, 10 * 60);
+  if (z.frozen > 0) return;
+  z.ice = (z.ice || 0) + 1;
+  if (z.ice >= ICE_FILL) {
+    z.ice = 0;
+    z.frozen = ICE_POP_FREEZE;
+    z.chill = Math.max(z.chill, ICE_POP_FREEZE + 5 * 60);
+    z.bite = 0;
+    fx.push({ x: z.x + 20, y: LAWN_Y + z.row * CELL_H + 28, life: 16, ice: true });
+    blip(1100, 0.12, "triangle");
+  }
+}
 function tickSnow() {
   if (snowT > 0) {
     snowT--;
@@ -530,7 +544,10 @@ function tickSnow() {
     q.y += 9; q.x -= 9 * 0.16;
     if (q.y >= q.ground) {
       q.done = true;
-      if (q.target && q.target.alive) hurt(q.target, SNOW_DMG);
+      if (q.target && q.target.alive) {
+        hurt(q.target, SNOW_DMG);
+        if (q.target.alive) iceHit(q.target);
+      }
       fx.push({ puff: true, x: q.x, y: q.ground, life: 12 }); }
   }
   snow = snow.filter((q) => !q.done);
@@ -819,20 +836,7 @@ function tick() {
         }
         fx.push({ splash: true, x: pea.x + 6, y: pea.y, life: 14 });
       }
-      if (pea.ice && z.alive) {
-        z.chill = 10 * 60;
-        if (!(z.frozen > 0)) {
-          z.ice = (z.ice || 0) + 1;
-          if (z.ice >= ICE_FILL) {
-            z.ice = 0;
-            z.frozen = ICE_POP_FREEZE;
-            z.chill = Math.max(z.chill, ICE_POP_FREEZE + 5 * 60);
-            z.bite = 0;
-            fx.push({ x: z.x + 20, y: LAWN_Y + z.row * CELL_H + 28, life: 16, ice: true });
-            blip(1100, 0.12, "triangle");
-          }
-        }
-      }
+      if (pea.ice && z.alive) iceHit(z);
       pea.dead = true;
     }
   }
@@ -1690,19 +1694,22 @@ function drawGuide() {
   ctx.fillText("Create these plants by fusing base plants. Game paused.", W / 2, 66);
   const shown = FUSIONS.filter((f) => NIGHT.has(f[2]) === (guidePage === 1));
   const perCol = Math.ceil(shown.length / 2);
+  const step = Math.min(64, Math.floor(382 / Math.max(1, perCol)));
+  const cardH = Math.min(58, step - 4);
   shown.forEach(([a, b, result], i) => {
     const col = Math.floor(i / perCol), row = i % perCol;
-    const x = 100 + col * 400, y = 86 + row * 64;
-    ctx.fillStyle = "#FBE9C7"; roundRect(x, y, 360, 58, 12); ctx.fill();
-    drawIcon(a, x + 45, y + 30, 1.0);
-    drawIcon(b, x + 145, y + 30, 1.0);
-    drawIcon(result, x + 245, y + 30, 1.0);
+    const x = 100 + col * 400, y = 86 + row * step;
+    const mid = y + cardH / 2;
+    ctx.fillStyle = "#FBE9C7"; roundRect(x, y, 360, cardH, 12); ctx.fill();
+    drawIcon(a, x + 45, mid, cardH < 56 ? 0.86 : 1.0);
+    drawIcon(b, x + 145, mid, cardH < 56 ? 0.86 : 1.0);
+    drawIcon(result, x + 245, mid, cardH < 56 ? 0.86 : 1.0);
     ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
-    ctx.fillText("+", x + 95, y + 37);
-    ctx.fillText("=", x + 195, y + 37);
+    ctx.fillText("+", x + 95, mid + 7);
+    ctx.fillText("=", x + 195, mid + 7);
     ctx.textAlign = "left"; ctx.font = font(12);
     const words = DEFS[result].name.split(" ");
-    words.forEach((word, n) => ctx.fillText(word, x + 278, y + 26 + n * Math.max(15, fontPx(12)), 78));
+    words.forEach((word, n) => ctx.fillText(word, x + 278, mid - 4 + n * Math.max(15, fontPx(12)), 78));
   });
   ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 80, 478, 160, 40, 12); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
@@ -1869,9 +1876,9 @@ function drawAlmanac() {
 }
 let hover = null;
 function describe(kind) {
-  const recipe = FUSIONS.find((f) => f[2] === kind);
+  const recipes = FUSIONS.filter((f) => f[2] === kind);
   return DEFS[kind].name + " (" + DEFS[kind].cost + "): " + INFO[kind] +
-    (recipe ? "  Fuse: " + DEFS[recipe[0]].name + " + " + DEFS[recipe[1]].name + "." : "");
+    (recipes.length ? "  Fuse: " + recipes.map((f) => DEFS[f[0]].name + " + " + DEFS[f[1]].name).join(" or ") + "." : "");
 }
 function drawPick() {
   buttons = [];
