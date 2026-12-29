@@ -87,14 +87,14 @@ const DEFS = {
   magnet: { name: "Magnet Plant", cost: 100, cd: 900, hp: 300 },
   snowbloom: { name: "Snow Bloom", cost: 125, cd: 900, hp: 300 },
   spikenut: { name: "Spike Nut", cost: 100, cd: 1800, hp: 3000 },
-  puffcap: { name: "Puff-shroom", cost: 25, cd: 450, hp: 300 },
+  puffcap: { name: "Puff-shroom", cost: 0, cd: 450, hp: 300 },
   glowcap: { name: "Sun-Shroom", cost: 25, cd: 450, hp: 300 },
-  fogcap: { name: "Fume-shroom", cost: 100, cd: 450, hp: 300 },
-  mossmunch: { name: "Grave Buster", cost: 50, cd: 600, hp: 300 },
+  fogcap: { name: "Fume-shroom", cost: 75, cd: 450, hp: 300 },
+  mossmunch: { name: "Grave Buster", cost: 75, cd: 600, hp: 300 },
   hypno: { name: "Hypno-shroom", cost: 75, cd: 1500, hp: 300 },
-  shycap: { name: "Scaredy-shroom", cost: 50, cd: 450, hp: 300 },
+  shycap: { name: "Scaredy-shroom", cost: 25, cd: 450, hp: 300 },
   frostcap: { name: "Ice-shroom", cost: 75, cd: 2700, hp: 300 },
-  gloomcap: { name: "Doom-shroom", cost: 150, cd: 3000, hp: 300 },
+  gloomcap: { name: "Doom-shroom", cost: 125, cd: 3000, hp: 300 },
   puffduo: { name: "Puff Pair", cost: 50, cd: 450, hp: 300 },
   glowpuff: { name: "Lantern Puff", cost: 50, cd: 450, hp: 300 },
   moonduo: { name: "Twin Moons", cost: 50, cd: 450, hp: 300 },
@@ -106,7 +106,7 @@ const DEFS = {
 // What is new at each campaign stage. null marks a stage with no new plant (a tool, a lesson or a letter).
 const UNLOCKS = [
   "peashooter", "sunflower", "cherry", "wallnut", null, "potato", "frostcap", "chomper", null, null,
-  "shycap", "glowcap", "fogcap", "mossmunch", null, "hypno", "shycap", null, "gloomcap", null,
+  "puffcap", "glowcap", "fogcap", "mossmunch", null, "hypno", "shycap", "frostcap", "gloomcap", null,
 ];
 const SHOVEL_STAGE = 4, ALMANAC_STAGE = 14;
 const NIGHT = new Set(["puffcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "frostcap", "gloomcap", "puffduo", "glowpuff", "moonduo", "frosthorn", "longhorn", "dreamnut", "blizzard"]);
@@ -242,7 +242,7 @@ const LEVELS = [
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
   { id: "FUN NO WAIT", endless: true, casual: true, nocd: true, sun: 150, sky: 6 * 60, note: "Fun", waves: [] },
-  { id: "2-1", night: true, sun: 100, sky: 0, note: "Scaredy-shroom", stones: [[7, 1]], waves: wave([[26, 3, "zombie"], [44, 1, "zombie"], [60, 2, "zombie"], [74, 4, "zombie"], [88, 0, "zombie"], [102, 3, "cone"], [120, [[2, "flag"], [0, "zombie"], [4, "zombie"]]]]) },
+  { id: "2-1", night: true, sun: 100, sky: 0, note: "Puff-shroom", stones: [[7, 1]], waves: wave([[26, 3, "zombie"], [44, 1, "zombie"], [60, 2, "zombie"], [74, 4, "zombie"], [88, 0, "zombie"], [102, 3, "cone"], [120, [[2, "flag"], [0, "zombie"], [4, "zombie"]]]]) },
   { id: "2-2", night: true, sun: 100, sky: 0, note: "Sun-Shroom", stones: [[6, 0], [7, 3]], waves: wave([[30, 1, "zombie"], [48, 3, "zombie"], [64, 0, "umbrella"], [80, 2, "zombie"], [94, 4, "cone"], [108, 1, "zombie"], [128, [[3, "flag"], [0, "zombie"], [2, "umbrella"], [4, "zombie"]]]]) },
   { id: "2-3", night: true, sun: 100, sky: 0, note: "Fume-shroom", stones: [[5, 2], [7, 4]], waves: wave([[30, 4, "zombie"], [46, 2, "umbrella"], [62, 0, "zombie"], [76, 3, "umbrella"], [92, 1, "cone"], [106, 2, "zombie"], [130, [[1, "flag"], [0, "umbrella"], [3, "zombie"], [4, "umbrella"]]]]) },
   { id: "2-4", night: true, sun: 100, sky: 0, note: "Grave Buster", stones: [[4, 1], [6, 3], [7, 0], [7, 4]], waves: wave([[30, 0, "zombie"], [46, 3, "cone"], [62, 1, "umbrella"], [78, 4, "zombie"], [92, 2, "roller"], [108, 0, "cone"], [132, [[2, "flag"], [1, "zombie"], [3, "umbrella"], [4, "cone"]]]]) },
@@ -251,7 +251,7 @@ const LEVELS = [
   { id: "2-7", night: true, sun: 125, sky: 0, note: "Scaredy-shroom", stones: [[5, 1], [7, 3], [4, 4]], waves: wave([[28, 0, "umbrella"], [44, 2, "cone"], [60, 4, "drummer"], [62, 3, "cone"], [80, 1, "roller"], [96, 0, "bucket"], [114, 3, "roller"], [138, [[4, "flag"], [0, "zombie"], [1, "umbrella"], [2, "drummer"], [3, "cone"]]]]) },
   { id: "2-8", night: true, sun: 150, sky: 0, note: "Ice-shroom", lesson: "ice", stones: [[5, 3], [6, 0], [7, 2], [7, 4]], waves: wave([[26, 1, "cone"], [42, 3, "umbrella"], [58, 0, "roller"], [60, 4, "roller"], [78, [[2, "flag"], [1, "cone"], [3, "umbrella"]]], [104, 2, "bucket"], [122, 4, "drummer"], [146, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "roller"], [4, "umbrella"]]]]) },
   { id: "2-9", night: true, sun: 150, sky: 0, note: "Doom-shroom", stones: [[4, 0], [6, 2], [5, 4], [7, 1]], letter: "Dear gardener, the mushrooms bit us back. We are moving to the pool. Bring towels. - The Walkers", waves: wave([[26, 2, "umbrella"], [42, 0, "cone"], [44, 4, "cone"], [62, 1, "bucket"], [82, [[3, "flag"], [0, "roller"], [2, "drummer"], [4, "umbrella"]]], [108, 1, "roller"], [120, 3, "bucket"], [148, [[2, "flag"], [0, "bucket"], [1, "umbrella"], [3, "drummer"], [4, "bucket"], [1, "roller"]]]]) },
-  { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["shycap", "fogcap", "glowcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "glowcap", "frostcap", "shycap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "umbrella"], [54, 1, "roller"], [68, [[2, "flag"], [0, "zombie"], [3, "umbrella"], [4, "cone"]]], [90, 1, "drummer"], [92, 2, "bucket"], [108, 3, "roller"], [122, 0, "umbrella"], [142, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "bucket"], [4, "roller"], [2, "umbrella"], [4, "cone"]]]]) },
+  { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["puffcap", "fogcap", "glowcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "glowcap", "frostcap", "puffcap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "umbrella"], [54, 1, "roller"], [68, [[2, "flag"], [0, "zombie"], [3, "umbrella"], [4, "cone"]]], [90, 1, "drummer"], [92, 2, "bucket"], [108, 3, "roller"], [122, 0, "umbrella"], [142, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "bucket"], [4, "roller"], [2, "umbrella"], [4, "cone"]]]]) },
 ];
 // The campaign runs through these level indexes in order; Endless and Fun sit outside it.
 const NIGHT_READY = true;
@@ -1904,7 +1904,7 @@ function drawMap() {
     ctx.fillStyle = "#4A2E12"; ctx.font = font(15); ctx.fillText(label, 82, y + 26, 114);
     buttons.push({ x: 20, y, w: 124, h: 40, act });
   });
-  const crew = dark ? ["shycap", "glowcap", "fogcap", "gloomcap"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
+  const crew = dark ? ["puffcap", "glowcap", "fogcap", "gloomcap"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
   crew.forEach((k, i) => drawIcon(k, [190, 260, 700, 770][i], 60, 1.6));
   const eo = unlocked >= ENDLESS_AT;
   const extra = [
