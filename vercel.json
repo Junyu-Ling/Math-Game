@@ -10,6 +10,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/me/lawn",
+      "destination": "/api/me?lawn=1"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
