@@ -928,16 +928,14 @@ function tick() {
 }
 
 function drawBoomWord(f) {
-  const max = f.max || 36;
-  const age = max - f.life;
   const label = "BOOM";
   ctx.save();
   ctx.globalAlpha = Math.min(1, f.life / 10);
   ctx.font = font(12);
   ctx.textAlign = "center";
   const tw = ctx.measureText(label).width + 12;
-  const x = Math.max(LAWN_X + tw / 2, Math.min(W - tw / 2 - 8, f.x));
-  const y = Math.max(LAWN_Y + 16, f.y - 46 - age * 0.12);
+  const x = f.x;
+  const y = f.y + 3.5;
   ctx.fillStyle = "rgba(45, 35, 25, 0.85)";
   roundRect(x - tw / 2, y - 12, tw, 17, 5); ctx.fill();
   ctx.fillStyle = "#FFD18A";
@@ -2026,7 +2024,14 @@ function draw() {
       for (let i = 0; i < 6; i++) { const an = i / 6 * Math.PI * 2 + 0.4; dot(f.x + Math.cos(an) * (8 + k * 32), f.y + Math.sin(an) * (8 + k * 32), 3.4 - k * 2, "rgba(226, 48, 66, " + (1 - k) + ")"); }
       continue;
     }
-    if (f.boom) continue;
+    if (f.boom) {
+      const circle = f.life - ((f.max || 36) - 16);
+      if (circle > 0) {
+        ctx.fillStyle = "rgba(255, 90, 40, " + (circle / 16) + ")";
+        ctx.beginPath(); ctx.arc(f.x, f.y, 70 - circle, 0, 7); ctx.fill();
+      }
+      continue;
+    }
     if (f.flash) { ctx.fillStyle = "rgba(190, 235, 255, " + f.life / 34 + ")"; ctx.fillRect(LAWN_X, LAWN_Y, COLS * CELL_W, ROWS * CELL_H); continue; }
     if (f.mist) {
       const n = Math.ceil(f.len / 26), go = 1 - f.life / 26;
