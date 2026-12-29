@@ -84,6 +84,8 @@ type Piece = {
   /** Hard drop whose landing jolt is still owed. */
   landing: number;
   settle: boolean;
+  /** Vertices already match the undeformed shape, so a resting frame can skip the buffer upload. */
+  restMesh: boolean;
 };
 
 type Fx = {
@@ -207,20 +209,33 @@ export class JellyView {
   private decor!: Decor;
   private bumpAt = -9;
   private shakeT = 0;
+  /** Highest pixel ratio this machine should ask for. Transmission redraws the scene at this size, with MSAA. */
+  private ratioCap = 1;
+  private ratio = 1;
+  private slowFrames = 0;
+  private fastFrames = 0;
 
   constructor(host: HTMLElement) {
     this.host = host;
     const coarse = window.matchMedia("(pointer: coarse)").matches;
-    const renderer = new THREE.WebGLRenderer({ antialias: !coarse, alpha: false, powerPreference: "high-performance" });
+    // Safari on Mac pays for a full extra scene pass, at 4x MSAA, whenever jelly transmission is on.
+    // Retina pixel ratio 2 makes that pass four times as large, which is the usual source of dropped frames.
+    const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel";
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !coarse && !mac,
+      alpha: false,
+      powerPreference: mac ? "default" : "high-performance",
+    });
     this.renderer = renderer;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2));
+    const dpr = window.devicePixelRatio || 1;
+    this.ratioCap = Math.min(dpr, coarse ? 1.25 : mac ? 1.25 : 2);
+    this.ratio = this.ratioCap;
+    renderer.setPixelRatio(this.ratio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = !coarse;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    const anyR = renderer as unknown as { transmissionResolutionScale?: number };
-    if ("transmissionResolutionScale" in anyR) anyR.transmissionResolutionScale = coarse ? 0.4 : 0.6;
+    renderer.shadowMap.type = mac ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
     host.appendChild(renderer.domElement);
 
@@ -238,11 +253,40 @@ export class JellyView {
     this.last = performance.now();
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (t - this.last) / 1000);
+      if (document.hidden) {
+        this.last = t;
+        return;
+      }
+      const raw = (t - this.last) / 1000;
+      const dt = Math.min(0.05, raw);
       this.last = t;
       this.frame(dt);
+      this.adapt(raw);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** Drop resolution when frames keep missing, and ease it back once the machine is steady. */
+  private adapt(raw: number) {
+    if (!(raw > 0) || raw > 0.1) return;
+    if (raw > 0.022) {
+      this.slowFrames++;
+      this.fastFrames = 0;
+    } else if (raw < 0.0175) {
+      this.fastFrames++;
+      this.slowFrames = 0;
+    }
+    if (this.slowFrames >= 40 && this.ratio > 1) {
+      this.ratio = Math.max(1, Math.round((this.ratio - 0.25) * 100) / 100);
+      this.renderer.setPixelRatio(this.ratio);
+      this.resize();
+      this.slowFrames = 0;
+    } else if (this.fastFrames >= 180 && this.ratio < this.ratioCap) {
+      this.ratio = Math.min(this.ratioCap, Math.round((this.ratio + 0.25) * 100) / 100);
+      this.renderer.setPixelRatio(this.ratio);
+      this.resize();
+      this.fastFrames = 0;
+    }
   }
 
   // ---- set dressing -------------------------------------------------------------------------
@@ -301,7 +345,8 @@ export class JellyView {
     key.position.set(-8, 30, 16);
     key.target.position.set(0, 9, 0);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel";
+    key.shadow.mapSize.set(mac ? 1024 : 2048, mac ? 1024 : 2048);
     const sc = key.shadow.camera;
     sc.left = -12;
     sc.right = 12;
@@ -311,7 +356,7 @@ export class JellyView {
     sc.far = 70;
     key.shadow.bias = -0.0006;
     key.shadow.normalBias = 0.03;
-    key.shadow.radius = 6;
+    key.shadow.radius = mac ? 2 : 6;
     (key.shadow as unknown as { intensity: number }).intensity = 0.42;
     scene.add(key, key.target);
 
@@ -383,6 +428,7 @@ export class JellyView {
       chase: false,
       landing: 0,
       settle: false,
+      restMesh: false,
     };
     mesh.position.set(target.x, target.y, 0);
     this.scene.add(mesh);
@@ -406,6 +452,7 @@ export class JellyView {
     const n = data.centers.length;
     p.off = new Float32Array(n * 3);
     p.offv = new Float32Array(n * 3);
+    p.restMesh = false;
   }
 
   private dispose(p: Piece) {
@@ -471,8 +518,15 @@ export class JellyView {
       return;
     }
     this.ghostKind = kind;
+    const key = kind + "|" + shapeSig(cells);
+    if (this.ghost && this.ghostKey === key) {
+      const c = cellCentroid(cells);
+      this.ghost.position.set(worldX(c.x), worldY(c.y), 0);
+      this.ghost.visible = true;
+      return;
+    }
     const data = buildJelly(cells);
-    if (!this.ghost || this.ghostKey !== kind + "|" + shapeSig(cells)) {
+    if (!this.ghost || this.ghostKey !== key) {
       if (this.ghost) {
         this.scene.remove(this.ghost);
         this.ghost.geometry.dispose();
@@ -910,6 +964,16 @@ export class JellyView {
     const shear = p.active && p.tight ? 0 : p.l;
     const off = p.off;
     const offK = p.active && p.tight ? 0.25 : 1;
+    let bent = Math.abs(sq) > 0.0008 || Math.abs(shear) > 0.0008;
+    if (!bent) {
+      for (let i = 0; i < off.length; i++) {
+        if (Math.abs(off[i]!) > 0.0008) {
+          bent = true;
+          break;
+        }
+      }
+    }
+    if (!bent && p.restMesh) return;
     for (let v = 0, vi = 0; v < p.data.vertexCount; v++, vi += 3) {
       const ry = base[vi + 1]! - minY;
       let x = base[vi]! * sx + shear * ry;
@@ -926,6 +990,7 @@ export class JellyView {
       out[vi + 2] = z;
     }
     attr.needsUpdate = true;
+    p.restMesh = !bent;
   }
 
   private stepFx(dt: number) {

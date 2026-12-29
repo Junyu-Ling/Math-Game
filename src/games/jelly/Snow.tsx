@@ -36,7 +36,9 @@ export function Snow() {
     };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel";
+      // A full-page Retina snow layer sits on top of the WebGL canvas and makes Safari miss frames.
+      dpr = Math.min(window.devicePixelRatio || 1, mac ? 1 : 2);
       w = cv.clientWidth;
       h = cv.clientHeight;
       cv.width = Math.max(1, Math.round(w * dpr));
@@ -71,11 +73,7 @@ export function Snow() {
           g.lineWidth = Math.max(1, f.r * 0.26);
           g.stroke();
         } else {
-          const grad = g.createRadialGradient(0, 0, 0, 0, 0, f.r);
-          grad.addColorStop(0, "rgba(255,255,255,1)");
-          grad.addColorStop(0.65, "rgba(226,237,255,0.95)");
-          grad.addColorStop(1, "rgba(120,160,235,0.85)");
-          g.fillStyle = grad;
+          g.fillStyle = "rgba(236, 244, 255, 0.95)";
           g.beginPath();
           g.arc(0, 0, f.r, 0, 7);
           g.fill();
@@ -86,6 +84,10 @@ export function Snow() {
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      if (document.hidden) {
+        last = now;
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       for (let i = 0; i < flakes.length; i++) {

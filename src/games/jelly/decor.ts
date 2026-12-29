@@ -1,8 +1,51 @@
 // Dessert scenery for Jelly Stack: little pudding flans and ice-cream cones that bob behind the tank,
 // plus a drift of sprinkles. All glossy, all smiling.
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 type Mover = { g: THREE.Group; baseY: number; s: number; ph: number; sway: number };
+type Sprinkle = { mesh: THREE.InstancedMesh; index: number; dummy: THREE.Object3D; baseY: number; ph: number; spin: number };
+
+/** Bake a bobbing dessert into one mesh per material. Transmission redraws every mesh, so fewer draws keep Mac frames steady. */
+function bakeGroup(root: THREE.Group) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const mesh of meshes) {
+    const src = mesh.geometry;
+    const geo = src.index ? src.toNonIndexed() : src.clone();
+    if (!geo.getAttribute("normal")) geo.computeVertexNormals();
+    if (!geo.getAttribute("uv")) {
+      const count = geo.getAttribute("position").count;
+      geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+    const mat = mesh.material as THREE.Material;
+    const list = buckets.get(mat) ?? [];
+    list.push(geo);
+    buckets.set(mat, list);
+    mesh.parent?.remove(mesh);
+  }
+  const leftover: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (o !== root) leftover.push(o);
+  });
+  for (const o of leftover) o.parent?.remove(o);
+
+  for (const [mat, geos] of buckets) {
+    const merged = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false);
+    if (!merged) {
+      for (const geo of geos) root.add(new THREE.Mesh(geo, mat));
+      continue;
+    }
+    if (geos.length > 1) for (const geo of geos) geo.dispose();
+    root.add(new THREE.Mesh(merged, mat));
+  }
+}
 
 function gloss(color: number, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
   return new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, ...extra });
@@ -40,7 +83,7 @@ export type Decor = { group: THREE.Group; update(t: number): void; dispose(): vo
 export function buildDecor(): Decor {
   const group = new THREE.Group();
   const movers: Mover[] = [];
-  const sprinkles: { m: THREE.Mesh; baseY: number; ph: number; spin: number }[] = [];
+  const sprinkles: Sprinkle[] = [];
 
   const ink = new THREE.MeshStandardMaterial({ color: 0x3b2412, roughness: 0.4 });
   const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -161,25 +204,41 @@ export function buildDecor(): Decor {
     holder.add(w);
     holder.position.set(x, y, -3.3);
     holder.scale.setScalar(s);
+    bakeGroup(holder);
     group.add(holder);
     movers.push({ g: holder, baseY: y, s, ph, sway: 0.28 });
   }
 
-  // sprinkles
+  // sprinkles: one instanced mesh per colour, so the drift stays cheap to redraw
   const colors = [0xff8fb3, 0x7cc4ff, 0xffd34d, 0xa6e3b4, 0xb89cff, 0xffa66b];
   const capGeo = new THREE.CapsuleGeometry(0.07, 0.24, 2, 5);
   const sprMats = colors.map((c) => gloss(c, { roughness: 0.3 }));
+  const perColor = colors.map(() => 0);
+  for (let i = 0; i < 20; i++) perColor[i % colors.length]!++;
+  const batches = sprMats.map((mat, i) => {
+    const mesh = new THREE.InstancedMesh(capGeo, mat, perColor[i]!);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return mesh;
+  });
+  const used = colors.map(() => 0);
   for (let i = 0; i < 20; i++) {
     const side = i % 2 ? 1 : -1;
-    const m = new THREE.Mesh(capGeo, sprMats[i % sprMats.length]!);
+    const color = i % colors.length;
+    const dummy = new THREE.Object3D();
     const x = side * (7 + Math.random() * 15);
     const y = -1 + Math.random() * 25;
-    m.position.set(x, y, -2.4 - Math.random() * 1.6);
-    m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-    m.scale.setScalar(0.9 + Math.random() * 0.8);
-    group.add(m);
-    sprinkles.push({ m, baseY: y, ph: Math.random() * 7, spin: (Math.random() - 0.5) * 0.8 });
+    dummy.position.set(x, y, -2.4 - Math.random() * 1.6);
+    dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    dummy.scale.setScalar(0.9 + Math.random() * 0.8);
+    dummy.updateMatrix();
+    const index = used[color]!++;
+    const mesh = batches[color]!;
+    mesh.setMatrixAt(index, dummy.matrix);
+    sprinkles.push({ mesh, index, dummy, baseY: y, ph: Math.random() * 7, spin: (Math.random() - 0.5) * 0.8 });
   }
+  for (const mesh of batches) mesh.instanceMatrix.needsUpdate = true;
 
   return {
     group,
@@ -193,10 +252,15 @@ export function buildDecor(): Decor {
         m.g.rotation.z = Math.sin(k * 0.8 + 1) * 0.05;
       }
       for (const s of sprinkles) {
-        s.m.position.y = s.baseY + Math.sin(t * 0.6 + s.ph) * 0.4;
-        s.m.rotation.z += s.spin * 0.01;
-        s.m.rotation.x += s.spin * 0.006;
+        s.dummy.position.y = s.baseY + Math.sin(t * 0.6 + s.ph) * 0.4;
+        s.dummy.rotation.z += s.spin * 0.01;
+        s.dummy.rotation.x += s.spin * 0.006;
+        s.dummy.updateMatrix();
+        s.mesh.setMatrixAt(s.index, s.dummy.matrix);
       }
+      const touched = new Set<THREE.InstancedMesh>();
+      for (const s of sprinkles) touched.add(s.mesh);
+      for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
     },
     dispose() {
       group.traverse((o) => {
