@@ -138,7 +138,7 @@ const INFO = {
   mossmunch: "Plant it on a moon stone to eat the stone.",
   hypno: "The walker that bites it changes sides.",
   shycap: "Shoots the whole row, but hides when walkers come close.",
-  frostcap: "Freezes every walker on the lawn. Stays awake in the day.",
+  frostcap: "Slows every walker on the lawn. Deals no damage. Stays awake in the day.",
   snowpea: "Fused from Pea Popper + Frost Cap. Its peas slow walkers and fill their freeze. Five hits ice a walker for a while.",
   gloomcap: "Huge blast that leaves a crater for a while.",
   puffduo: "Two spores at once over a short range.",
@@ -500,6 +500,11 @@ function freezeAll() {
   fx.push({ flash: true, life: 20 });
   blip(1200, 0.2, "triangle");
 }
+function chillAll() {
+  for (const z of zombies) if (z.alive) z.chill = Math.max(z.chill, 12 * 60);
+  fx.push({ flash: true, life: 20 });
+  blip(980, 0.16, "triangle");
+}
 function charm(z) {
   z.charmed = true;
   allies.push({ ...z, charmed: true, alive: true, bite: 0, chill: 0, frozen: 0, deadT: 0 });
@@ -563,7 +568,7 @@ function tickNight() {
       p.gone = true;
       blip(420, 0.12, "triangle");
     }
-    if (p.kind === "frostcap" && p.t >= 60) { p.gone = true; freezeAll(); }
+    if (p.kind === "frostcap" && p.t >= 60) { p.gone = true; chillAll(); }
     if ((p.kind === "gloomcap" || p.kind === "blizzard") && p.t >= 100) {
       p.gone = true;
       explode(p.col, p.row, 1800, p.kind === "blizzard", 3);
@@ -2235,7 +2240,7 @@ window.__lawn = {
   hold: (v) => { hold = v; },
   state: () => ({
     mode, level: LEVELS[levelIndex] && LEVELS[levelIndex].id, sun, t, spawned, total, unlocked, endlessN, best, lesson: lesson ? lessonStep() : 0,
-    zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind, chill: z.chill | 0, frozen: z.frozen | 0, ice: z.ice | 0 })),
+    zombies: zombies.filter((z) => z.alive).map((z) => ({ row: z.row, x: z.x | 0, kind: z.kind, hp: z.hp, armor: z.armor, chill: z.chill | 0, frozen: z.frozen | 0, ice: z.ice | 0 })),
     plants: plants.map((p) => ({ kind: p.kind, col: p.col, row: p.row })),
     suns: suns.filter((s) => !s.got && (s.rest || s.y > 80)).map((s) => ({ x: s.x | 0, y: s.y | 0 })),
     slots: slots.map((s) => ({ kind: s.kind, cd: s.cd })),
