@@ -129,7 +129,7 @@ const INFO = {
   frostnut: "Slows walkers eating it and freezes them when eaten.",
   cherrytrap: "Ready at once. Blows up a 3x3 area when a walker steps on it.",
   triple: "Shoots its row and both neighboring rows.",
-  gatling: "Fused from Triple Popper + Pea Popper. Fires four peas at once.",
+  gatling: "Fused from Triple Popper + Pea Popper. Fires four peas every 1.36 to 1.5 seconds, four times as fast as Pea Popper.",
   cherrypopper: "Cherries deal double damage plus a small splash.",
   twinsun: "Produces two suns worth 50 each (100 total).",
   rainbow: "Produces three suns worth 50 each (150 total).",
@@ -878,7 +878,8 @@ function tick() {
           peas[peas.length - 2].y -= 7;
           peas[peas.length - 1].y += 7;
         }
-        p[timer] = p.t + 90;
+        // Gatling volleys land on the same clock as Pea Popper, a little sooner or later: 1.36s to 1.5s.
+        p[timer] = p.t + (p.kind === "gatling" ? Math.round((1.36 + Math.random() * 0.14) * 60) : 90);
       }
       if (p.twin > 0) { p.twin--; if (p.twin === 0) shoot(p, false); }
     }
