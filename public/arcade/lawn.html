@@ -223,6 +223,12 @@ const ZDEF = {
   umbrella: { hp: 200, armor: 600, speed: 0.3 },
   roller: { hp: 320, armor: 0, speed: 0.72 },
   drummer: { hp: 420, armor: 0, speed: 0.27 },
+  pole: { hp: 181, armor: 0, speed: 0.62 },
+  news: { hp: 181, armor: 150, speed: 0.28 },
+  door: { hp: 181, armor: 1100, speed: 0.28 },
+  football: { hp: 181, armor: 1400, speed: 0.52 },
+  dancer: { hp: 181, armor: 0, speed: 0.3 },
+  backup: { hp: 181, armor: 0, speed: 0.32 },
 };
 
 function wave(entries) {
@@ -232,28 +238,28 @@ function wave(entries) {
 }
 const LEVELS = [
   { id: "1-1", sun: 150, sky: 8 * 60, note: "Pea Popper", waves: wave([[12, 2, "zombie"], [24, 2, "zombie"], [38, 2, "zombie"], [52, 1, "zombie"], [66, 3, "zombie"], [80, 2, "zombie"], [94, 4, "zombie"]]) },
-  { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunbloom", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, 2, "zombie"]]) },
-  { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Blast", waves: wave([[32, 2, "zombie"], [36, 2, "zombie"], [50, 1, "zombie"], [54, 1, "zombie"], [70, 3, "zombie"], [86, 4, "zombie"], [100, 2, "zombie"], [112, 0, "zombie"]]) },
-  { id: "1-4", sun: 50, sky: 6 * 60, note: "Big Nut", waves: wave([[30, 2, "zombie"], [44, 2, "zombie"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, 1, "zombie"]]) },
-  { id: "1-5", sun: 50, sky: 6 * 60, note: "Shovel", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "zombie"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "zombie"]]]]) },
-  { id: "1-6", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "zombie"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "zombie"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
-  { id: "1-7", sun: 50, sky: 6 * 60, note: "Ice-shroom", lesson: "frost", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "cone"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "zombie"], [4, "cone"], [0, "zombie"]]]]) },
-  { id: "1-8", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "zombie"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", lesson: "twin", letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "cone"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "zombie"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "peashooter", "sunflower", "wallnut", "cherry", "sunflower", "wallnut", "potato", "frostcap", "peashooter", "cherry", "snowpea", "chomper", "sunflower"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "zombie"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "cone"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "cone"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
+  { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunbloom", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, [[2, "flag"], [1, "zombie"], [3, "zombie"]]]]) },
+  { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Blast", waves: wave([[32, 2, "zombie"], [36, 2, "cone"], [50, 1, "zombie"], [54, 1, "cone"], [70, 3, "zombie"], [86, 4, "cone"], [100, 2, "zombie"], [112, [[0, "flag"], [2, "cone"], [4, "zombie"]]]]) },
+  { id: "1-4", sun: 50, sky: 6 * 60, note: "Big Nut", waves: wave([[30, 2, "zombie"], [44, 2, "cone"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, [[1, "flag"], [2, "cone"], [4, "zombie"]]]]) },
+  { id: "1-5", sun: 50, sky: 6 * 60, note: "Shovel", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "cone"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "1-6", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "pole"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "pole"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "pole"], [4, "cone"]]]]) },
+  { id: "1-7", sun: 50, sky: 6 * 60, note: "Ice-shroom", lesson: "frost", waves: wave([[32, 2, "cone"], [50, 1, "pole"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "pole"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "pole"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-8", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "bucket"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", lesson: "twin", letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "pole"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "pole"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "pole"], [0, "cone"]]]]) },
+  { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "peashooter", "sunflower", "wallnut", "cherry", "sunflower", "wallnut", "potato", "frostcap", "peashooter", "cherry", "snowpea", "chomper", "sunflower"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "pole"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "pole"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "pole"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "pole"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
   { id: "FUN NO WAIT", endless: true, casual: true, nocd: true, sun: 150, sky: 6 * 60, note: "Fun", waves: [] },
-  { id: "2-1", night: true, sun: 100, sky: 0, note: "Puff-shroom", stones: [[7, 1]], waves: wave([[26, 3, "zombie"], [44, 1, "zombie"], [60, 2, "zombie"], [74, 4, "zombie"], [88, 0, "zombie"], [102, 3, "cone"], [120, [[2, "flag"], [0, "zombie"], [4, "zombie"]]]]) },
-  { id: "2-2", night: true, sun: 100, sky: 0, note: "Sun-Shroom", stones: [[6, 0], [7, 3]], waves: wave([[30, 1, "zombie"], [48, 3, "zombie"], [64, 0, "umbrella"], [80, 2, "zombie"], [94, 4, "cone"], [108, 1, "zombie"], [128, [[3, "flag"], [0, "zombie"], [2, "umbrella"], [4, "zombie"]]]]) },
-  { id: "2-3", night: true, sun: 100, sky: 0, note: "Fume-shroom", stones: [[5, 2], [7, 4]], waves: wave([[30, 4, "zombie"], [46, 2, "umbrella"], [62, 0, "zombie"], [76, 3, "umbrella"], [92, 1, "cone"], [106, 2, "zombie"], [130, [[1, "flag"], [0, "umbrella"], [3, "zombie"], [4, "umbrella"]]]]) },
-  { id: "2-4", night: true, sun: 100, sky: 0, note: "Grave Buster", stones: [[4, 1], [6, 3], [7, 0], [7, 4]], waves: wave([[30, 0, "zombie"], [46, 3, "cone"], [62, 1, "umbrella"], [78, 4, "zombie"], [92, 2, "roller"], [108, 0, "cone"], [132, [[2, "flag"], [1, "zombie"], [3, "umbrella"], [4, "cone"]]]]) },
-  { id: "2-5", night: true, sun: 125, sky: 0, note: "Catalogue", stones: [[5, 0], [6, 2], [5, 4]], waves: wave([[28, 2, "roller"], [46, 0, "cone"], [62, 4, "umbrella"], [78, 1, "zombie"], [80, 3, "zombie"], [96, 2, "cone"], [112, 4, "roller"], [134, [[0, "flag"], [1, "roller"], [2, "umbrella"], [3, "cone"], [4, "zombie"]]]]) },
-  { id: "2-6", night: true, sun: 125, sky: 0, note: "Hypno-shroom", stones: [[6, 1], [7, 2], [6, 4]], waves: wave([[28, 3, "cone"], [46, 1, "bucket"], [66, 4, "zombie"], [80, 0, "roller"], [96, 2, "drummer"], [98, 1, "zombie"], [116, 3, "umbrella"], [138, [[2, "flag"], [0, "cone"], [1, "bucket"], [3, "zombie"], [4, "roller"]]]]) },
-  { id: "2-7", night: true, sun: 125, sky: 0, note: "Scaredy-shroom", stones: [[5, 1], [7, 3], [4, 4]], waves: wave([[28, 0, "umbrella"], [44, 2, "cone"], [60, 4, "drummer"], [62, 3, "cone"], [80, 1, "roller"], [96, 0, "bucket"], [114, 3, "roller"], [138, [[4, "flag"], [0, "zombie"], [1, "umbrella"], [2, "drummer"], [3, "cone"]]]]) },
-  { id: "2-8", night: true, sun: 150, sky: 0, note: "Ice-shroom", lesson: "ice", stones: [[5, 3], [6, 0], [7, 2], [7, 4]], waves: wave([[26, 1, "cone"], [42, 3, "umbrella"], [58, 0, "roller"], [60, 4, "roller"], [78, [[2, "flag"], [1, "cone"], [3, "umbrella"]]], [104, 2, "bucket"], [122, 4, "drummer"], [146, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "roller"], [4, "umbrella"]]]]) },
-  { id: "2-9", night: true, sun: 150, sky: 0, note: "Doom-shroom", stones: [[4, 0], [6, 2], [5, 4], [7, 1]], letter: "Dear gardener, the mushrooms bit us back. We are moving to the pool. Bring towels. - The Walkers", waves: wave([[26, 2, "umbrella"], [42, 0, "cone"], [44, 4, "cone"], [62, 1, "bucket"], [82, [[3, "flag"], [0, "roller"], [2, "drummer"], [4, "umbrella"]]], [108, 1, "roller"], [120, 3, "bucket"], [148, [[2, "flag"], [0, "bucket"], [1, "umbrella"], [3, "drummer"], [4, "bucket"], [1, "roller"]]]]) },
-  { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["puffcap", "fogcap", "glowcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "glowcap", "frostcap", "puffcap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "umbrella"], [54, 1, "roller"], [68, [[2, "flag"], [0, "zombie"], [3, "umbrella"], [4, "cone"]]], [90, 1, "drummer"], [92, 2, "bucket"], [108, 3, "roller"], [122, 0, "umbrella"], [142, [[1, "flag"], [0, "bucket"], [2, "drummer"], [3, "bucket"], [4, "roller"], [2, "umbrella"], [4, "cone"]]]]) },
+  { id: "2-1", night: true, sun: 100, sky: 0, note: "Puff-shroom", stones: [[7, 1]], waves: wave([[26, 3, "zombie"], [44, 1, "zombie"], [60, 2, "news"], [74, 4, "zombie"], [88, 0, "news"], [102, 3, "zombie"], [120, [[2, "flag"], [0, "zombie"], [4, "news"]]]]) },
+  { id: "2-2", night: true, sun: 100, sky: 0, note: "Sun-Shroom", stones: [[6, 0], [7, 3]], waves: wave([[30, 1, "zombie"], [48, 3, "cone"], [64, 0, "bucket"], [80, 2, "zombie"], [94, 4, "cone"], [108, 1, "bucket"], [128, [[3, "flag"], [0, "zombie"], [2, "bucket"], [4, "cone"]]]]) },
+  { id: "2-3", night: true, sun: 100, sky: 0, note: "Fume-shroom", stones: [[5, 2], [7, 4]], waves: wave([[30, 4, "zombie"], [46, 2, "door"], [62, 0, "zombie"], [76, 3, "door"], [92, 1, "cone"], [106, 2, "zombie"], [130, [[1, "flag"], [0, "door"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "2-4", night: true, sun: 100, sky: 0, note: "Grave Buster", stones: [[4, 1], [6, 3], [7, 0], [7, 4]], waves: wave([[30, 0, "zombie"], [46, 3, "cone"], [62, 1, "door"], [78, 4, "pole"], [92, 2, "zombie"], [108, 0, "cone"], [132, [[2, "flag"], [1, "pole"], [3, "door"], [4, "cone"]]]]) },
+  { id: "2-5", night: true, graveOnly: true, sun: 125, sky: 0, note: "Catalogue", stones: [[5, 0], [6, 1], [7, 2], [5, 3], [6, 4]], waves: wave([[28, 2, "zombie"], [46, 0, "cone"], [62, 4, "bucket"], [78, 1, "zombie"], [80, 3, "cone"], [96, 2, "bucket"], [112, 4, "zombie"], [134, 1, "cone"], [148, 3, "bucket"]]) },
+  { id: "2-6", night: true, sun: 125, sky: 0, note: "Hypno-shroom", stones: [[6, 1], [7, 2], [6, 4]], waves: wave([[28, 3, "cone"], [46, 1, "zombie"], [66, 4, "football"], [80, 0, "cone"], [96, 2, "football"], [98, 1, "zombie"], [116, 3, "cone"], [138, [[2, "flag"], [0, "cone"], [1, "football"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "2-7", night: true, sun: 125, sky: 0, note: "Scaredy-shroom", stones: [[5, 1], [7, 3], [4, 4]], waves: wave([[28, 0, "door"], [44, 2, "cone"], [60, 4, "football"], [62, 3, "cone"], [80, 1, "door"], [96, 0, "football"], [114, 3, "zombie"], [138, [[4, "flag"], [0, "zombie"], [1, "door"], [2, "football"], [3, "cone"]]]]) },
+  { id: "2-8", night: true, sun: 150, sky: 0, note: "Ice-shroom", lesson: "ice", stones: [[5, 3], [6, 0], [7, 2], [7, 4]], waves: wave([[26, 1, "cone"], [42, 3, "zombie"], [58, 0, "cone"], [60, 4, "zombie"], [78, [[2, "flag"], [1, "cone"], [3, "zombie"]]], [104, 2, "dancer"], [122, 4, "cone"], [146, [[1, "flag"], [0, "zombie"], [2, "dancer"], [3, "cone"], [4, "zombie"]]]]) },
+  { id: "2-9", night: true, sun: 150, sky: 0, note: "Doom-shroom", stones: [[4, 0], [6, 2], [5, 4], [7, 1]], letter: "Dear gardener, the mushrooms bit us back. We are moving to the pool. Bring towels. - The Walkers", waves: wave([[26, 2, "door"], [42, 0, "cone"], [44, 4, "cone"], [62, 1, "zombie"], [82, [[3, "flag"], [0, "door"], [2, "cone"], [4, "zombie"]]], [108, 1, "dancer"], [120, 3, "door"], [148, [[2, "flag"], [0, "cone"], [1, "dancer"], [3, "door"], [4, "zombie"]]]]) },
+  { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["puffcap", "fogcap", "glowcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "glowcap", "frostcap", "puffcap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "news"], [54, 1, "door"], [68, [[2, "flag"], [0, "zombie"], [3, "door"], [4, "cone"]]], [90, 1, "football"], [92, 2, "bucket"], [108, 3, "dancer"], [122, 0, "news"], [142, [[1, "flag"], [0, "bucket"], [2, "football"], [3, "dancer"], [4, "door"], [2, "news"], [4, "cone"]]]]) },
 ];
 // The campaign runs through these level indexes in order; Endless and Fun sit outside it.
 const NIGHT_READY = true;
@@ -643,14 +649,34 @@ function place(col, row) {
 function spawnSun(x, y, fall, value = 25) {
   suns.push({ x, y, vy: fall ? 0.7 : 0, to: fall ? y : y, life: 640, got: false, rest: !fall, value });
 }
-function spawnZombie(kind, row, i) {
+function spawnZombie(kind, row, i, grave) {
   const d = ZDEF[kind];
-  zombies.push({
+  const z = {
     kind, row, hp: d.hp, maxHp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
     x: LAWN_X + COLS * CELL_W + 16 + i * 26,
-    alive: true, bite: 0, chill: 0, ice: 0, flash: 0, step: 0, deadT: 0,
-  });
-  spawned++;
+    alive: true, bite: 0, chill: 0, ice: 0, flash: 0, step: 0, deadT: 0, vaulted: false, dance: 0,
+  };
+  if (grave && stones.length) {
+    const spots = stones.filter((q) => q.row === row);
+    const pool = spots.length ? spots : stones;
+    const q = pool[i % pool.length];
+    z.x = LAWN_X + q.col * CELL_W + 14;
+    fx.push({ x: z.x + 20, y: LAWN_Y + row * CELL_H + 44, life: 14, small: true });
+  }
+  zombies.push(z);
+  if (kind !== "backup") spawned++;
+}
+function summonBackups(z) {
+  const spots = [[z.row, z.x - 46, 0], [z.row, z.x + 42, 1], [z.row - 1, z.x, 2], [z.row + 1, z.x, 3]];
+  for (const [row, x, slot] of spots) {
+    if (row < 0 || row >= ROWS) continue;
+    if (zombies.some((b) => b.alive && b.kind === "backup" && b.owner === z && b.slot === slot)) continue;
+    spawnZombie("backup", row, 0);
+    const b = zombies[zombies.length - 1];
+    b.x = Math.max(LAWN_X - 10, Math.min(W - 30, x));
+    b.owner = z;
+    b.slot = slot;
+  }
 }
 function dropArmor(z) {
   if (z.kind !== "cone" && z.kind !== "bucket") return;
@@ -663,10 +689,13 @@ function dropArmor(z) {
 }
 function hurt(z, dmg, mist) {
   let d = dmg;
-  if (z.armor > 0 && !(mist && z.kind === "umbrella")) {
+  if (z.armor > 0 && !(mist && (z.kind === "umbrella" || z.kind === "door"))) {
     const a = Math.min(z.armor, d);
     z.armor -= a; d -= a;
-    if (z.armor <= 0) dropArmor(z);
+    if (z.armor <= 0) {
+      dropArmor(z);
+      if (z.kind === "news") z.speed = 0.74;
+    }
   }
   z.hp -= d;
   z.flash = 5;
@@ -1029,9 +1058,9 @@ function tick() {
     if (w.huge) {
       banner = "A BIG WAVE OF WALKERS IS COMING";
       bannerT = 160;
-      w.zs.forEach((z, i) => spawnZombie(z[1], z[0], i));
-      if (stones.length) riseAt = t + 150;
-    } else spawnZombie(w.k, w.row, 0);
+      w.zs.forEach((z, i) => spawnZombie(z[1], z[0], i, lv.graveOnly));
+      if (stones.length && !lv.graveOnly) riseAt = t + 150;
+    } else spawnZombie(w.k, w.row, 0, lv.graveOnly);
   }
   for (const slot of slots) if (slot.cd > 0) slot.cd--;
   for (const p of plants) {
@@ -1081,6 +1110,7 @@ function tick() {
       if (target) {
         target.armor = 0;
         dropArmor(target);
+        if (target.kind === "news") target.speed = 0.74;
         p.next = p.t + 5 * 60;
         fx.push({ x: target.x + 20, y: LAWN_Y + target.row * CELL_H + 30, life: 12, small: true });
         blip(980, 0.08, "triangle");
@@ -1144,6 +1174,20 @@ function tick() {
         blip(110, 0.14, "sawtooth");
       }
       continue;
+    }
+    if (z.kind === "pole" && !z.vaulted) {
+      const hurdle = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+      if (hurdle) {
+        z.vaulted = true;
+        z.speed = 0.32;
+        z.x = hurdle.x - 42;
+        z.bite = 0;
+        continue;
+      }
+    }
+    if (z.kind === "dancer" && z.alive) {
+      z.dance = (z.dance || 0) + 1;
+      if (z.dance === 80 || z.dance % 480 === 0) summonBackups(z);
     }
     const victim = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (victim) {
@@ -1611,6 +1655,26 @@ const OUTFITS = {
     for (const x of [62, 97, 132]) { ctx.beginPath(); ctx.ellipse(x, 14 + Math.abs(x - 97) * 0.12, 7, 17, (x - 97) * 0.008, 0, 7); ctx.fillStyle = "#42247E"; ctx.fill(); }
     ctx.beginPath(); ctx.moveTo(166, 60); ctx.quadraticCurveTo(164, 116, 124, 150); ctx.strokeStyle = "#42247E"; ctx.lineWidth = 6; ctx.stroke();
   } },
+  pole: { coat: [230, 90, 80], legs: [70, 120, 190], shoes: [245, 245, 245], hat: () => {
+    ctx.beginPath(); ctx.moveTo(48, 28); ctx.quadraticCurveTo(96, -8, 148, 30); ctx.quadraticCurveTo(96, 16, 48, 28); ctx.closePath(); solid("#F4F0E4", 96, 16, 52, 6);
+  } },
+  news: { coat: [120, 150, 90], legs: [90, 80, 70], shoes: [60, 50, 45], hat: () => {
+    ctx.beginPath(); ctx.moveTo(40, 8); ctx.lineTo(150, 4); ctx.lineTo(154, 28); ctx.lineTo(36, 32); ctx.closePath(); solid("#6E6258", 94, 16, 60, 6);
+  } },
+  door: { coat: [90, 140, 170], legs: [70, 90, 120], shoes: [50, 50, 60], hat: () => {
+    ctx.beginPath(); ctx.moveTo(42, 18); ctx.lineTo(150, 14); ctx.lineTo(154, 36); ctx.lineTo(38, 40); ctx.closePath(); solid("#D9C7A2", 96, 26, 58, 6);
+  } },
+  football: { coat: [200, 50, 55], legs: [245, 245, 245], shoes: [40, 40, 48], hat: () => {
+    ctx.beginPath(); ctx.moveTo(28, 48); ctx.bezierCurveTo(30, -28, 164, -30, 168, 50); ctx.quadraticCurveTo(96, 28, 28, 48); ctx.closePath(); solid(radial(78, 0, 8, 98, 18, 78, "#FF8A7A", "#C4333A"), 98, 16, 72, 7);
+    ctx.fillStyle = "#F4E7C4"; ctx.fillRect(90, -8, 16, 28);
+  } },
+  dancer: { coat: [250, 250, 252], legs: [40, 40, 48], shoes: [30, 30, 36], hat: () => {
+    ctx.beginPath(); ctx.moveTo(70, -6); ctx.quadraticCurveTo(96, -28, 124, -6); ctx.quadraticCurveTo(96, 6, 70, -6); ctx.closePath(); solid("#2A2A32", 97, -10, 28, 5);
+    ctx.fillStyle = "#E23A3A"; ctx.beginPath(); ctx.moveTo(92, 48); ctx.lineTo(104, 48); ctx.lineTo(100, 78); ctx.lineTo(90, 70); ctx.closePath(); ctx.fill();
+  } },
+  backup: { coat: [230, 70, 80], legs: [50, 50, 60], shoes: [30, 30, 36], hat: () => {
+    ctx.beginPath(); ctx.moveTo(52, 22); ctx.quadraticCurveTo(96, 4, 142, 22); ctx.lineTo(136, 36); ctx.quadraticCurveTo(96, 20, 56, 36); ctx.closePath(); solid("#F2C14E", 96, 22, 46, 5);
+  } },
   drummer: { coat: [120, 85, 215], legs: [245, 240, 225], shoes: [70, 60, 85], hat: () => {
     ctx.beginPath(); ctx.moveTo(102, -44); ctx.bezierCurveTo(84, -90, 130, -92, 126, -62); ctx.bezierCurveTo(134, -48, 118, -36, 108, -38); ctx.closePath(); solid("#FF6F91", 110, -62, 24, 6);
     ctx.beginPath(); ctx.moveTo(46, 34); ctx.lineTo(38, -36); ctx.quadraticCurveTo(95, -56, 152, -36); ctx.lineTo(146, 34); ctx.quadraticCurveTo(95, 20, 46, 34); ctx.closePath(); solid(radial(74, -22, 8, 95, 0, 76, "#A184F0", "#5636B0"), 95, -4, 64, 7);
@@ -1668,7 +1732,7 @@ function zombieSprite(kind, chill) {
   return chilledZombies[kind];
 }
 function drawZombie(z) {
-  const kind = (z.kind === "cone" || z.kind === "bucket") && z.armor > 0 ? z.kind : OUTFITS[z.kind] ? z.kind : "zombie";
+  const kind = (z.kind === "cone" || z.kind === "bucket" || z.kind === "football") && z.armor > 0 ? z.kind : z.kind === "football" ? "zombie" : OUTFITS[z.kind] ? z.kind : "zombie";
   const img = zombieSprite(kind, z.chill > 0 || z.frozen > 0);
   const frozen = z.frozen > 0;
   const eating = z.alive && !frozen && z.bite > 0;
@@ -1734,6 +1798,22 @@ function drawZombie(z) {
       for (const wx of [-6, 5]) { dot(fx0 + wx, 1, 3.6, "#5A3A6A"); dot(fx0 + wx, 1, 1.4, "#fff"); }
     }
   }
+  if (z.kind === "pole" && !z.vaulted) {
+    ctx.strokeStyle = "#8A6230"; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(-18, 10); ctx.lineTo(24, -62); ctx.stroke();
+    ctx.strokeStyle = "#E2C089"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-18, 10); ctx.lineTo(24, -62); ctx.stroke();
+  }
+  if (z.kind === "news" && z.armor > 0) {
+    roundRect(-22, -28, 28, 22, 2); fillStroke("#F7F1DE", "#6E6258", 1.4);
+    ctx.strokeStyle = "#8A8178"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-18, -22); ctx.lineTo(2, -22); ctx.moveTo(-18, -16); ctx.lineTo(2, -16); ctx.stroke();
+  }
+  if (z.kind === "door" && z.armor > 0) {
+    roundRect(-26, -48, 16, 52, 2); fillStroke("#C5D0D6", "#4E6270", 1.6);
+    ctx.strokeStyle = "#4E6270"; ctx.lineWidth = 1.2;
+    for (const y of [-38, -26, -14, -2]) { ctx.beginPath(); ctx.moveTo(-24, y); ctx.lineTo(-12, y); ctx.stroke(); }
+  }
+  if (z.kind === "football" && z.armor > 0) {
+    ctx.beginPath(); ctx.ellipse(0, -52, 16, 10, 0, 0, 7); fillStroke("#E4574F", "#7A2420", 1.6);
+  }
   if (z.kind === "drummer") {
     const beat = z.alive && !frozen ? Math.sin(z.step / 5) * 4 : 0;
     ctx.strokeStyle = "#F4E7C4"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-14, -46); ctx.lineTo(12, -28); ctx.stroke();
@@ -1759,7 +1839,7 @@ function drawZombie(z) {
     ctx.fillStyle = body > 0.3 ? "#8BE05A" : "#FF8A65";
     ctx.fillRect(-16, 66, 38 * body, 3);
     if (armor > 0) {
-      ctx.fillStyle = z.kind === "cone" ? "#FFB347" : z.kind === "umbrella" ? "#6FC3F0" : "#D9DDE3";
+      ctx.fillStyle = z.kind === "cone" || z.kind === "news" ? "#FFB347" : z.kind === "umbrella" || z.kind === "door" ? "#6FC3F0" : "#D9DDE3";
       ctx.fillRect(-16 + 38 * body, 66, 38 * armor, 3);
     }
   }
@@ -2166,8 +2246,8 @@ function drawMap() {
   }
 }
 const ALMANAC = [...new Set([...UNLOCKS.filter(Boolean), ...FUSIONS.filter((f) => !NIGHT.has(f[2])).map((f) => f[2])])].filter((k) => NIGHT_READY || dayPlant(k));
-const ZBOOK = ["zombie", "cone", "bucket", "flag", "umbrella", "roller", "drummer"];
-const ZNAMES = { zombie: "Walker", cone: "Cone Walker", bucket: "Bucket Walker", flag: "Flag Walker", umbrella: "Umbrella Walker", roller: "Roller", drummer: "Drummer" };
+const ZBOOK = ["zombie", "flag", "cone", "pole", "bucket", "news", "door", "football", "dancer", "backup"];
+const ZNAMES = { zombie: "Walker", cone: "Cone Walker", bucket: "Bucket Walker", flag: "Flag Walker", umbrella: "Umbrella Walker", roller: "Roller", drummer: "Drummer", pole: "Pole Walker", news: "Paper Walker", door: "Door Walker", football: "Ball Walker", dancer: "Dance Walker", backup: "Backup Walker" };
 const ZINFO = {
   zombie: "A plain walker.",
   cone: "The road cone soaks up extra hits.",
@@ -2176,6 +2256,12 @@ const ZINFO = {
   umbrella: "The umbrella blocks straight shots. Fumes still get through.",
   roller: "Skates in faster than the others.",
   drummer: "Nearby walkers speed up while the drummer is close.",
+  pole: "Runs in and vaults the first plant, then walks.",
+  news: "The paper soaks a few hits. After it breaks, this walker races ahead.",
+  door: "The screen door blocks straight shots. Fumes still get through.",
+  football: "Fast, and the helmet takes a long time to break.",
+  dancer: "Calls backup walkers onto nearby rows.",
+  backup: "Arrives when a Dance Walker calls.",
 };
 function drawBookZombie(kind, cx, cy) {
   const d = ZDEF[kind];
@@ -2212,11 +2298,12 @@ function drawAlmanac() {
     });
   } else {
     ZBOOK.forEach((kind, i) => {
-      const x = 48 + i * 128, y = 150, w = 116, h = 220;
+      const col = i % 5, row = (i / 5) | 0;
+      const x = 40 + col * 184, y = 104 + row * 188, w = 168, h = 176;
       ctx.fillStyle = "#FBE9C7"; roundRect(x, y, w, h, 16); ctx.fill();
-      drawBookZombie(kind, x + w / 2, y + 128);
+      drawBookZombie(kind, x + w / 2, y + 96);
       ctx.fillStyle = "#5A3A12"; ctx.font = font(13); ctx.textAlign = "center";
-      ctx.fillText(ZNAMES[kind], x + w / 2, y + 200, w - 12);
+      ctx.fillText(ZNAMES[kind], x + w / 2, y + 156, w - 12);
       buttons.push({ x, y, w, h, act: "walker", kind });
     });
   }
