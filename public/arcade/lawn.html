@@ -276,6 +276,7 @@ function endlessWave(n) {
     const roll = Math.random() + n * 0.015;
     let kind = "zombie";
     if (n >= 3 && roll > 0.55) kind = "cone";
+    if (n >= 6 && roll > 0.78) kind = "pole";
     if (n >= 9 && roll > 0.95) kind = "bucket";
     zs.push([Math.floor(Math.random() * ROWS), kind]);
   }
