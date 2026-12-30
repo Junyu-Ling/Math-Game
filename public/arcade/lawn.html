@@ -1688,12 +1688,12 @@ const OUTFITS = {
     ctx.beginPath(); ctx.moveTo(28, 48); ctx.bezierCurveTo(30, -28, 164, -30, 168, 50); ctx.quadraticCurveTo(96, 28, 28, 48); ctx.closePath(); solid(radial(78, 0, 8, 98, 18, 78, "#FF8A7A", "#C4333A"), 98, 16, 72, 7);
     ctx.fillStyle = "#F4E7C4"; ctx.fillRect(90, -8, 16, 28);
   } },
-  dancer: { coat: [250, 250, 252], legs: [40, 40, 48], shoes: [30, 30, 36], hat: () => {
+  dancer: { coat: [230, 70, 80], legs: [50, 50, 60], shoes: [30, 30, 36], hat: () => {
+    ctx.beginPath(); ctx.moveTo(52, 22); ctx.quadraticCurveTo(96, 4, 142, 22); ctx.lineTo(136, 36); ctx.quadraticCurveTo(96, 20, 56, 36); ctx.closePath(); solid("#F2C14E", 96, 22, 46, 5);
+  } },
+  backup: { coat: [250, 250, 252], legs: [40, 40, 48], shoes: [30, 30, 36], hat: () => {
     ctx.beginPath(); ctx.moveTo(70, -6); ctx.quadraticCurveTo(96, -28, 124, -6); ctx.quadraticCurveTo(96, 6, 70, -6); ctx.closePath(); solid("#2A2A32", 97, -10, 28, 5);
     ctx.fillStyle = "#E23A3A"; ctx.beginPath(); ctx.moveTo(92, 48); ctx.lineTo(104, 48); ctx.lineTo(100, 78); ctx.lineTo(90, 70); ctx.closePath(); ctx.fill();
-  } },
-  backup: { coat: [230, 70, 80], legs: [50, 50, 60], shoes: [30, 30, 36], hat: () => {
-    ctx.beginPath(); ctx.moveTo(52, 22); ctx.quadraticCurveTo(96, 4, 142, 22); ctx.lineTo(136, 36); ctx.quadraticCurveTo(96, 20, 56, 36); ctx.closePath(); solid("#F2C14E", 96, 22, 46, 5);
   } },
   drummer: { coat: [120, 85, 215], legs: [245, 240, 225], shoes: [70, 60, 85], hat: () => {
     ctx.beginPath(); ctx.moveTo(102, -44); ctx.bezierCurveTo(84, -90, 130, -92, 126, -62); ctx.bezierCurveTo(134, -48, 118, -36, 108, -38); ctx.closePath(); solid("#FF6F91", 110, -62, 24, 6);
