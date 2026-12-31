@@ -28,7 +28,7 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: day levels 1-1 to 1-10, night levels 2-1 to 2-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Pick a packet, then a square, or drag it there. Plant compatible plants on each other to fuse them. Sunbloom and the shovel fuse into a Sun Shovel. The shovel digs a plant up. Touch or click sun to collect it.</p>
+<p class="hint">Lawn Guard: day, night, pool, fog and roof, levels 1-1 to 5-10, Endless, and two Fun modes. Pick a packet, then a square, or drag it there. Plant compatible plants on each other to fuse them. Sunbloom and the shovel fuse into a Sun Shovel. The shovel digs a plant up. Touch or click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
@@ -97,6 +97,30 @@ const DEFS = {
   shycap: { name: "Scaredy-shroom", cost: 25, cd: 450, hp: 300 },
   frostcap: { name: "Ice-shroom", cost: 75, cd: 2700, hp: 300 },
   gloomcap: { name: "Doom-shroom", cost: 125, cd: 3000, hp: 300 },
+  lily: { name: "Lily Pad", cost: 25, cd: 450, hp: 300 },
+  squashplant: { name: "Squash", cost: 50, cd: 1800, hp: 300 },
+  threepeater: { name: "Three Popper", cost: 325, cd: 450, hp: 300 },
+  kelp: { name: "Tangle Kelp", cost: 25, cd: 1800, hp: 300 },
+  jalapeno: { name: "Fire Pepper", cost: 125, cd: 3000, hp: 300 },
+  spikeweed: { name: "Spike Weed", cost: 100, cd: 450, hp: 300 },
+  torchwood: { name: "Torch Stump", cost: 175, cd: 450, hp: 300 },
+  tallnut: { name: "Tall Nut", cost: 125, cd: 1800, hp: 8000 },
+  seashroom: { name: "Sea-shroom", cost: 0, cd: 1800, hp: 300 },
+  plantern: { name: "Lamp Bloom", cost: 25, cd: 450, hp: 300 },
+  cactus: { name: "Cactus", cost: 125, cd: 450, hp: 300 },
+  blover: { name: "Blover", cost: 100, cd: 450, hp: 300 },
+  splitpea: { name: "Split Popper", cost: 125, cd: 450, hp: 300 },
+  starfruit: { name: "Star Fruit", cost: 125, cd: 450, hp: 300 },
+  pumpkin: { name: "Pumpkin", cost: 125, cd: 1800, hp: 4000 },
+  magnetshroom: { name: "Magnet-shroom", cost: 100, cd: 900, hp: 300 },
+  cabbage: { name: "Cabbage Lob", cost: 100, cd: 450, hp: 300 },
+  pot: { name: "Flower Pot", cost: 25, cd: 450, hp: 300 },
+  kernel: { name: "Kernel Lob", cost: 100, cd: 450, hp: 300 },
+  coffee: { name: "Coffee Bean", cost: 75, cd: 450, hp: 300 },
+  garlic: { name: "Garlic", cost: 50, cd: 450, hp: 400 },
+  umbrella: { name: "Leaf Umbrella", cost: 100, cd: 450, hp: 300 },
+  marigold: { name: "Marigold", cost: 50, cd: 1800, hp: 300 },
+  melon: { name: "Melon Lob", cost: 300, cd: 450, hp: 300 },
   puffduo: { name: "Puff Pair", cost: 50, cd: 450, hp: 300 },
   glowpuff: { name: "Lantern Puff", cost: 50, cd: 450, hp: 300 },
   moonduo: { name: "Twin Moons", cost: 50, cd: 450, hp: 300 },
@@ -107,11 +131,14 @@ const DEFS = {
 };
 // What is new at each campaign stage. null marks a stage with no new plant (a tool, a lesson or a letter).
 const UNLOCKS = [
-  "peashooter", "sunflower", "cherry", "wallnut", null, "potato", "frostcap", "chomper", null, null,
+  "peashooter", "sunflower", "cherry", "wallnut", null, "potato", "snowpea", "chomper", "repeater", null,
   "puffcap", "glowcap", "fogcap", "mossmunch", null, "hypno", "shycap", "frostcap", "gloomcap", null,
+  "lily", "squashplant", "threepeater", "kelp", null, "jalapeno", "spikeweed", "torchwood", "tallnut", null,
+  "seashroom", "plantern", "cactus", "blover", null, "splitpea", "starfruit", "pumpkin", "magnetshroom", null,
+  "cabbage", "pot", "kernel", "coffee", null, "garlic", "umbrella", "marigold", "melon", null,
 ];
 const SHOVEL_STAGE = 4, ALMANAC_STAGE = 14;
-const NIGHT = new Set(["puffcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "frostcap", "gloomcap", "puffduo", "glowpuff", "moonduo", "frosthorn", "longhorn", "dreamnut", "blizzard"]);
+const NIGHT = new Set(["puffcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "frostcap", "gloomcap", "seashroom", "magnetshroom", "puffduo", "glowpuff", "moonduo", "frosthorn", "longhorn", "dreamnut", "blizzard"]);
 // Day levels use the awake Ice-shroom. Other mushrooms still stay at night.
 // The night lawn meets the official Ice-shroom on the freeze lesson.
 const ICE_STAGE = 17;
@@ -147,6 +174,30 @@ const INFO = {
   frostcap: "Day: slows every walker on the lawn. Night: freezes every walker on the lawn for a while. Deals no damage.",
   snowpea: "Fused from Pea Popper + Ice-shroom. Its peas slow walkers and fill their freeze. Five hits ice a walker for a while.",
   gloomcap: "Huge blast that leaves a crater for a while.",
+  lily: "Lets a land plant sit on the pool.",
+  squashplant: "Squashes the closest walker in its row.",
+  threepeater: "Shoots peas down its row and both neighboring rows.",
+  kelp: "Pulls one pool walker under the water.",
+  jalapeno: "Burns every walker in its row and melts ice.",
+  spikeweed: "Hurts walkers that step on it. Pops ice vans.",
+  torchwood: "Turns peas that pass through it into fire peas.",
+  tallnut: "A taller wall. Pole walkers cannot vault it.",
+  seashroom: "Short-range spore shooter that sits on a lily pad.",
+  plantern: "Lights the fog around itself.",
+  cactus: "Shoots spikes and pops balloon walkers.",
+  blover: "Blows fog and balloon walkers off the lawn.",
+  splitpea: "Shoots peas forward and backward.",
+  starfruit: "Shoots stars forward, backward, up and down.",
+  pumpkin: "A shell that sits on another plant and takes bites first.",
+  magnetshroom: "Pulls metal off nearby walkers.",
+  cabbage: "Lobs cabbages over obstacles.",
+  pot: "Lets a plant sit on the roof.",
+  kernel: "Lobs kernels. Some shots are butter that stops a walker.",
+  coffee: "Wakes a sleeping mushroom.",
+  garlic: "A bitten walker changes to a neighboring row.",
+  umbrella: "Protects nearby plants from bungee and catapult shots.",
+  marigold: "Produces sun coins.",
+  melon: "Lobs melons that splash nearby walkers.",
   puffduo: "Two spores at once over a short range.",
   glowpuff: "Produces 25 sun and shoots spores.",
   moonduo: "Two Moon Caps in one: double sun.",
@@ -184,24 +235,31 @@ function fusionOf(a, b) {
   if (!f || NIGHT.has(f[2])) return null;
   return f[2];
 }
-const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, glowcap: 1, moonduo: 2, glowpuff: 1 };
+const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, glowcap: 1, moonduo: 2, glowpuff: 1, marigold: 1 };
 const GROWN = 90 * 60;
 function sunValue(p) {
   if (p.kind === "glowpuff") return 25;
   if (p.kind === "glowcap" || p.kind === "moonduo") return p.t >= GROWN ? 50 : 25;
+  if (p.kind === "marigold") return 25;
   return 50;
 }
-const SPORES = { puffcap: { cells: 3.4, shots: 1 }, puffduo: { cells: 3.4, shots: 2 }, glowpuff: { cells: 3.4, shots: 1 }, shycap: { cells: 99, shots: 1 } };
+const SPORES = { puffcap: { cells: 3.4, shots: 1 }, puffduo: { cells: 3.4, shots: 2 }, glowpuff: { cells: 3.4, shots: 1 }, shycap: { cells: 99, shots: 1 }, seashroom: { cells: 3.2, shots: 1 } };
 const MIST = { fogcap: 4.4, frosthorn: 4.4, longhorn: 99 };
-const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "gatling", "cherrypopper"]);
+const SHOOTERS = new Set(["peashooter", "snowpea", "repeater", "sunpopper", "triple", "gatling", "cherrypopper", "threepeater", "cactus", "splitpea", "starfruit"]);
 // Gulper: lunge with an open mouth, snap shut, then chew until the meal is gone.
 const CHEW = 42 * 60, GULP = 14;
 const SNOW_TIME = 5 * 60, ICE_FREEZE = 5 * 60, SPLASH = 20, SNOW_DMG = 20;
 // Frost Pop peas slow on every hit. Five hits fill the freeze and ice the walker.
 const ICE_FILL = 5, ICE_POP_FREEZE = 3 * 60;
-const NUTS = new Set(["wallnut", "frostnut", "spikenut", "dreamnut"]);
+const NUTS = new Set(["wallnut", "frostnut", "spikenut", "dreamnut", "tallnut", "pumpkin"]);
+const PADS = new Set(["lily", "pot"]);
+const WATER_PLANTS = new Set(["lily", "kelp", "seashroom"]);
+const WATER_Z = new Set(["duck", "snorkel", "snorkelcone", "snorkelbucket", "dolphin"]);
+const WATER_ROWS = [1, 2];
+const LOBBERS = new Set(["cabbage", "kernel", "melon"]);
+const SHROOM_EXTRA = { seashroom: 36, magnetshroom: 40 };
 const plantSprites = {};
-const NIGHT_PNG = new Set(["puffcap", "frostcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "gloomcap"]);
+const NIGHT_PNG = new Set(["puffcap", "frostcap", "glowcap", "fogcap", "mossmunch", "hypno", "shycap", "gloomcap", "seashroom", "magnetshroom"]);
 for (const kind of Object.keys(DEFS)) {
   if (NIGHT.has(kind) && !NIGHT_PNG.has(kind)) continue; // drawn in code, see paintNight
   const img = new Image();
@@ -229,6 +287,24 @@ const ZDEF = {
   football: { hp: 181, armor: 1400, speed: 0.52 },
   dancer: { hp: 181, armor: 0, speed: 0.3 },
   backup: { hp: 181, armor: 0, speed: 0.32 },
+  duck: { hp: 181, armor: 0, speed: 0.32 },
+  snorkel: { hp: 181, armor: 0, speed: 0.3 },
+  snorkelcone: { hp: 181, armor: 370, speed: 0.3 },
+  snorkelbucket: { hp: 181, armor: 1100, speed: 0.3 },
+  dolphin: { hp: 181, armor: 0, speed: 0.62 },
+  zomboni: { hp: 1350, armor: 0, speed: 0.22 },
+  sled: { hp: 181, armor: 0, speed: 0.55 },
+  jackbox: { hp: 340, armor: 0, speed: 0.42 },
+  balloon: { hp: 181, armor: 0, speed: 0.28 },
+  miner: { hp: 280, armor: 0, speed: 0.36 },
+  pogo: { hp: 340, armor: 0, speed: 0.4 },
+  yeti: { hp: 900, armor: 0, speed: 0.4 },
+  ladder: { hp: 280, armor: 500, speed: 0.36 },
+  catapult: { hp: 850, armor: 0, speed: 0.2 },
+  garg: { hp: 3000, armor: 0, speed: 0.18 },
+  imp: { hp: 181, armor: 0, speed: 0.42 },
+  bungee: { hp: 450, armor: 0, speed: 0 },
+  zomboss: { hp: 8000, armor: 0, speed: 0 },
 };
 
 function wave(entries) {
@@ -241,25 +317,55 @@ const LEVELS = [
   { id: "1-2", sun: 50, sky: 6 * 60, note: "Sunbloom", waves: wave([[36, 2, "zombie"], [50, 2, "zombie"], [64, 1, "zombie"], [78, 3, "zombie"], [92, 0, "zombie"], [106, 4, "zombie"], [118, [[2, "flag"], [1, "zombie"], [3, "zombie"]]]]) },
   { id: "1-3", sun: 50, sky: 6 * 60, note: "Cherry Blast", waves: wave([[32, 2, "zombie"], [36, 2, "cone"], [50, 1, "zombie"], [54, 1, "cone"], [70, 3, "zombie"], [86, 4, "cone"], [100, 2, "zombie"], [112, [[0, "flag"], [2, "cone"], [4, "zombie"]]]]) },
   { id: "1-4", sun: 50, sky: 6 * 60, note: "Big Nut", waves: wave([[30, 2, "zombie"], [44, 2, "cone"], [58, 1, "cone"], [72, 3, "zombie"], [86, 2, "zombie"], [98, 4, "cone"], [112, 0, "zombie"], [124, [[1, "flag"], [2, "cone"], [4, "zombie"]]]]) },
-  { id: "1-5", sun: 50, sky: 6 * 60, note: "Shovel", waves: wave([[28, 2, "zombie"], [42, 1, "zombie"], [56, 3, "cone"], [70, 2, "cone"], [84, 4, "zombie"], [100, [[2, "flag"], [0, "zombie"], [1, "zombie"], [2, "cone"], [3, "zombie"], [4, "cone"]]]]) },
+  { id: "1-5", sun: 0, sky: 0, note: "Bowling", special: "bowl", belt: ["wallnut", "wallnut", "wallnut", "cherry", "wallnut", "wallnut"], beltEvery: 220, waves: wave([[18, 2, "zombie"], [32, 1, "cone"], [46, 3, "zombie"], [60, 0, "cone"], [74, 4, "zombie"], [92, [[2, "flag"], [0, "zombie"], [1, "cone"], [3, "zombie"], [4, "cone"]]]]) },
   { id: "1-6", sun: 50, sky: 6 * 60, note: "Spud Trap", waves: wave([[34, 2, "zombie"], [52, 2, "cone"], [68, 1, "pole"], [84, 3, "cone"], [100, 0, "zombie"], [114, 4, "pole"], [136, [[1, "flag"], [0, "zombie"], [2, "cone"], [3, "pole"], [4, "cone"]]]]) },
-  { id: "1-7", sun: 50, sky: 6 * 60, note: "Ice-shroom", lesson: "frost", waves: wave([[32, 2, "cone"], [50, 1, "pole"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "pole"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "pole"], [4, "zombie"], [0, "cone"]]]]) },
+  { id: "1-7", sun: 50, sky: 6 * 60, note: "Frost Pop", waves: wave([[32, 2, "cone"], [50, 1, "pole"], [66, 3, "cone"], [82, 4, "zombie"], [98, 0, "pole"], [114, 2, "zombie"], [140, [[2, "flag"], [1, "cone"], [3, "pole"], [4, "zombie"], [0, "cone"]]]]) },
   { id: "1-8", sun: 50, sky: 6 * 60, note: "Gulper", waves: wave([[32, 2, "cone"], [50, 1, "zombie"], [66, 3, "cone"], [84, 4, "bucket"], [100, 0, "cone"], [116, 2, "zombie"], [142, [[2, "flag"], [1, "bucket"], [3, "cone"], [4, "zombie"], [0, "cone"]]]]) },
-  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", lesson: "twin", letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "pole"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "pole"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "pole"], [0, "cone"]]]]) },
+  { id: "1-9", sun: 50, sky: 6 * 60, note: "Twin Popper", letter: "Dear gardener, we only want a tiny snack. Please leave the gate open. - The Walkers", waves: wave([[30, 2, "cone"], [48, 1, "pole"], [66, 3, "zombie"], [84, 4, "cone"], [102, 0, "pole"], [118, 2, "bucket"], [148, [[1, "flag"], [2, "cone"], [3, "bucket"], [4, "pole"], [0, "cone"]]]]) },
   { id: "1-10", sun: 0, sky: 0, note: "Conveyor", belt: ["peashooter", "peashooter", "sunflower", "wallnut", "cherry", "sunflower", "wallnut", "potato", "frostcap", "peashooter", "cherry", "snowpea", "chomper", "sunflower"], beltEvery: 280, waves: wave([[16, 2, "zombie"], [28, 1, "pole"], [40, 3, "cone"], [52, 2, "zombie"], [64, 4, "cone"], [78, [[2, "flag"], [0, "zombie"], [1, "pole"], [3, "zombie"], [4, "cone"]]], [96, 2, "bucket"], [110, 0, "pole"], [124, 3, "bucket"], [140, [[1, "flag"], [2, "bucket"], [0, "cone"], [2, "pole"], [3, "zombie"], [4, "cone"], [1, "zombie"]]]]) },
   { id: "ENDLESS", endless: true, sun: 150, sky: 6 * 60, note: "Endless", waves: [] },
   { id: "FUN", endless: true, casual: true, fun: true, sun: 0, sky: 0, note: "Fun", waves: [] },
   { id: "FUN NO WAIT", endless: true, casual: true, nocd: true, sun: 150, sky: 6 * 60, note: "Fun", waves: [] },
   { id: "2-1", night: true, sun: 100, sky: 0, note: "Puff-shroom", stones: [[7, 1]], waves: wave([[26, 3, "zombie"], [44, 1, "zombie"], [60, 2, "news"], [74, 4, "zombie"], [88, 0, "news"], [102, 3, "zombie"], [120, [[2, "flag"], [0, "zombie"], [4, "news"]]]]) },
-  { id: "2-2", night: true, sun: 100, sky: 0, note: "Sun-Shroom", stones: [[6, 0], [7, 3]], waves: wave([[30, 1, "zombie"], [48, 3, "cone"], [64, 0, "bucket"], [80, 2, "zombie"], [94, 4, "cone"], [108, 1, "bucket"], [128, [[3, "flag"], [0, "zombie"], [2, "bucket"], [4, "cone"]]]]) },
+  { id: "2-2", night: true, sun: 100, sky: 0, note: "Sun-Shroom", stones: [[6, 0], [7, 3]], waves: wave([[30, 1, "zombie"], [48, 3, "cone"], [64, 0, "bucket"], [80, 2, "news"], [94, 4, "cone"], [108, 1, "bucket"], [128, [[3, "flag"], [0, "zombie"], [2, "bucket"], [4, "news"]]]]) },
   { id: "2-3", night: true, sun: 100, sky: 0, note: "Fume-shroom", stones: [[5, 2], [7, 4]], waves: wave([[30, 4, "zombie"], [46, 2, "door"], [62, 0, "zombie"], [76, 3, "door"], [92, 1, "cone"], [106, 2, "zombie"], [130, [[1, "flag"], [0, "door"], [3, "zombie"], [4, "cone"]]]]) },
-  { id: "2-4", night: true, sun: 100, sky: 0, note: "Grave Buster", stones: [[4, 1], [6, 3], [7, 0], [7, 4]], waves: wave([[30, 0, "zombie"], [46, 3, "cone"], [62, 1, "door"], [78, 4, "pole"], [92, 2, "zombie"], [108, 0, "cone"], [132, [[2, "flag"], [1, "pole"], [3, "door"], [4, "cone"]]]]) },
-  { id: "2-5", night: true, graveOnly: true, sun: 125, sky: 0, note: "Catalogue", stones: [[5, 0], [6, 1], [7, 2], [5, 3], [6, 4]], waves: wave([[28, 2, "zombie"], [46, 0, "cone"], [62, 4, "bucket"], [78, 1, "zombie"], [80, 3, "cone"], [96, 2, "bucket"], [112, 4, "zombie"], [134, 1, "cone"], [148, 3, "bucket"]]) },
+  { id: "2-4", night: true, sun: 100, sky: 0, note: "Grave Buster", stones: [[4, 1], [6, 3], [7, 0], [7, 4]], waves: wave([[30, 0, "zombie"], [46, 3, "cone"], [62, 1, "door"], [78, 4, "news"], [92, 2, "zombie"], [108, 0, "cone"], [132, [[2, "flag"], [1, "news"], [3, "door"], [4, "cone"]]]]) },
+  { id: "2-5", night: true, special: "whack", sun: 0, sky: 0, note: "Catalogue", stones: [[4, 0], [5, 1], [6, 2], [4, 3], [5, 4], [7, 1], [7, 3]], waves: wave([[20, 2, "zombie"], [36, 0, "cone"], [52, 4, "bucket"], [68, 1, "zombie"], [84, 3, "cone"], [100, 2, "bucket"], [116, 4, "zombie"], [132, 1, "cone"], [150, [[0, "bucket"], [2, "cone"], [4, "zombie"]]]]) },
   { id: "2-6", night: true, sun: 125, sky: 0, note: "Hypno-shroom", stones: [[6, 1], [7, 2], [6, 4]], waves: wave([[28, 3, "cone"], [46, 1, "zombie"], [66, 4, "football"], [80, 0, "cone"], [96, 2, "football"], [98, 1, "zombie"], [116, 3, "cone"], [138, [[2, "flag"], [0, "cone"], [1, "football"], [3, "zombie"], [4, "cone"]]]]) },
   { id: "2-7", night: true, sun: 125, sky: 0, note: "Scaredy-shroom", stones: [[5, 1], [7, 3], [4, 4]], waves: wave([[28, 0, "door"], [44, 2, "cone"], [60, 4, "football"], [62, 3, "cone"], [80, 1, "door"], [96, 0, "football"], [114, 3, "zombie"], [138, [[4, "flag"], [0, "zombie"], [1, "door"], [2, "football"], [3, "cone"]]]]) },
   { id: "2-8", night: true, sun: 150, sky: 0, note: "Ice-shroom", lesson: "ice", stones: [[5, 3], [6, 0], [7, 2], [7, 4]], waves: wave([[26, 1, "cone"], [42, 3, "zombie"], [58, 0, "cone"], [60, 4, "zombie"], [78, [[2, "flag"], [1, "cone"], [3, "zombie"]]], [104, 2, "dancer"], [122, 4, "cone"], [146, [[1, "flag"], [0, "zombie"], [2, "dancer"], [3, "cone"], [4, "zombie"]]]]) },
   { id: "2-9", night: true, sun: 150, sky: 0, note: "Doom-shroom", stones: [[4, 0], [6, 2], [5, 4], [7, 1]], letter: "Dear gardener, the mushrooms bit us back. We are moving to the pool. Bring towels. - The Walkers", waves: wave([[26, 2, "door"], [42, 0, "cone"], [44, 4, "cone"], [62, 1, "zombie"], [82, [[3, "flag"], [0, "door"], [2, "cone"], [4, "zombie"]]], [108, 1, "dancer"], [120, 3, "door"], [148, [[2, "flag"], [0, "cone"], [1, "dancer"], [3, "door"], [4, "zombie"]]]]) },
   { id: "2-10", night: true, sun: 0, sky: 0, note: "Conveyor", stones: [[5, 1], [6, 3], [7, 0], [7, 4]], belt: ["puffcap", "fogcap", "glowcap", "mossmunch", "shycap", "wallnut", "fogcap", "hypno", "glowcap", "frostcap", "puffcap", "wallnut", "mossmunch", "gloomcap", "fogcap", "frostcap"], beltEvery: 240, waves: wave([[18, 2, "zombie"], [30, 0, "cone"], [42, 4, "news"], [54, 1, "door"], [68, [[2, "flag"], [0, "zombie"], [3, "door"], [4, "cone"]]], [90, 1, "football"], [92, 2, "bucket"], [108, 3, "dancer"], [122, 0, "news"], [142, [[1, "flag"], [0, "bucket"], [2, "football"], [3, "dancer"], [4, "door"], [2, "news"], [4, "cone"]]]]) },
+  { id: "3-1", pool: true, sun: 50, sky: 6 * 60, note: "Lily Pad", waves: wave([[24, 1, "duck"], [40, 0, "zombie"], [56, 2, "duck"], [72, 4, "cone"], [88, 1, "duck"], [104, 3, "zombie"], [124, [[2, "flag"], [0, "cone"], [1, "duck"], [4, "zombie"]]]]) },
+  { id: "3-2", pool: true, sun: 50, sky: 6 * 60, note: "Squash", waves: wave([[22, 1, "snorkel"], [38, 2, "duck"], [54, 0, "cone"], [70, 4, "zombie"], [86, 1, "duck"], [102, 2, "snorkel"], [122, [[1, "flag"], [0, "zombie"], [2, "snorkel"], [4, "cone"]]]]) },
+  { id: "3-3", pool: true, sun: 50, sky: 6 * 60, note: "Three Popper", waves: wave([[22, 0, "bucket"], [38, 1, "duck"], [54, 2, "snorkel"], [70, 3, "cone"], [86, 4, "bucket"], [102, 1, "snorkel"], [124, [[2, "flag"], [0, "bucket"], [1, "duck"], [3, "cone"], [4, "zombie"]]]]) },
+  { id: "3-4", pool: true, sun: 50, sky: 6 * 60, note: "Tangle Kelp", waves: wave([[22, 1, "duck"], [38, 3, "zomboni"], [54, 0, "cone"], [70, 2, "duck"], [86, 4, "zomboni"], [102, 1, "duck"], [124, [[0, "flag"], [1, "duck"], [3, "zomboni"], [4, "cone"]]]]) },
+  { id: "3-5", pool: true, special: "aqua", sun: 200, sky: 0, note: "Car Key", waves: [] },
+  { id: "3-6", pool: true, sun: 50, sky: 6 * 60, note: "Fire Pepper", waves: wave([[22, 3, "zomboni"], [38, 0, "cone"], [54, 4, "sled"], [70, 1, "zombie"], [86, 2, "zomboni"], [102, 0, "zombie"], [124, [[4, "flag"], [0, "cone"], [2, "sled"], [3, "zomboni"]]]]) },
+  { id: "3-7", pool: true, sun: 50, sky: 6 * 60, note: "Spike Weed", waves: wave([[22, 1, "dolphin"], [38, 2, "snorkel"], [54, 0, "cone"], [70, 4, "zombie"], [86, 1, "duck"], [102, 2, "dolphin"], [124, [[1, "flag"], [0, "zombie"], [2, "dolphin"], [4, "cone"]]]]) },
+  { id: "3-8", pool: true, sun: 50, sky: 6 * 60, note: "Torch Stump", waves: wave([[20, 0, "bucket"], [36, 1, "snorkel"], [52, 3, "zomboni"], [68, 2, "dolphin"], [84, 4, "sled"], [100, 1, "duck"], [122, [[3, "flag"], [0, "bucket"], [2, "dolphin"], [4, "sled"]]]]) },
+  { id: "3-9", pool: true, sun: 50, sky: 6 * 60, note: "Tall Nut", letter: "Dear gardener, the pool was lovely. We are heading into the fog. - The Walkers", waves: wave([[20, 0, "news"], [36, 1, "snorkel"], [52, 4, "bucket"], [68, 2, "dolphin"], [84, 3, "zomboni"], [100, 1, "duck"], [124, [[2, "flag"], [0, "bucket"], [1, "dolphin"], [3, "sled"], [4, "news"]]]]) },
+  { id: "3-10", pool: true, sun: 0, sky: 0, note: "Conveyor", belt: ["lily", "lily", "peashooter", "wallnut", "squashplant", "threepeater", "kelp", "lily", "snowpea", "jalapeno", "spikeweed", "torchwood", "tallnut", "cherry", "sunflower"], beltEvery: 230, waves: wave([[16, 1, "duck"], [30, 0, "cone"], [44, 2, "snorkel"], [58, 3, "zomboni"], [72, [[1, "flag"], [0, "zombie"], [2, "dolphin"], [4, "cone"]]], [92, 4, "bucket"], [108, 1, "dolphin"], [124, 2, "sled"], [142, [[0, "flag"], [1, "snorkel"], [2, "duck"], [3, "zomboni"], [4, "bucket"]]]]) },
+  { id: "4-1", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Sea-shroom", waves: wave([[22, 0, "news"], [38, 1, "duck"], [54, 4, "cone"], [70, 2, "zombie"], [86, 1, "duck"], [102, 3, "news"], [122, [[0, "flag"], [1, "duck"], [4, "cone"]]]]) },
+  { id: "4-2", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Lamp Bloom", waves: wave([[22, 2, "jackbox"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "jackbox"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[4, "flag"], [0, "jackbox"], [2, "cone"]]]]) },
+  { id: "4-3", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Cactus", waves: wave([[22, 1, "balloon"], [38, 0, "cone"], [54, 2, "duck"], [70, 4, "balloon"], [86, 3, "zombie"], [102, 1, "duck"], [122, [[2, "flag"], [0, "balloon"], [4, "cone"]]]]) },
+  { id: "4-4", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Blover", waves: wave([[20, 0, "bucket"], [36, 1, "snorkel"], [52, 2, "jackbox"], [68, 4, "balloon"], [84, 3, "cone"], [100, 1, "duck"], [122, [[1, "flag"], [0, "bucket"], [2, "jackbox"], [4, "balloon"]]]]) },
+  { id: "4-5", fog: true, night: true, special: "vase", sun: 0, sky: 0, note: "Taco", waves: [] },
+  { id: "4-6", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Split Popper", waves: wave([[22, 2, "miner"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "miner"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[0, "flag"], [1, "miner"], [4, "cone"]]]]) },
+  { id: "4-7", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Star Fruit", waves: wave([[20, 0, "bucket"], [36, 1, "duck"], [52, 2, "dolphin"], [68, 4, "balloon"], [84, 3, "miner"], [100, 1, "snorkel"], [122, [[2, "flag"], [0, "bucket"], [1, "dolphin"], [3, "miner"], [4, "balloon"]]]]) },
+  { id: "4-8", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Pumpkin", waves: wave([[22, 2, "pogo"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "pogo"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[4, "flag"], [0, "pogo"], [2, "cone"]]]]) },
+  { id: "4-9", pool: true, fog: true, night: true, sun: 50, sky: 0, note: "Magnet-shroom", letter: "Dear gardener, the fog hid us well. See you on the roof. - The Walkers", waves: wave([[20, 0, "bucket"], [36, 2, "jackbox"], [52, 4, "balloon"], [68, 1, "miner"], [84, 3, "pogo"], [100, 2, "cone"], [124, [[1, "flag"], [0, "bucket"], [2, "jackbox"], [3, "pogo"], [4, "balloon"]]]]) },
+  { id: "4-10", pool: true, fog: true, night: true, storm: true, sun: 0, sky: 0, note: "Conveyor", belt: ["lily", "seashroom", "plantern", "cactus", "blover", "splitpea", "starfruit", "pumpkin", "magnetshroom", "fogcap", "lily", "wallnut", "frostcap", "gloomcap", "puffcap"], beltEvery: 220, waves: wave([[16, 1, "duck"], [30, 0, "cone"], [44, 2, "jackbox"], [58, 4, "balloon"], [72, [[0, "flag"], [1, "dolphin"], [2, "miner"], [3, "pogo"], [4, "bucket"]]], [92, 1, "snorkel"], [108, 3, "jackbox"], [124, 2, "pogo"], [142, [[4, "flag"], [0, "bucket"], [1, "balloon"], [2, "miner"], [3, "dolphin"], [4, "cone"]]]]) },
+  { id: "5-1", roof: true, sun: 50, sky: 6 * 60, note: "Cabbage Lob", waves: wave([[22, 2, "bucket"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "bucket"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[1, "flag"], [0, "bucket"], [4, "cone"]]]]) },
+  { id: "5-2", roof: true, sun: 50, sky: 6 * 60, note: "Flower Pot", waves: wave([[22, 2, "bungee"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "bungee"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[0, "flag"], [2, "bungee"], [4, "cone"]]]]) },
+  { id: "5-3", roof: true, sun: 50, sky: 6 * 60, note: "Kernel Lob", waves: wave([[20, 0, "bucket"], [36, 2, "bungee"], [52, 4, "cone"], [68, 1, "zombie"], [84, 3, "bucket"], [100, 2, "bungee"], [122, [[4, "flag"], [0, "bucket"], [1, "bungee"], [3, "cone"]]]]) },
+  { id: "5-4", roof: true, sun: 50, sky: 6 * 60, note: "Coffee Bean", waves: wave([[22, 2, "ladder"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "ladder"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[2, "flag"], [0, "ladder"], [4, "cone"]]]]) },
+  { id: "5-5", roof: true, special: "bungee", sun: 0, sky: 0, note: "Watering Can", belt: ["pot", "cabbage", "kernel", "wallnut", "pot", "jalapeno", "cabbage", "melon", "pot", "kernel"], beltEvery: 200, waves: wave([[16, 2, "bungee"], [28, 0, "zombie"], [40, 4, "cone"], [52, 1, "bungee"], [64, 3, "bucket"], [78, [[2, "flag"], [0, "bungee"], [4, "cone"]]], [96, 1, "zombie"], [112, 3, "bungee"], [130, [[1, "flag"], [0, "bucket"], [2, "bungee"], [4, "cone"]]]]) },
+  { id: "5-6", roof: true, sun: 50, sky: 6 * 60, note: "Garlic", waves: wave([[22, 2, "catapult"], [38, 0, "cone"], [54, 4, "zombie"], [70, 1, "catapult"], [86, 3, "cone"], [102, 2, "zombie"], [122, [[0, "flag"], [2, "catapult"], [4, "cone"]]]]) },
+  { id: "5-7", roof: true, sun: 50, sky: 6 * 60, note: "Leaf Umbrella", waves: wave([[20, 0, "bucket"], [36, 2, "bungee"], [52, 4, "ladder"], [68, 1, "catapult"], [84, 3, "cone"], [100, 2, "zombie"], [122, [[3, "flag"], [0, "bucket"], [1, "ladder"], [2, "bungee"], [4, "catapult"]]]]) },
+  { id: "5-8", roof: true, sun: 50, sky: 6 * 60, note: "Marigold", waves: wave([[24, 2, "garg"], [42, 0, "cone"], [58, 4, "zombie"], [74, 1, "imp"], [90, 3, "bucket"], [108, 2, "garg"], [130, [[1, "flag"], [0, "imp"], [2, "garg"], [4, "cone"]]]]) },
+  { id: "5-9", roof: true, sun: 50, sky: 6 * 60, note: "Melon Lob", letter: "Dear gardener, the doctor is waiting on the roof. Bring a bigger snack. - The Walkers", waves: wave([[18, 0, "bucket"], [34, 2, "bungee"], [50, 4, "ladder"], [66, 1, "catapult"], [82, 3, "garg"], [98, 2, "imp"], [124, [[2, "flag"], [0, "bucket"], [1, "ladder"], [3, "garg"], [4, "catapult"]]]]) },
+  { id: "5-10", roof: true, special: "boss", sun: 0, sky: 0, note: "Boss", belt: ["pot", "cabbage", "kernel", "melon", "wallnut", "jalapeno", "pot", "pumpkin", "umbrella", "garlic", "kernel", "melon", "cherry"], beltEvery: 200, waves: wave([[16, 0, "zombie"], [28, 4, "cone"], [40, 1, "bucket"], [52, 3, "flag"], [64, 0, "pole"], [76, 4, "news"], [88, 1, "door"], [100, 3, "football"], [112, [[2, "flag"], [0, "cone"], [4, "bucket"]]], [128, 1, "bungee"], [140, 3, "ladder"], [152, 0, "catapult"], [164, 4, "zomboni"], [176, 1, "sled"], [188, 3, "jackbox"], [200, 0, "balloon"], [212, 4, "pogo"], [224, 2, "garg"], [236, 1, "imp"], [250, [[0, "flag"], [1, "football"], [2, "garg"], [3, "ladder"], [4, "catapult"], [0, "bucket"]]]]) },
 ];
 // The campaign runs through these level indexes in order; Endless and Fun sit outside it.
 const NIGHT_READY = true;
@@ -369,7 +475,7 @@ let earned = saved.earned;
 let keptRun = saved.run;
 let unlocked = earned;
 let mode = "map";
-let world = unlocked > WORLD_SIZE ? 1 : 0;
+let world = Math.max(0, Math.min(4, Math.floor((unlocked - 1) / WORLD_SIZE)));
 if (ALL_OPEN) unlocked = STAGES.length;
 let saveAt = saved.at;
 function applyBests(next) {
@@ -382,6 +488,7 @@ applyBests(saved.bests);
 let bookPage = 0;
 function catalogueReady() { return TEMP_CLEAR || earned > ALMANAC_STAGE; }
 let stones = [], craters = [], allies = [], riseAt = 0;
+let bowls = [], iceRows = [], fogClear = 0, vases = [], aqua = [], boss = null, rain = [];
 let snowT = 0, snow = [];
 // Fusion lesson: the walkers wait while the player fuses the lesson plants on this square.
 const LESSON_COL = 2, LESSON_ROW = 2, LESSON_SUN = 200, LESSON_SHOW = 190;
@@ -479,14 +586,28 @@ function sfxLose() {
   tone(247, 0.34, 0.035, "triangle", 165, t + 0.16);
 }
 
+function coffeeOpen(i) {
+  const st = stageOf(i);
+  return st >= 0 && UNLOCKS.slice(0, st + 1).includes("coffee");
+}
 function cardsFor(i) {
   const lv = LEVELS[i];
   if (lv.belt) return lv.belt.slice();
   if (lv.endless) return DAY_CARDS.slice();
+  if (lv.special === "bowl" || lv.special === "whack" || lv.special === "aqua" || lv.special === "vase") return [];
   // Night mushrooms stay off the day lawn, except the awake Ice-shroom.
+  // Coffee beans let the day lawn borrow sleeping mushrooms.
   // Before the night freeze lesson, Ice-shroom stays off the night seed list.
   const seen = new Set();
-  return UNLOCKS.slice(0, stageOf(i) + 1).filter((k) => k && !seen.has(k) && (seen.add(k), lv.night || dayPlant(k)) && !(lv.night && k === "frostcap" && stageOf(i) < ICE_STAGE));
+  const dayMush = coffeeOpen(i);
+  return UNLOCKS.slice(0, stageOf(i) + 1).filter((k) => {
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    if (WATER_PLANTS.has(k) && !lv.pool) return false;
+    if (k === "pot" && !lv.roof) return false;
+    if (lv.night) return !(k === "frostcap" && stageOf(i) < ICE_STAGE);
+    return dayPlant(k) || dayMush;
+  });
 }
 function hasShovel() {
   const st = stageOf(levelIndex);
@@ -585,7 +706,7 @@ function pullAccountSave() {
       saveAt = merged.at;
       applyBests(merged.bests);
       if (!ALL_OPEN) unlocked = earned;
-      if (unlocked <= WORLD_SIZE) world = 0;
+      if (world > 0 && unlocked <= world * WORLD_SIZE) world = 0;
       writeLocalSave();
     })
     .catch(() => {});
@@ -602,7 +723,7 @@ function openLevel(i) {
   if (!levelOpen(i)) return;
   levelIndex = i;
   const cards = cardsFor(i);
-  if (!LEVELS[i].belt && cards.length > 6) {
+  if (!LEVELS[i].belt && !LEVELS[i].special && cards.length > 6) {
     mode = "pick"; pool = cards; chosen = lessonLock(LEVELS[i]); sel = {}; shovel = false; return;
   }
   begin(cards);
@@ -617,9 +738,30 @@ function begin(cards, again) {
   endlessN = 0; nextWaveAt = 12 * 60; newBest = false;
   slots = lv.belt ? [] : cards.filter((kind) => cardsFor(levelIndex).includes(kind)).map((kind) => ({ kind, cd: 0 }));
   belt = []; beltWait = 90; beltN = 0;
-  stones = (lv.stones || []).map(([col, row]) => ({ col, row }));
+  stones = (lv.stones || []).map(([col, row]) => ({ col, row, hits: 0 }));
   craters = []; allies = []; riseAt = 0;
   snowT = 0; snow = [];
+  bowls = []; iceRows = []; fogClear = 0; vases = []; aqua = []; boss = null; rain = [];
+  if (lv.special === "aqua") {
+    aqua = ["snorkel", "snorkelcone", "snorkelbucket"].map((kind, n) => ({ kind, x: 280 + n * 140, y: 220 + (n % 2) * 70, hp: 3, fed: 180, vx: n % 2 ? 0.6 : -0.5 }));
+    sun = lv.sun;
+  }
+  if (lv.special === "vase") {
+    const kinds = ["zombie", "cone", "bucket", "jackbox", "peashooter", "wallnut", "fogcap", "sun"];
+    for (let r = 0; r < ROWS; r++) for (let c = 2; c < 8; c++) {
+      if ((r + c) % 2) continue;
+      vases.push({ col: c, row: r, kind: kinds[(r * 5 + c) % kinds.length] });
+    }
+  }
+  if (lv.special === "boss") {
+    boss = { hp: 8000, max: 8000, x: W - 70, t: 0 };
+    spawnZombie("zomboss", 2, 0);
+    zombies[zombies.length - 1].x = W - 90;
+  }
+  if (lv.id === "4-10" && earned > stageOf(levelIndex) + 1) {
+    pending.push({ t: 100 * 60, row: 0, k: "yeti" });
+    total++;
+  }
   lesson = !!lv.lesson && !again && lessonLock(lv).every((k) => slots.some((q) => q.kind === k)); lessonT = 0;
   iceIntro = lesson && lv.lesson === "ice";
   if (lesson) sun = LESSON_SUN;
@@ -632,6 +774,7 @@ function begin(cards, again) {
     spawned = 0;
   }
   guidePage = lv.night ? 1 : 0;
+  if (lv.special) banner = lv.special === "bowl" ? "ROLL NUTS DOWN THE LANES" : lv.special === "whack" ? "WHACK THE GRAVES" : lv.special === "aqua" ? "FEED THE DIVERS AND COLLECT SUN" : lv.special === "vase" ? "BREAK THE VASES" : lv.special === "bungee" ? "BUNGEE WALKERS ARE COMING" : "STOP THE BOSS";
   sel = {}; shovel = false; sunShovel = false;
   guideOpen = false;
   banner = "FUSE PLANTS BY PLANTING ONE ON ANOTHER"; bannerT = lesson ? 0 : 140;
@@ -662,6 +805,7 @@ function addPlant(kind, col, row) {
     // Every sunflower runs its own clock: its own first-sun delay, then its own jittered 24s cycle.
     t: 0, next: PRODUCERS[kind] ? sunDelay(true) : 20,
     armed: kind === "cherrytrap", chew: 0, twin: 0, gone: false,
+    awake: !NIGHT.has(kind) || kind === "frostcap" || !!(LEVELS[levelIndex] && LEVELS[levelIndex].night),
   });
   sfxPlant();
 }
@@ -694,20 +838,67 @@ function makeSunShovel() {
   bannerT = 60;
   return true;
 }
+function waterRow(row) { return !!(LEVELS[levelIndex] && LEVELS[levelIndex].pool && WATER_ROWS.includes(row)); }
+function cellPlants(col, row) { return plants.filter((p) => p.col === col && p.row === row && p.hp > 0 && !p.gone); }
+function padAt(col, row) { return cellPlants(col, row).find((p) => PADS.has(p.kind)); }
+function shellAt(col, row) { return cellPlants(col, row).find((p) => p.kind === "pumpkin"); }
+function mainAt(col, row) { return cellPlants(col, row).find((p) => !PADS.has(p.kind) && p.kind !== "pumpkin"); }
+function sleeps(p) {
+  return NIGHT.has(p.kind) && p.kind !== "frostcap" && LEVELS[levelIndex] && !LEVELS[levelIndex].night && !p.awake;
+}
 function groundOk(kind, col, row) {
+  const lv = LEVELS[levelIndex];
   if (craters.some((c) => c.col === col && c.row === row)) return false;
   const stone = stones.some((q) => q.col === col && q.row === row);
-  return stone === (kind === "mossmunch");
+  if (kind === "mossmunch") return stone;
+  if (stone) return false;
+  if (kind === "lily") return waterRow(row) && !padAt(col, row);
+  if (kind === "pot") return !!lv.roof && !padAt(col, row);
+  if (kind === "kelp") return waterRow(row) && !mainAt(col, row);
+  if (kind === "pumpkin") return !!mainAt(col, row) && !shellAt(col, row);
+  if (kind === "coffee") { const m = mainAt(col, row); return !!(m && sleeps(m)); }
+  if (waterRow(row)) {
+    if (kind === "seashroom") return !!padAt(col, row) && !mainAt(col, row);
+    return !!padAt(col, row) && !mainAt(col, row);
+  }
+  if (lv.roof && kind !== "pot") return !!padAt(col, row) && !mainAt(col, row);
+  return !mainAt(col, row);
 }
 function place(col, row) {
-  const existing = plants.find((p) => p.col === col && p.row === row && p.hp > 0 && !p.gone);
+  const lv = LEVELS[levelIndex];
+  if (lv.special === "bowl") {
+    const kind = selectedKind();
+    if (kind !== "wallnut" && kind !== "cherry") return false;
+    if (sel.belt != null) belt.splice(sel.belt, 1);
+    bowls.push({ row, x: LAWN_X + 8, kind, spin: 0 });
+    sel = {};
+    return true;
+  }
+  const existing = mainAt(col, row);
   const kind = selectedKind();
   if (!kind) return false;
-  const fused = existing ? fusionOf(existing.kind, kind) : null;
-  if (existing && !fused) return false;
-  if (!cardsFor(levelIndex).includes(kind) || !groundOk(kind, col, row)) return false;
+  if (kind === "coffee" && existing && sleeps(existing)) {
+    existing.awake = true;
+    if (sel.belt != null) belt.splice(sel.belt, 1);
+    else {
+      const slot = slots[sel.slot];
+      if (!slot || slot.cd > 0) return false;
+      if (!lv.fun) {
+        if (sun < DEFS.coffee.cost) return false;
+        sun -= DEFS.coffee.cost;
+      }
+      slot.cd = lv.nocd ? 0 : DEFS.coffee.cd;
+    }
+    sel = {};
+    sfxPlant();
+    return true;
+  }
+  const fused = existing && kind !== "pumpkin" && kind !== "lily" && kind !== "pot" ? fusionOf(existing.kind, kind) : null;
+  if (existing && !fused && kind !== "pumpkin") return false;
+  if (!(lv.belt ? lv.belt.includes(kind) || belt.includes(kind) : cardsFor(levelIndex).includes(kind)) || (!fused && !groundOk(kind, col, row))) return false;
   if (sel.belt != null) {
     if (existing) plants = plants.filter((p) => p !== existing);
+    if (fused) plants = plants.filter((p) => p !== existing);
     addPlant(fused || kind, col, row);
     belt.splice(sel.belt, 1);
     sel = {};
@@ -716,13 +907,12 @@ function place(col, row) {
   const slot = slots[sel.slot];
   if (!slot || slot.cd > 0) return false;
   const def = DEFS[slot.kind];
-  const lv = LEVELS[levelIndex];
   if (!lv.fun) {
     if (sun < def.cost) return false;
     sun -= def.cost;
   }
   slot.cd = lv.nocd ? 0 : def.cd;
-  if (existing) plants = plants.filter((p) => p !== existing);
+  if (fused) plants = plants.filter((p) => p !== existing);
   addPlant(fused || kind, col, row);
   if (fused) {
     banner = "FUSION: " + DEFS[fused].name.toUpperCase();
@@ -741,14 +931,28 @@ const DANCE_STOP = LAWN_RIGHT - 2 * CELL_W;
 const DANCE_WALK = CELL_W;
 const DANCE_PAUSE = 36;
 function spawnZombie(kind, row, i, grave) {
+  const lv = LEVELS[levelIndex];
+  if (lv && lv.pool) {
+    if (WATER_Z.has(kind)) { if (!WATER_ROWS.includes(row)) row = WATER_ROWS[Math.abs(row) % WATER_ROWS.length]; }
+    else if (kind !== "zomboss" && WATER_ROWS.includes(row)) row = row === 1 ? 0 : 4;
+  }
+  if (kind === "sled" && !(iceRows[row] > 0)) kind = "zomboni";
   const d = ZDEF[kind];
+  if (!d) return;
   const z = {
     id: zombieSeq++,
     kind, row, hp: d.hp, maxHp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
     x: LAWN_X + COLS * CELL_W + 16 + i * 26,
     alive: true, bite: 0, chill: 0, ice: 0, flash: 0, step: 0, deadT: 0, vaulted: false,
     dancePhase: kind === "dancer" ? "in" : "", walked: 0, danceT: 0, summoned: false, rise: 0,
+    fly: kind === "balloon", under: kind === "snorkel" || kind === "snorkelcone" || kind === "snorkelbucket",
+    dig: kind === "miner", vaulted: false, thrown: false, butter: 0, fuse: kind === "jackbox" ? 8 * 60 + Math.floor(Math.random() * 8 * 60) : 0,
+    shots: kind === "catapult" ? 20 : 0, laddered: false,
   };
+  if (kind === "bungee") {
+    z.x = LAWN_X + (2 + Math.floor(Math.random() * 5)) * CELL_W;
+    z.drop = 80;
+  }
   if (grave && stones.length) {
     const spots = stones.filter((q) => q.row === row);
     const pool = spots.length ? spots : stones;
@@ -888,6 +1092,7 @@ function hurt(z, dmg, mist) {
   }
   z.hp -= d;
   z.flash = 5;
+  if (z.kind === "zomboss" && boss) boss.hp = z.hp;
   if (z.hp <= 0) z.alive = false;
 }
 function explode(col, row, dmg, ice, radius = 1) {
@@ -991,7 +1196,7 @@ function tickNight() {
     }
   }
   for (const p of plants) {
-    if (p.gone || p.hp <= 0 || !NIGHT.has(p.kind)) continue;
+    if (p.gone || p.hp <= 0 || !NIGHT.has(p.kind) || sleeps(p)) continue;
     const spore = SPORES[p.kind];
     if (spore) {
       p.hide = p.kind === "shycap" && zombies.some((z) => z.alive && Math.abs(z.row - p.row) <= 1 && Math.abs(z.x - p.x) < CELL_W * 1.6);
@@ -1218,6 +1423,106 @@ function drawLesson() {
   }
 }
 
+function tickBoss(z) {
+  if (!boss) return;
+  boss.t++;
+  z.hp = boss.hp;
+  if (boss.t % 280 === 0) {
+    const kinds = ["zombie", "cone", "bucket", "football", "ladder", "imp"];
+    spawnZombie(kinds[(boss.t / 280 | 0) % kinds.length], [0, 3, 4][(boss.t / 280 | 0) % 3], 0);
+  }
+  if (boss.t % 420 === 0) {
+    const row = (boss.t / 420 | 0) % ROWS;
+    banner = "THE BOSS THROWS A BALL"; bannerT = 70;
+    for (const p of plants) if (!p.gone && p.row === row && p.col >= 4) { p.hp = 0; p.gone = true; }
+  }
+}
+function tickBungee(z) {
+  if (z.drop > 0) { z.drop--; return; }
+  const col = Math.max(0, Math.min(COLS - 1, Math.floor((z.x - LAWN_X) / CELL_W)));
+  const target = plants.find((p) => !p.gone && p.col === col && p.row === z.row && !PADS.has(p.kind));
+  const sheltered = plants.some((p) => p.kind === "umbrella" && !p.gone && Math.abs(p.col - col) <= 1 && Math.abs(p.row - z.row) <= 1);
+  if (target && !sheltered) { target.gone = true; target.hp = 0; }
+  z.alive = false;
+}
+function tickAdventure() {
+  const lv = LEVELS[levelIndex];
+  if (fogClear > 0) fogClear--;
+  for (let r = 0; r < ROWS; r++) if (iceRows[r] > 0) iceRows[r]--;
+  if (lv.storm && t % 4 === 0) rain.push({ x: Math.random() * W, y: -10 });
+  for (const drop of rain) { drop.y += 9; drop.x -= 1.4; }
+  rain = rain.filter((d) => d.y < H);
+  for (const nut of bowls) {
+    nut.x += 4.2; nut.spin += 0.2;
+    const z = zombies.find((q) => q.alive && q.row === nut.row && Math.abs(q.x - nut.x) < 28);
+    if (z) {
+      hurt(z, nut.kind === "cherry" ? 1800 : 400);
+      if (nut.kind === "cherry") { nut.dead = true; explode(Math.floor((nut.x - LAWN_X) / CELL_W), nut.row, 1800); }
+      else nut.row = Math.max(0, Math.min(ROWS - 1, nut.row + (nut.row === 0 ? 1 : nut.row === ROWS - 1 ? -1 : (Math.random() < 0.5 ? -1 : 1))));
+    }
+    if (nut.x > W + 20) nut.dead = true;
+  }
+  bowls = bowls.filter((n) => !n.dead);
+  for (const z of zombies) {
+    if (!z.alive) continue;
+    const spike = plants.find((p) => p.kind === "spikeweed" && !p.gone && p.row === z.row && biting(z, p));
+    if (spike && t % 30 === 0) hurt(z, z.kind === "zomboni" ? 1800 : 20);
+  }
+  if (lv.special === "whack" && t % 90 === 0 && stones.length) {
+    const q = stones[(t / 90 | 0) % stones.length];
+    q.rise = 80;
+    q.kind = pending.length ? "zombie" : "zombie";
+  }
+  for (const q of stones) {
+    if (q.rise > 0) {
+      q.rise--;
+      if (q.rise === 0 && lv.special === "whack") {
+        spawnZombie(["zombie", "cone", "bucket"][q.col % 3], q.row, 0, true);
+      }
+    }
+  }
+  if (lv.special === "aqua") {
+    for (const a of aqua) {
+      a.x += a.vx; a.y += Math.sin(t / 20 + a.x) * 0.3;
+      if (a.x < 180 || a.x > 780) a.vx *= -1;
+      a.fed--;
+      if (a.fed <= 0 && t % 60 === 0) a.hp--;
+      if (a.fed > 40 && t % 140 === 0) spawnSun(a.x, a.y, false, 25);
+    }
+    aqua = aqua.filter((a) => a.hp > 0);
+    if (!aqua.length) lose();
+    if (sun >= 750) win();
+  }
+  if (lv.special === "boss" && boss && boss.hp <= 0) win();
+}
+function whackAt(x, y) {
+  const cell = cellAt(x, y);
+  if (!cell) return false;
+  const q = stones.find((s) => s.col === cell.c && s.row === cell.r);
+  if (!q) return false;
+  q.rise = 0; q.hits = (q.hits || 0) + 1;
+  if (q.hits % 3 === 0) spawnSun(LAWN_X + q.col * CELL_W + 30, LAWN_Y + q.row * CELL_H + 20, false, 25);
+  sfxDig();
+  return true;
+}
+function vaseAt(x, y) {
+  const cell = cellAt(x, y);
+  if (!cell) return false;
+  const i = vases.findIndex((v) => v.col === cell.c && v.row === cell.r);
+  if (i < 0) return false;
+  const v = vases.splice(i, 1)[0];
+  if (v.kind === "sun") spawnSun(LAWN_X + v.col * CELL_W + 30, LAWN_Y + v.row * CELL_H + 16, false, 50);
+  else if (DEFS[v.kind]) {
+    belt.push(v.kind);
+  } else spawnZombie(v.kind, v.row, 0);
+  sfxDig();
+  return true;
+}
+function aquaAt(x, y) {
+  const a = aqua.find((q) => Math.hypot(q.x - x, q.y - y) < 36);
+  if (a && sun >= 5) { sun -= 5; a.fed = 220; a.hp = Math.min(3, a.hp + 1); return true; }
+  return takeSun(x, y);
+}
 function tick() {
   if (mode !== "play") return;
   if (lesson) { tickLesson(); return; }
@@ -1262,6 +1567,7 @@ function tick() {
   for (const p of plants) {
     if (p.gone || p.hp <= 0) continue;
     p.t++;
+    if (sleeps(p)) continue;
     if (PRODUCERS[p.kind] && p.t >= p.next) {
       if (!lv.fun) {
         for (let n = 0; n < PRODUCERS[p.kind]; n++) {
@@ -1272,11 +1578,18 @@ function tick() {
       p.next = p.t + sunDelay(false);
     }
     if (SHOOTERS.has(p.kind)) {
-      const rows = p.kind === "triple" ? [p.row - 1, p.row, p.row + 1].filter((r) => r >= 0 && r < ROWS) : [p.row];
+      const rows = (p.kind === "triple" || p.kind === "threepeater") ? [p.row - 1, p.row, p.row + 1].filter((r) => r >= 0 && r < ROWS) : [p.row];
       const threat = zombies.some((z) => z.alive && rows.includes(z.row) && z.x > p.x - 10);
       const timer = PRODUCERS[p.kind] ? "nextShot" : "next";
       if (threat && p.t >= (p[timer] || 0)) {
         if (p.kind === "sunpopper") shootSun(p);
+        else if (p.kind === "splitpea") { shoot(p, false); peas[peas.length - 1].back = true; peas[peas.length - 1].x = p.x; shoot(p, false); }
+        else if (p.kind === "starfruit") {
+          shoot(p, false); shoot(p, false); peas[peas.length - 1].back = true; peas[peas.length - 1].x = p.x;
+          peas.push({ x: p.x + 26, y: LAWN_Y + p.row * CELL_H + 28, row: p.row, dmg: 20, dead: false, vy: -3.2 });
+          peas.push({ x: p.x + 26, y: LAWN_Y + p.row * CELL_H + 28, row: p.row, dmg: 20, dead: false, vy: 3.2 });
+        }
+        else if (p.kind === "cactus") { shoot(p, false); peas[peas.length - 1].spike = true; }
         else if (p.kind === "gatling") {
           [-12, -4, 4, 12].forEach((dy, n) => {
             shoot(p, false, p.row, n > 0);
@@ -1313,6 +1626,45 @@ function tick() {
       }
     }
     if (p.kind === "cherry" && p.t >= 90) { p.gone = true; explode(p.col, p.row, 1800); }
+    if (p.kind === "jalapeno" && p.t >= 70) {
+      p.gone = true;
+      iceRows[p.row] = 0;
+      for (const z of zombies) if (z.alive && z.row === p.row) hurt(z, 1800);
+      fx.push({ x: LAWN_X + 4 * CELL_W, y: LAWN_Y + p.row * CELL_H + 36, life: 24, big: true, boom: true });
+      sfxBoom(true);
+    }
+    if (p.kind === "blover" && p.t >= 40) {
+      p.gone = true;
+      fogClear = 12 * 60;
+      for (const z of zombies) if (z.alive && z.fly) z.alive = false;
+      sfxMist();
+    }
+    if (LOBBERS.has(p.kind) && p.t >= (p.nextShot || 20)) {
+      const z = zombies.find((q) => q.alive && q.row === p.row && q.x > p.x - 10);
+      if (z) {
+        const butter = p.kind === "kernel" && Math.random() < 0.25;
+        peas.push({ x: p.x + 30, y: p.y, row: p.row, lob: true, dmg: p.kind === "melon" ? 80 : 40, butter, tx: z.x + 16, ty: LAWN_Y + z.row * CELL_H + 30, t: 0, dead: false, splash: p.kind === "melon" });
+        p.nextShot = p.t + 90;
+      }
+    }
+    if (p.kind === "squashplant") {
+      const z = zombies.find((q) => q.alive && q.row === p.row && Math.abs(q.x - p.x) < CELL_W * 1.4);
+      if (z) { hurt(z, 1800); p.gone = true; sfxBoom(false); }
+    }
+    if (p.kind === "kelp") {
+      const z = zombies.find((q) => q.alive && q.row === p.row && WATER_Z.has(q.kind) && Math.abs(q.x - p.x) < CELL_W);
+      if (z) { z.alive = false; p.gone = true; }
+    }
+    if ((p.kind === "magnet" || p.kind === "magnetshroom") && p.t >= p.next) {
+      const target = zombies.find((z) => z.alive && (z.armor > 0 || z.kind === "pogo" || z.kind === "ladder" || z.kind === "jackbox" || z.kind === "miner") && Math.abs(z.row - p.row) <= 1 && Math.abs(z.x - p.x) <= CELL_W * 3.5);
+      if (target) {
+        target.armor = 0;
+        if (target.kind === "pogo" || target.kind === "ladder") { target.kind = "zombie"; target.speed = 0.32; }
+        if (target.kind === "jackbox") target.fuse = 0;
+        p.next = p.t + 5 * 60;
+        sfxMagnet();
+      }
+    }
     if (p.kind === "potato" && !p.armed && p.t >= 15 * 60) p.armed = true;
     if (p.kind === "chomper") {
       if (p.chew > 0) {
@@ -1330,11 +1682,31 @@ function tick() {
   tickNight();
   for (const pea of peas) {
     if (pea.dead) continue;
-    pea.x += 5.2;
+    if (pea.lob) {
+      pea.t = (pea.t || 0) + 1;
+      const k = Math.min(1, pea.t / 36);
+      pea.x += ((pea.tx - pea.x) * 0.12);
+      pea.y = (LAWN_Y + pea.row * CELL_H + 10) - Math.sin(k * Math.PI) * 70;
+      if (k >= 1) {
+        const z = zombies.find((q) => q.alive && q.row === pea.row && Math.abs(q.x - pea.tx) < 50);
+        if (z) {
+          hurt(z, pea.dmg || 40);
+          if (pea.butter && z.alive) z.butter = 4 * 60;
+          if (pea.splash) for (const o of zombies) if (o !== z && o.alive && Math.abs(o.row - z.row) <= 1 && Math.abs(o.x - z.x) < CELL_W) hurt(o, 30);
+        }
+        pea.dead = true;
+      }
+      continue;
+    }
+    if (pea.vy) { pea.y += pea.vy; pea.row = Math.max(0, Math.min(ROWS - 1, Math.floor((pea.y - LAWN_Y) / CELL_H))); }
+    pea.x += pea.back ? -5.2 : 5.2;
     if (pea.maxX && pea.x > pea.maxX) { pea.dead = true; continue; }
-    if (pea.x > W + 8) { pea.dead = true; continue; }
-    const z = zombies.find((z) => z.alive && z.row === pea.row && pea.x > z.x + 4 && pea.x < z.x + 40);
+    if (pea.x > W + 8 || pea.x < LAWN_X - 20) { pea.dead = true; continue; }
+    const torch = plants.find((p) => p.kind === "torchwood" && !p.gone && p.row === pea.row && Math.abs(pea.x - (p.x + 30)) < 16);
+    if (torch && !pea.fire) { pea.fire = true; pea.dmg = 40; }
+    const z = zombies.find((z) => z.alive && z.row === pea.row && pea.x > z.x + 4 && pea.x < z.x + 40 && !(z.under && z.bite <= 0 && !pea.lob) && !(z.fly && !pea.spike));
     if (z) {
+      if (z.fly && pea.spike) z.fly = false;
       hurt(z, pea.dmg || 20);
       if (pea.fire) {
         for (const o of zombies) {
@@ -1359,7 +1731,33 @@ function tick() {
     if (z.chill > 0) z.chill--;
     if (z.flash > 0) z.flash--;
     if (z.frozen > 0) { z.frozen--; continue; }
+    if (z.butter > 0) { z.butter--; continue; }
     if (z.hold > 0) { z.hold--; continue; }
+    if (z.kind === "zomboss") { tickBoss(z); continue; }
+    if (z.kind === "bungee") { tickBungee(z); continue; }
+    if (z.fuse > 0) { z.fuse--; if (z.fuse === 0) { explode(Math.floor((z.x - LAWN_X) / CELL_W), z.row, 1800); z.alive = false; continue; } }
+    if (z.kind === "catapult" && z.shots > 0 && z.x < LAWN_X + 7 * CELL_W) {
+      z.shots--;
+      if (t % 70 === 0) {
+        const target = plants.filter((p) => !p.gone && p.row === z.row).sort((a, b) => b.col - a.col)[0];
+        if (target && !plants.some((p) => p.kind === "umbrella" && !p.gone && Math.abs(p.col - target.col) <= 1 && Math.abs(p.row - target.row) <= 1)) target.hp -= 300;
+      }
+      continue;
+    }
+    if (z.kind === "zomboni") {
+      iceRows[z.row] = 20 * 60;
+      const crushed = plants.find((p) => !p.gone && p.row === z.row && biting(z, p));
+      if (crushed) {
+        if (crushed.kind === "spikeweed") { z.alive = false; crushed.gone = true; }
+        else crushed.hp = 0;
+      }
+    }
+    if (z.dig) {
+      z.x -= 1.1;
+      if (z.x < LAWN_X + 10) { z.dig = false; z.x = LAWN_X + 8; }
+      continue;
+    }
+    if (z.drop > 0) z.drop--;
     const rival = allies.find((a) => a.alive && a.row === z.row && Math.abs(z.x - a.x) < 30);
     const eatingPlant = plants.some((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (rival && !eatingPlant && !(z.rise > 0)) {
@@ -1371,7 +1769,7 @@ function tick() {
         sfxBite();
       }
       const m = mowers[z.row];
-      if (z.alive && z.x < LAWN_X - 6) {
+      if (z.alive && z.x < LAWN_X - 6 && LEVELS[levelIndex].special !== "aqua") {
         if (!m.used && !m.on) { m.on = true; sfxMower(); }
         else if (m.used && !m.on) lose();
       }
@@ -1388,15 +1786,19 @@ function tick() {
       }
       continue;
     }
-    if (z.kind === "pole" && !z.vaulted) {
-      const hurdle = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
-      if (hurdle) {
-        z.vaulted = true;
-        z.speed = 0.32;
+    if ((z.kind === "pole" || z.kind === "dolphin" || z.kind === "pogo") && !z.vaulted) {
+      const hurdle = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p) && p.kind !== "tallnut" && p.kind !== "spikeweed");
+      if (hurdle && !(z.kind === "pole" && hurdle.kind === "tallnut")) {
+        z.vaulted = z.kind !== "pogo";
+        if (z.kind !== "pogo") z.speed = 0.32;
         z.x = hurdle.x - 42;
         z.bite = 0;
         continue;
       }
+    }
+    if (z.kind === "ladder" && z.armor > 0 && !z.laddered) {
+      const nut = plants.find((p) => !p.gone && (p.kind === "wallnut" || p.kind === "tallnut" || p.kind === "pumpkin") && p.row === z.row && biting(z, p));
+      if (nut) { z.laddered = true; z.armor = 0; nut.ladder = true; z.x = nut.x - 36; continue; }
     }
     let danceHeld = false;
     if (z.kind === "dancer") {
@@ -1406,8 +1808,17 @@ function tick() {
       } else danceHeld = stepDancer(z, -1);
     } else if (z.kind === "backup" && danceOwner(z)) danceHeld = true;
     if (z.rise > 0) { z.rise--; continue; }
-    const victim = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
-    if (victim) {
+    const victim = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p) && p.kind !== "spikeweed" && p.kind !== "lily" && !p.ladder);
+    const shell = victim && shellAt(victim.col, victim.row);
+    const biteTarget = shell || victim;
+    if (victim && z.kind === "garg") {
+      victim.hp = 0; victim.gone = true;
+      if (shell) { shell.hp = 0; shell.gone = true; }
+      if (!z.thrown && z.hp < z.maxHp / 2) { z.thrown = true; spawnZombie("imp", z.row, 0); zombies[zombies.length - 1].x = z.x - 30; }
+      continue;
+    }
+    if (biteTarget) {
+      const victimBite = biteTarget;
       if (victim.kind === "frostnut") z.chill = Math.max(z.chill, 120);
       if (victim.kind === "spikenut" && t % 60 === 0) {
         hurt(z, 40);
@@ -1416,13 +1827,21 @@ function tick() {
       z.bite++;
       if (z.bite >= (z.chill > 0 ? 100 : 60)) {
         z.bite = 0;
-        if (victim.kind === "hypno") { victim.gone = true; charm(z); continue; }
-        victim.hp -= 100;
-        victim.bites = (victim.bites || 0) + 1;
-        if (victim.kind === "dreamnut" && victim.bites % 8 === 0) { charm(z); continue; }
+        if (victimBite.kind === "hypno") { victimBite.gone = true; charm(z); continue; }
+        if (victimBite.kind === "garlic") {
+          victimBite.hp -= 100;
+          const dir = z.row > 0 && (z.row === ROWS - 1 || Math.random() < 0.5) ? -1 : 1;
+          z.row = Math.max(0, Math.min(ROWS - 1, z.row + dir));
+          sfxBite();
+          continue;
+        }
+        victimBite.hp -= 100;
+        victimBite.bites = (victimBite.bites || 0) + 1;
+        if (victimBite.kind === "dreamnut" && victimBite.bites % 8 === 0) { charm(z); continue; }
         sfxBite();
-        if (victim.hp <= 0 && victim.kind === "frostnut") {
-          victim.gone = true;
+        if (victimBite.hp <= 0) victimBite.gone = true;
+        if (victimBite.hp <= 0 && victimBite.kind === "frostnut") {
+          victimBite.gone = true;
           for (const other of zombies) {
             if (other.alive && other.row === victim.row && (other === z || biting(other, victim))) {
               other.frozen = 4 * 60;
@@ -1443,7 +1862,7 @@ function tick() {
       }
     }
     const m = mowers[z.row];
-    if (z.alive && z.x < LAWN_X - 6) {
+    if (z.alive && z.x < LAWN_X - 6 && LEVELS[levelIndex].special !== "aqua") {
       if (!m.used && !m.on) { m.on = true; sfxMower(); }
       else if (m.used && !m.on) lose();
     }
@@ -1492,7 +1911,13 @@ function tick() {
   syncDanceGroups();
   zombies = zombies.filter((z) => !z.charmed && (z.alive || z.deadT < (z.eaten ? GULP : 28)));
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
-  if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
+  tickAdventure();
+  if (mode !== "play" || lv.endless) return;
+  if (lv.special === "aqua") return;
+  if (lv.special === "boss") { if (boss && boss.hp <= 0) win(); return; }
+  if (lv.special === "vase") { if (!vases.length && zombies.length === 0 && t > 120) win(); return; }
+  if (lv.special === "whack") { if (t > 150 * 60 && zombies.length === 0 && stones.every((q) => !q.rise)) win(); return; }
+  if (pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
 }
 
 function drawBoomWord(f) {
@@ -1687,6 +2112,7 @@ function paintNight(kind) {
 const SHROOM_H = {
   puffcap: 33, glowcap: 42, fogcap: 45, shycap: 47, hypno: 37, frostcap: 40, gloomcap: 41,
   puffduo: 34, glowpuff: 38, moonduo: 40, frosthorn: 44, longhorn: 46, blizzard: 42,
+  seashroom: 36, magnetshroom: 40,
 };
 function drawIcon(kind, x, y, s) {
   if (NIGHT.has(kind) && !plantSprites[kind]) plantSprites[kind] = paintNight(kind);
@@ -1825,7 +2251,7 @@ function drawPlantHealth(p) {
   }
 }
 const zombieSprites = {};
-for (const kind of ["zombie", "cone", "bucket", "flag", "pole", "news", "door", "football", "dancer", "backup"]) {
+for (const kind of ["zombie", "cone", "bucket", "flag", "pole", "news", "door", "football", "dancer", "backup", "duck", "snorkel", "snorkelcone", "snorkelbucket", "dolphin", "zomboni", "sled", "jackbox", "balloon", "miner", "pogo", "yeti", "ladder", "catapult", "garg", "imp", "bungee", "zomboss"]) {
   const img = new Image();
   img.src = "/arcade/lawn/zombie-" + kind + ".png";
   zombieSprites[kind] = img;
@@ -1922,6 +2348,9 @@ function zombieSprite(kind, chill) {
 function walkerLook(z) {
   if (z.kind === "cone" || z.kind === "bucket" || z.kind === "football" || z.kind === "news" || z.kind === "door") return z.armor > 0 ? z.kind : "zombie";
   if (z.kind === "pole") return z.vaulted ? "zombie" : "pole";
+  if (z.kind === "snorkelcone" || z.kind === "snorkelbucket") return z.armor > 0 ? z.kind : "snorkel";
+  if (z.kind === "ladder") return z.armor > 0 ? "ladder" : "zombie";
+  if (z.kind === "balloon" && !z.fly) return "zombie";
   if (zombieSprites[z.kind]) return z.kind;
   return OUTFITS[z.kind] ? z.kind : "zombie";
 }
@@ -1933,9 +2362,9 @@ function drawZombie(z) {
   const dancing = z.alive && !frozen && !eating && z.danceT > 0;
   const wave = frozen ? 0 : Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : dancing ? 0.5 : 0.22));
   const y = LAWN_Y + z.row * CELL_H + 6 + (z.rise > 0 ? z.rise * 1.5 : 0);
-  const scale = 0.255;
   const iw = img ? (img.naturalWidth || img.width) : 212;
   const ih = img ? (img.naturalHeight || img.height) : 287;
+  const scale = z.kind === "zomboss" ? 0.62 : ih < 220 ? 74 / ih : 0.255;
   const w = iw * scale, h = ih * scale;
   ctx.save();
   if (z.eaten) {
@@ -2132,14 +2561,28 @@ function drawCrater(c) {
   ctx.restore();
 }
 function drawLawn() {
-  const night = !!LEVELS[levelIndex].night;
-  ctx.fillStyle = night ? "#2B3566" : "#8FD0F2"; ctx.fillRect(0, 0, W, H);
+  const lv = LEVELS[levelIndex] || {};
+  const night = !!lv.night;
+  if (lv.special === "aqua") {
+    ctx.fillStyle = "#1d6f9a"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#7fd0ef"; ctx.fillRect(0, 0, W, 90);
+    for (const a of aqua) {
+      const img = zombieSprites[a.kind] || zombieSprites.snorkel;
+      if (img && img.complete) ctx.drawImage(img, a.x - 36, a.y - 40, 72, 74);
+      ctx.fillStyle = "#fff"; ctx.font = font(12); ctx.textAlign = "center";
+      ctx.fillText(a.fed > 40 ? "FED" : "HUNGRY", a.x, a.y + 48);
+    }
+    return;
+  }
+  ctx.fillStyle = night ? "#2B3566" : lv.roof ? "#6a8ec8" : "#8FD0F2"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = night ? "#9CC8B4" : "#B7E4A4"; ctx.fillRect(0, LAWN_Y + ROWS * CELL_H, W, H);
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const light = (c + r) % 2 === 0;
-      ctx.fillStyle = night ? (light ? "#3E8C72" : "#337A66") : light ? "#63C43A" : "#4EAE2C";
+      const water = lv.pool && WATER_ROWS.includes(r);
+      ctx.fillStyle = water ? (light ? "#3AA0D8" : "#2E8EC4") : lv.roof ? (light ? "#C9845A" : "#B56E48") : night ? (light ? "#3E8C72" : "#337A66") : light ? "#63C43A" : "#4EAE2C";
       ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H);
+      if (iceRows[r] > 0) { ctx.fillStyle = "rgba(210, 240, 255, 0.45)"; ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H); }
       const hsh = (c * 7 + r * 13 + c * r) % 6;
       const cx0 = LAWN_X + c * CELL_W, cy0 = LAWN_Y + r * CELL_H;
       if (hsh === 0 || hsh === 3) {
@@ -2169,6 +2612,21 @@ function drawLawn() {
   }
   for (const c of craters) drawCrater(c);
   for (const q of stones) drawStone(q);
+  for (const v of vases) {
+    const x = LAWN_X + v.col * CELL_W + 16, y = LAWN_Y + v.row * CELL_H + 14;
+    ctx.fillStyle = "#C9844A"; roundRect(x, y, 46, 52, 10); ctx.fill();
+    ctx.fillStyle = "#F6E2B8"; ctx.font = font(12); ctx.textAlign = "center"; ctx.fillText("?", x + 23, y + 32);
+  }
+  for (const nut of bowls) {
+    ctx.save(); ctx.translate(nut.x, LAWN_Y + nut.row * CELL_H + 40); ctx.rotate(nut.spin);
+    drawIcon(nut.kind === "cherry" ? "cherry" : "wallnut", 0, 0, 1.2);
+    ctx.restore();
+  }
+  for (const d of rain) { ctx.strokeStyle = "rgba(180, 210, 255, 0.55)"; ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 3, d.y + 10); ctx.stroke(); }
+  if (boss) {
+    ctx.fillStyle = "rgba(20,16,8,0.7)"; roundRect(W / 2 - 160, 108, 320, 16, 6); ctx.fill();
+    ctx.fillStyle = "#E24B4B"; ctx.fillRect(W / 2 - 156, 111, 312 * Math.max(0, boss.hp / boss.max), 10);
+  }
 }
 function drawHud() {
   buttons = [];
@@ -2287,13 +2745,16 @@ function drawBanner() {
 function rewardOf(stage) {
   if (stage + 1 === SHOVEL_STAGE) return { label: "Shovel", win: "YOU GOT THE SHOVEL", art: "shovel" };
   if (stage + 1 === ALMANAC_STAGE) return { label: "Catalogue", win: "YOU GOT THE CATALOGUE", art: "catalogue" };
-  if (stage === 7) return { label: "Twin Popper", win: "NEW FUSION: TWIN POPPER", kind: "repeater" };
+  if (stage === 23) return { label: "Car Key", win: "YOU GOT THE CAR KEY", art: "sun" };
+  if (stage === 33) return { label: "Taco", win: "YOU GOT THE TACO", art: "sun" };
+  if (stage === 43) return { label: "Watering Can", win: "YOU GOT THE WATERING CAN", art: "sun" };
   if (LEVELS[STAGES[stage]].letter) return { label: "Zomboss Note", win: "", art: "note" };
-  // 2-8 teaches the night freeze, so clearing 2-7 awards no new plant.
-  if (stage === ICE_STAGE - 1) return { label: DEFS.frostcap.name, win: "", kind: "frostcap" };
+  // 2-8 teaches the night freeze, so clearing 2-7 awards Ice-shroom.
+  if (stage === ICE_STAGE - 1) return { label: DEFS.frostcap.name, win: "YOU GOT ICE-SHROOM", kind: "frostcap" };
   const kind = stage + 1 < STAGES.length ? UNLOCKS[stage + 1] : null;
   if (kind) return { label: DEFS[kind].name, win: "YOU GOT " + DEFS[kind].name.toUpperCase(), kind };
-  return { label: stage < WORLD_SIZE ? "Day Complete" : "Night Complete", win: "", art: "sun" };
+  if (stage === STAGES.length - 1) return { label: "Sunbloom Trophy", win: "YOU GOT THE SUNBLOOM TROPHY", kind: "sunflower" };
+  return { label: "World Complete", win: "", art: "sun" };
 }
 // One shovel for the map, the win screen, the seed bar and the cursor. Its tip sits at SHOVEL_TIP.
 const SHOVEL_TIP = { x: -12.4, y: 18.2 };
@@ -2353,8 +2814,8 @@ function drawMap() {
   ctx.font = "700 42px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("LAWN GUARD", W / 2, keptRun ? 52 : 72);
   if (!NIGHT_READY) { ctx.font = "700 20px Trebuchet MS, Verdana, sans-serif"; ctx.fillText("DAY", W / 2, 112); }
-  else ["1  DAY", "2  NIGHT"].forEach((label, k) => {
-    const open = k === 0 || unlocked > WORLD_SIZE, x = W / 2 - 146 + k * 150, y = keptRun ? 114 : 92, w = 142, h = 34;
+  else ["1 DAY", "2 NIGHT", "3 POOL", "4 FOG", "5 ROOF"].forEach((label, k) => {
+    const open = k === 0 || unlocked > k * WORLD_SIZE, x = 70 + k * 166, y = keptRun ? 114 : 92, w = 156, h = 34;
     ctx.fillStyle = k === world ? "#FFD54A" : open ? "#FBE9C7" : "#A9A9A4"; roundRect(x, y, w, h, 12); ctx.fill();
     ctx.fillStyle = "#4A2E12"; ctx.font = "700 17px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(open ? label : label + " (LOCKED)", x + w / 2, y + 23, w - 12);
@@ -2374,7 +2835,7 @@ function drawMap() {
     ctx.fillStyle = "#4A2E12"; ctx.font = font(15); ctx.fillText(label, 82, y + 26, 114);
     buttons.push({ x: 20, y, w: 124, h: 40, act });
   });
-  const crew = dark ? ["puffcap", "glowcap", "fogcap", "gloomcap"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
+  const crew = world === 1 ? ["puffcap", "glowcap", "fogcap", "gloomcap"] : world === 2 ? ["lily", "squashplant", "threepeater", "tallnut"] : world === 3 ? ["seashroom", "plantern", "cactus", "pumpkin"] : world === 4 ? ["cabbage", "kernel", "melon", "garlic"] : ["peashooter", "sunflower", "twinsun", "wallnut"];
   crew.forEach((k, i) => drawIcon(k, [190, 260, 700, 770][i], 60, 1.6));
   const eo = unlocked >= ENDLESS_AT;
   const extra = [
@@ -2404,7 +2865,7 @@ function drawMap() {
     ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText(lv.id, x + 63, y + 26);
     // 1-7 teaches the Frost Pop fusion, so its cover stays the ice shooter.
-    const got = stage === 6 ? { label: DEFS.snowpea.name, kind: "snowpea" } : stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
+    const got = stage ? rewardOf(stage - 1) : { label: DEFS.peashooter.name, kind: "peashooter" };
     if (open) drawReward(got, x + 63, y + 64, 1.4);
     else if (got.kind) drawShade(got.kind, x + 63, y + 58, 1.4);
     else drawLock(x + 63, y + 62);
@@ -2422,7 +2883,8 @@ function drawMap() {
   }
 }
 const ALMANAC = [...new Set([...UNLOCKS.filter(Boolean), ...FUSIONS.filter((f) => !NIGHT.has(f[2])).map((f) => f[2])])].filter((k) => NIGHT_READY || dayPlant(k));
-const ZBOOK = ["zombie", "flag", "cone", "pole", "bucket", "news", "door", "football", "dancer", "backup"];
+const ZBOOK = ["zombie", "flag", "cone", "pole", "bucket", "news", "door", "football", "dancer", "backup", "duck", "snorkel", "dolphin", "zomboni", "sled", "jackbox", "balloon", "miner", "pogo", "yeti", "bungee", "ladder", "catapult", "garg", "imp", "zomboss"];
+let bookAt = 0;
 const ZNAMES = { zombie: "Walker", cone: "Cone Walker", bucket: "Bucket Walker", flag: "Flag Walker", umbrella: "Umbrella Walker", roller: "Roller", drummer: "Drummer", pole: "Pole Walker", news: "Paper Walker", door: "Door Walker", football: "Ball Walker", dancer: "Dance Walker", backup: "Backup Walker" };
 const ZINFO = {
   zombie: "A plain walker.",
@@ -2438,7 +2900,26 @@ const ZINFO = {
   football: "Fast, and the helmet takes a long time to break.",
   dancer: "Slides in, then calls backup walkers. Walks, dances, and replaces any missing backups.",
   backup: "Arrives when a Dance Walker calls and keeps step with the dance.",
+  duck: "A pool walker wearing a duck float.",
+  snorkel: "Swims underwater. Straight shots miss until it stops to bite.",
+  snorkelcone: "A diver with a road cone.",
+  snorkelbucket: "A diver with a bucket.",
+  dolphin: "Rides a dolphin and jumps the first plant.",
+  zomboni: "Crushes plants and leaves an ice trail.",
+  sled: "Slides in on ice left by an ice van.",
+  jackbox: "Winds a box that explodes after a while.",
+  balloon: "Floats over plants until a spike pops the balloon.",
+  miner: "Digs under the lawn and comes up on the left.",
+  pogo: "Pogo-jumps over plants.",
+  yeti: "A rare snow walker. Appears on a second clear of 4-10.",
+  bungee: "Drops from above and steals a plant.",
+  ladder: "Places a ladder on the first wall.",
+  catapult: "Stops and lobs shots at plants.",
+  garg: "Smashes plants and throws a little walker.",
+  imp: "A small fast walker.",
+  zomboss: "The roof boss. Throws wrecking balls and calls walkers.",
 };
+ZNAMES.duck = "Duck Walker"; ZNAMES.snorkel = "Dive Walker"; ZNAMES.snorkelcone = "Cone Diver"; ZNAMES.snorkelbucket = "Bucket Diver"; ZNAMES.dolphin = "Dolphin Walker"; ZNAMES.zomboni = "Ice Van"; ZNAMES.sled = "Sled Team"; ZNAMES.jackbox = "Box Walker"; ZNAMES.balloon = "Balloon Walker"; ZNAMES.miner = "Miner Walker"; ZNAMES.pogo = "Pogo Walker"; ZNAMES.yeti = "Snow Walker"; ZNAMES.bungee = "Bungee Walker"; ZNAMES.ladder = "Ladder Walker"; ZNAMES.catapult = "Catapult"; ZNAMES.garg = "Giant Walker"; ZNAMES.imp = "Little Walker"; ZNAMES.zomboss = "Roof Boss";
 function drawBookZombie(kind, cx, cy) {
   const d = ZDEF[kind];
   const z = { kind, row: 0, x: 40, alive: true, chill: 0, frozen: 0, ice: 0, bite: 0, step: 10, armor: d.armor, maxArmor: d.armor, hp: d.hp, maxHp: d.hp, flash: 0 };
@@ -2461,9 +2942,11 @@ function drawAlmanac() {
     ctx.fillText(label, x + w / 2, y + 22);
     buttons.push({ x, y, w, h, act: "book", i: page });
   });
+  const plantPages = Math.ceil(ALMANAC.length / 18);
+  const zPages = Math.ceil(ZBOOK.length / 10);
   if (bookPage === 0) {
-    ALMANAC.forEach((kind, i) => {
-      const x = 34 + (i % 9) * 100, y = 100 + ((i / 9) | 0) * 96, st = UNLOCKS.indexOf(kind);
+    ALMANAC.slice(bookAt * 18, bookAt * 18 + 18).forEach((kind, i) => {
+      const x = 34 + (i % 9) * 100, y = 100 + ((i / 9) | 0) * 150, st = UNLOCKS.indexOf(kind);
       const known = st < 0 || st < unlocked;
       ctx.fillStyle = known ? (st < 0 ? "#E6DCFF" : "#FBE9C7") : "#D8D5CC"; roundRect(x, y, 92, 88, 14); ctx.fill();
       if (known) drawIcon(kind, x + 46, y + 34, 1.2);
@@ -2473,7 +2956,7 @@ function drawAlmanac() {
       if (known) buttons.push({ x, y, w: 92, h: 88, act: "entry", kind });
     });
   } else {
-    ZBOOK.forEach((kind, i) => {
+    ZBOOK.slice(bookAt * 10, bookAt * 10 + 10).forEach((kind, i) => {
       const col = i % 5, row = (i / 5) | 0;
       const x = 40 + col * 184, y = 104 + row * 188, w = 168, h = 176;
       ctx.fillStyle = "#FBE9C7"; roundRect(x, y, w, h, 16); ctx.fill();
@@ -2488,7 +2971,16 @@ function drawAlmanac() {
   const hint = bookPage === 0
     ? (on && on.kind ? describe(on.kind) : (touch ? "Tap" : "Point at") + " a plant to read about it. Purple cards are fusions.")
     : (on && on.kind ? ZNAMES[on.kind] + ": " + ZINFO[on.kind] : (touch ? "Tap" : "Point at") + " a walker to read about it.");
-  say(hint, W / 2, 504, W - 40);
+  say(hint, W / 2, 522, W - 40);
+  const pages = bookPage === 0 ? Math.ceil(ALMANAC.length / 18) : Math.ceil(ZBOOK.length / 10);
+  if (pages > 1) {
+    ctx.fillStyle = "#FBE9C7"; roundRect(W - 168, 18, 64, 28, 10); ctx.fill();
+    roundRect(W - 96, 18, 64, 28, 10); ctx.fill();
+    ctx.fillStyle = "#5A3A12"; ctx.font = font(13); ctx.textAlign = "center";
+    ctx.fillText("PREV", W - 136, 37); ctx.fillText("NEXT", W - 64, 37);
+    buttons.push({ x: W - 168, y: 18, w: 64, h: 28, act: "bookpage", i: (bookAt + pages - 1) % pages });
+    buttons.push({ x: W - 96, y: 18, w: 64, h: 28, act: "bookpage", i: (bookAt + 1) % pages });
+  }
   ctx.fillStyle = "#FBE9C7"; roundRect(24, 18, 90, 36, 14); ctx.fill();
   ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.fillText("BACK", 69, 42);
   buttons.push({ x: 24, y: 18, w: 90, h: 36, act: "menu" });
@@ -2573,7 +3065,7 @@ function drawEnd() {
     }
     ctx.fillStyle = "#F4E7C4"; ctx.font = "700 32px Trebuchet MS, Verdana, sans-serif";
   }
-  if (mode === "win" && stage % WORLD_SIZE === 9) ctx.fillText(stage === 9 ? "DAY COMPLETE" : "NIGHT COMPLETE", W / 2, 230);
+  if (mode === "win" && stage % WORLD_SIZE === 9) ctx.fillText(["DAY COMPLETE", "NIGHT COMPLETE", "POOL COMPLETE", "FOG COMPLETE", "ROOF COMPLETE"][(stage / WORLD_SIZE) | 0], W / 2, 230);
   else if (mode === "win") ctx.fillText("LEVEL COMPLETE", W / 2, 230);
   else ctx.fillText("THE WALKERS REACHED THE HOUSE", W / 2, 230);
   if (mode === "lose" && LEVELS[levelIndex].endless) {
@@ -2646,8 +3138,17 @@ function draw() {
   if (mode === "almanac") { drawAlmanac(); return; }
   drawLawn();
   for (const z of zombies) if (!z.alive) drawZombie(z);
-  for (const p of plants) drawPlant(p);
+  for (const p of plants) if (PADS.has(p.kind)) drawPlant(p);
+  for (const p of plants) if (!PADS.has(p.kind) && p.kind !== "pumpkin") drawPlant(p);
+  for (const p of plants) if (p.kind === "pumpkin") drawPlant(p);
   for (const p of plants) drawPlantHealth(p);
+  if (LEVELS[levelIndex] && LEVELS[levelIndex].fog && fogClear <= 0) {
+    for (let r = 0; r < ROWS; r++) for (let c = 3; c < COLS; c++) {
+      const x = LAWN_X + c * CELL_W + CELL_W / 2, y = LAWN_Y + r * CELL_H + CELL_H / 2;
+      const lit = plants.some((p) => p.kind === "plantern" && !p.gone && Math.hypot(p.x + 26 - x, p.y + 28 - y) < 120);
+      if (!lit) { ctx.fillStyle = "rgba(214, 222, 230, 0.55)"; ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H); }
+    }
+  }
   for (const a of allies) drawZombie(a);
   for (const z of zombies) if (z.alive) drawZombie(z);
   for (const a of armorDrops) drawArmorDrop(a);
@@ -2795,7 +3296,8 @@ function pointer(x, y) {
     if (b.act === "level") openLevel(b.i);
     else if (b.act === "world") world = b.i;
     else if (b.act === "almanac" && catalogueReady()) { mode = "almanac"; bookPage = 0; }
-    else if (b.act === "book") bookPage = b.i;
+    else if (b.act === "book") { bookPage = b.i; bookAt = 0; }
+    else if (b.act === "bookpage") bookAt = b.i;
     else if (b.act === "home") window.parent.postMessage({ type: "arcade-home" }, location.origin);
     else if (b.act === "card") toggleCard(b.kind);
     else if (b.act === "start") begin(chosen.slice());
@@ -2809,6 +3311,10 @@ function pointer(x, y) {
     return;
   }
   if (lesson) { lessonPointer(x, y); return; }
+  const special = LEVELS[levelIndex] && LEVELS[levelIndex].special;
+  if (special === "whack" && whackAt(x, y)) return;
+  if (special === "vase" && vaseAt(x, y)) return;
+  if (special === "aqua") { aquaAt(x, y); return; }
   if (takeSun(x, y)) return;
   const b = buttonAt(x, y);
   if (b) {
@@ -2839,7 +3345,7 @@ function useOn(x, y) {
   const cell = cellAt(x, y);
   if (!cell) { sel = {}; shovel = false; return; }
   if (shovel) {
-    const p = plants.find((q) => q.col === cell.c && q.row === cell.r);
+    const p = shellAt(cell.c, cell.r) || mainAt(cell.c, cell.r) || padAt(cell.c, cell.r);
     if (p) {
       p.gone = true; plants = plants.filter((q) => q !== p); sfxDig();
       if (sunShovel && !LEVELS[levelIndex].fun) sun += Math.floor(DEFS[p.kind].cost / 2);
