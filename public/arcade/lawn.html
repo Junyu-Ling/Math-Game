@@ -144,7 +144,8 @@ const NIGHT = new Set(["puffcap", "glowcap", "fogcap", "mossmunch", "hypno", "sh
 const ICE_STAGE = 17;
 const DAY_OK = new Set(["frostcap"]);
 const dayPlant = (k) => !NIGHT.has(k) || DAY_OK.has(k);
-const DAY_CARDS = [...new Set(UNLOCKS.filter((k) => k && dayPlant(k)))];
+// Tall Nut is a fusion result, not a seed packet.
+const DAY_CARDS = [...new Set(UNLOCKS.filter((k) => k && k !== "tallnut" && dayPlant(k)))];
 const INFO = {
   peashooter: "Shoots peas down its row.",
   sunflower: "Produces 50 sun.",
@@ -164,7 +165,7 @@ const INFO = {
   rainbow: "Produces three suns worth 50 each (150 total).",
   magnet: "Removes cones and buckets from nearby walkers.",
   snowbloom: "One use: icy snowballs rain down, hurting walkers and filling their freeze.",
-  spikenut: "Damages walkers that bite it.",
+  spikenut: "Fused from two Big Nuts. Half the time the fusion is a Spike Nut, otherwise a Tall Nut. Damages walkers that bite it.",
   puffcap: "Cheap spore shooter that reaches three squares.",
   glowcap: "Produces 25 sun, then 50 once it has grown up.",
   fogcap: "Fumes hit every walker within four squares and go past umbrellas.",
@@ -181,7 +182,7 @@ const INFO = {
   jalapeno: "Burns every walker in its row and melts ice.",
   spikeweed: "Hurts walkers that step on it. Pops ice vans.",
   torchwood: "Turns peas that pass through it into fire peas.",
-  tallnut: "A taller wall. Pole walkers cannot vault it.",
+  tallnut: "Fused from two Big Nuts. Half the time the fusion is a Tall Nut, otherwise a Spike Nut. A taller wall. Pole walkers cannot vault it.",
   seashroom: "Short-range spore shooter that sits on a lily pad.",
   plantern: "Lights the fog around itself.",
   cactus: "Shoots spikes and pops balloon walkers.",
@@ -221,6 +222,7 @@ const FUSIONS = [
   ["snowpea", "sunflower", "snowbloom"],
   ["sunpopper", "frostcap", "snowbloom"],
   ["wallnut", "wallnut", "spikenut"],
+  ["wallnut", "wallnut", "tallnut"],
   ["puffcap", "puffcap", "puffduo"],
   ["puffcap", "glowcap", "glowpuff"],
   ["glowcap", "glowcap", "moonduo"],
@@ -229,11 +231,23 @@ const FUSIONS = [
   ["hypno", "wallnut", "dreamnut"],
   ["gloomcap", "frostcap", "blizzard"],
 ];
-function fusionOf(a, b) {
+function fusionChoices(a, b) {
+  // Two Big Nuts can become either wall. The result is rolled only when they fuse.
+  if (a === "wallnut" && b === "wallnut") return ["tallnut", "spikenut"];
   const f = FUSIONS.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
   // Night fusions stay closed until that recipe page is ready.
   if (!f || NIGHT.has(f[2])) return null;
-  return f[2];
+  return [f[2]];
+}
+function fusionOf(a, b) {
+  const choices = fusionChoices(a, b);
+  return choices ? choices[0] : null;
+}
+function rollFusion(a, b) {
+  const choices = fusionChoices(a, b);
+  if (!choices) return null;
+  if (choices.length === 1) return choices[0];
+  return choices[Math.random() < 0.5 ? 0 : 1];
 }
 const PRODUCERS = { sunflower: 1, sunpopper: 1, twinsun: 2, rainbow: 3, glowcap: 1, moonduo: 2, glowpuff: 1, marigold: 1 };
 const GROWN = 90 * 60;
@@ -606,6 +620,7 @@ function cardsFor(i) {
     seen.add(k);
     if (WATER_PLANTS.has(k) && !lv.pool) return false;
     if (k === "pot" && !lv.roof) return false;
+    if (k === "tallnut") return false;
     if (lv.night) return !(k === "frostcap" && stageOf(i) < ICE_STAGE);
     return dayPlant(k) || dayMush;
   });
@@ -894,7 +909,7 @@ function place(col, row) {
     sfxPlant();
     return true;
   }
-  const fused = existing && kind !== "pumpkin" && kind !== "lily" && kind !== "pot" ? fusionOf(existing.kind, kind) : null;
+  const fused = existing && kind !== "pumpkin" && kind !== "lily" && kind !== "pot" ? rollFusion(existing.kind, kind) : null;
   if (existing && !fused && kind !== "pumpkin") return false;
   if (!(lv.belt ? lv.belt.includes(kind) || belt.includes(kind) : cardsFor(levelIndex).includes(kind)) || (!fused && !groundOk(kind, col, row))) return false;
   if (sel.belt != null) {
@@ -2729,6 +2744,10 @@ function drawGuide() {
     ctx.textAlign = "left"; ctx.font = font(12);
     const words = (result === "sunshovel" ? "Sun Shovel" : DEFS[result].name).split(" ");
     words.forEach((word, n) => ctx.fillText(word, x + 278, mid - 4 + n * Math.max(15, fontPx(12)), 78));
+    if (result === "tallnut" || result === "spikenut") {
+      ctx.font = font(11);
+      ctx.fillText("50%", x + 318, y + cardH - 7);
+    }
   });
   ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 80, 478, 160, 40, 12); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px Trebuchet MS, Verdana, sans-serif";
@@ -2753,6 +2772,7 @@ function rewardOf(stage) {
   // 2-8 teaches the night freeze, so clearing 2-7 awards Ice-shroom.
   if (stage === ICE_STAGE - 1) return { label: DEFS.frostcap.name, win: "YOU GOT ICE-SHROOM", kind: "frostcap" };
   const kind = stage + 1 < STAGES.length ? UNLOCKS[stage + 1] : null;
+  if (kind === "tallnut") return { label: "Tall Nut", win: "TWO NUTS: 50% TALL NUT OR SPIKE NUT", kind };
   if (kind) return { label: DEFS[kind].name, win: "YOU GOT " + DEFS[kind].name.toUpperCase(), kind };
   if (stage === STAGES.length - 1) return { label: "Sunbloom Trophy", win: "YOU GOT THE SUNBLOOM TROPHY", kind: "sunflower" };
   return { label: "World Complete", win: "", art: "sun" };
@@ -3164,14 +3184,17 @@ function drawPlacementHint() {
       } else text = sunShovel ? tapWord() + " a plant to dig it up and get half its sun back." : tapWord() + " a plant to dig it up.";
     } else if (cell && kind) {
       const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
-      const fused = existing && fusionOf(existing.kind, kind);
-      if ((!existing || fused) && groundOk(kind, cell.c, cell.r)) {
+      const choices = existing && fusionChoices(existing.kind, kind);
+      const fused = choices && choices[0];
+      if (fused || (!existing && groundOk(kind, cell.c, cell.r))) {
         ctx.fillStyle = fused ? "rgba(255, 230, 100, 0.4)" : "rgba(255, 255, 255, 0.25)";
         ctx.fillRect(LAWN_X + cell.c * CELL_W, LAWN_Y + cell.r * CELL_H, CELL_W, CELL_H);
         ctx.save(); ctx.globalAlpha = 0.6;
-        drawIcon(fused || kind, LAWN_X + cell.c * CELL_W + 34, LAWN_Y + cell.r * CELL_H + 30, 1.55);
+        // A two-nut fusion stays hidden until the plants actually fuse.
+        drawIcon(choices && choices.length > 1 ? kind : (fused || kind), LAWN_X + cell.c * CELL_W + 34, LAWN_Y + cell.r * CELL_H + 30, 1.55);
         ctx.restore();
-        if (fused) text = "Fuse into " + DEFS[fused].name + ": " + plantInfo(fused);
+        if (choices && choices.length > 1) text = "Fuse two Big Nuts: 50% Tall Nut, 50% Spike Nut.";
+        else if (fused) text = "Fuse into " + DEFS[fused].name + ": " + plantInfo(fused);
       }
     } else if (cell && !text) {
       const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
