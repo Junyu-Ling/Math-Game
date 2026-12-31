@@ -557,6 +557,10 @@ function restoreRun(run) {
   pool = run.pool || []; chosen = run.chosen || [];
   world = run.world || 0; guidePage = run.guidePage || 0;
   sel = {}; shovel = false; guideOpen = false; drag = null;
+  for (const z of zombies.concat(allies)) {
+    if (!z.id) z.id = zombieSeq++;
+    else zombieSeq = Math.max(zombieSeq, z.id + 1);
+  }
   return true;
 }
 function pauseGame() {
@@ -706,12 +710,20 @@ function place(col, row) {
 function spawnSun(x, y, fall, value = 25) {
   suns.push({ x, y, vy: fall ? 0.7 : 0, to: fall ? y : y, life: 640, got: false, rest: !fall, value });
 }
+let zombieSeq = 1;
+const LAWN_RIGHT = LAWN_X + COLS * CELL_W;
+// Disco Dance Walkers stop one column sooner than the old moonwalk.
+const DANCE_STOP = LAWN_RIGHT - 2 * CELL_W;
+const DANCE_WALK = CELL_W;
+const DANCE_PAUSE = 36;
 function spawnZombie(kind, row, i, grave) {
   const d = ZDEF[kind];
   const z = {
+    id: zombieSeq++,
     kind, row, hp: d.hp, maxHp: d.hp, armor: d.armor, maxArmor: d.armor, speed: d.speed,
     x: LAWN_X + COLS * CELL_W + 16 + i * 26,
-    alive: true, bite: 0, chill: 0, ice: 0, flash: 0, step: 0, deadT: 0, vaulted: false, dance: 0,
+    alive: true, bite: 0, chill: 0, ice: 0, flash: 0, step: 0, deadT: 0, vaulted: false,
+    dancePhase: kind === "dancer" ? "in" : "", walked: 0, danceT: 0, summoned: false, rise: 0,
   };
   if (grave && stones.length) {
     const spots = stones.filter((q) => q.row === row);
@@ -723,16 +735,112 @@ function spawnZombie(kind, row, i, grave) {
   zombies.push(z);
   if (kind !== "backup") spawned++;
 }
+function dancePool(leader) { return leader.charmed ? allies : zombies; }
+function danceOwner(b) {
+  if (!b || b.kind !== "backup" || !b.ownerId) return null;
+  return dancePool(b).find((z) => z.alive && z.kind === "dancer" && z.id === b.ownerId) || null;
+}
+function danceCrew(leader) {
+  return [leader].concat(dancePool(leader).filter((b) => b.alive && b.kind === "backup" && b.ownerId === leader.id));
+}
+function danceBlocked(leader) {
+  return danceCrew(leader).some((m) => m.frozen > 0 || m.bite > 0 || m.rise > 0);
+}
+function danceChilled(leader) {
+  return danceCrew(leader).some((m) => m.chill > 0);
+}
+function danceSlotTaken(leader, slot) {
+  return zombies.concat(allies).some((b) => b.alive && b.kind === "backup" && b.ownerId === leader.id && b.slot === slot);
+}
+function backupMissing(leader) {
+  const need = [];
+  if (leader.row > 0) need.push(0);
+  if (leader.row < ROWS - 1) need.push(1);
+  need.push(2, 3);
+  return need.some((slot) => !danceSlotTaken(leader, slot));
+}
 function summonBackups(z) {
-  const spots = [[z.row, z.x - 46, 0], [z.row, z.x + 42, 1], [z.row - 1, z.x, 2], [z.row + 1, z.x, 3]];
+  const dir = z.charmed ? 1 : -1;
+  const spots = [
+    [z.row - 1, z.x, 0],
+    [z.row + 1, z.x, 1],
+    [z.row, z.x + dir * CELL_W, 2],
+    [z.row, z.x - dir * CELL_W, 3],
+  ];
   for (const [row, x, slot] of spots) {
     if (row < 0 || row >= ROWS) continue;
-    if (zombies.some((b) => b.alive && b.kind === "backup" && b.owner === z && b.slot === slot)) continue;
+    if (danceSlotTaken(z, slot)) continue;
     spawnZombie("backup", row, 0);
     const b = zombies[zombies.length - 1];
     b.x = Math.max(LAWN_X - 10, Math.min(W - 30, x));
-    b.owner = z;
+    b.ownerId = z.id;
     b.slot = slot;
+    b.rise = 24;
+    b.speed = z.speed;
+    if (z.chill > 0) b.chill = z.chill;
+    if (z.charmed) {
+      zombies.pop();
+      allies.push({ ...b, charmed: true, alive: true, bite: 0 });
+    }
+  }
+  z.summoned = true;
+}
+function finishDanceSlide(z) {
+  if (z.summoned) return;
+  summonBackups(z);
+  z.dancePhase = "walk";
+  z.walked = 0;
+  z.danceT = 0;
+}
+function stepDancer(z, dir) {
+  if (z.frozen > 0) return true;
+  if (z.dancePhase === "in") {
+    // Moonwalk keeps its own pace until the first summon.
+    z.x += dir * 0.62;
+    z.step++;
+    const plantAhead = !z.charmed && plants.some((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+    const reached = dir < 0 ? z.x <= DANCE_STOP : z.x >= LAWN_X + 2 * CELL_W;
+    if (plantAhead || reached) finishDanceSlide(z);
+    return true;
+  }
+  if (danceBlocked(z)) return true;
+  if (z.dancePhase === "dance" || z.danceT > 0) {
+    z.dancePhase = "dance";
+    z.danceT--;
+    z.step++;
+    if (z.danceT <= 0) {
+      if (backupMissing(z)) summonBackups(z);
+      z.dancePhase = "walk";
+      z.walked = 0;
+      z.danceT = 0;
+    }
+    return true;
+  }
+  const pace = z.speed * (danceChilled(z) ? 0.5 : 1);
+  z.x += dir * pace;
+  z.walked += pace;
+  z.step++;
+  if (z.walked >= DANCE_WALK) {
+    z.dancePhase = "dance";
+    z.danceT = DANCE_PAUSE;
+    z.walked = 0;
+  }
+  return true;
+}
+function syncDanceGroups() {
+  for (const leader of zombies.concat(allies)) {
+    if (!leader.alive || leader.kind !== "dancer" || !leader.summoned) continue;
+    const dir = leader.charmed ? 1 : -1;
+    for (const b of dancePool(leader)) {
+      if (!b.alive || b.kind !== "backup" || b.ownerId !== leader.id) continue;
+      if (b.rise > 0 || b.bite > 0) continue;
+      if (b.slot === 2) b.x = leader.x + dir * CELL_W;
+      else if (b.slot === 3) b.x = leader.x - dir * CELL_W;
+      else b.x = leader.x;
+      b.x = Math.max(LAWN_X - 10, Math.min(W - 30, b.x));
+      b.step = leader.step;
+      b.danceT = leader.danceT;
+    }
   }
 }
 function dropArmor(z) {
@@ -894,13 +1002,21 @@ function tickNight() {
   }
   for (const a of allies) {
     if (!a.alive) { a.deadT++; continue; }
+    if (a.rise > 0) { a.rise--; continue; }
     if (a.flash > 0) a.flash--;
     const foe = zombies.find((z) => z.alive && !z.charmed && z.row === a.row && Math.abs(z.x - a.x) < 30);
     if (foe) {
       foe.hold = 2;
+      if (a.kind === "dancer" && a.dancePhase === "in") finishDanceSlide(a);
       if (++a.bite >= 60) { a.bite = 0; hurt(foe, 100); hurt(a, 60); sfxBite(); }
-    } else { a.bite = 0; a.x += a.speed; a.step++; }
+    } else if (a.kind === "dancer") {
+      a.bite = 0;
+      stepDancer(a, 1);
+    } else if (!(a.kind === "backup" && danceOwner(a))) {
+      a.bite = 0; a.x += a.speed; a.step++;
+    } else a.bite = 0;
   }
+  syncDanceGroups();
   allies = allies.filter((a) => a.x < W + 20 && (a.alive || a.deadT < 28));
 }
 function biting(z, p) {
@@ -1242,10 +1358,14 @@ function tick() {
         continue;
       }
     }
-    if (z.kind === "dancer" && z.alive) {
-      z.dance = (z.dance || 0) + 1;
-      if (z.dance === 80 || z.dance % 480 === 0) summonBackups(z);
-    }
+    let danceHeld = false;
+    if (z.kind === "dancer") {
+      const eatingNow = plants.some((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+      if (eatingNow) {
+        if (z.dancePhase === "in") finishDanceSlide(z);
+      } else danceHeld = stepDancer(z, -1);
+    } else if (z.kind === "backup" && danceOwner(z)) danceHeld = true;
+    if (z.rise > 0) { z.rise--; continue; }
     const victim = plants.find((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (victim) {
       if (victim.kind === "frostnut") z.chill = Math.max(z.chill, 120);
@@ -1276,9 +1396,11 @@ function tick() {
       }
     } else {
       z.bite = 0;
-      const drum = z.kind !== "drummer" && zombies.some((d) => d.kind === "drummer" && d.alive && !(d.frozen > 0) && Math.abs(d.row - z.row) <= 1 && Math.abs(d.x - z.x) < CELL_W * 2.5);
-      z.x -= z.speed * (z.chill > 0 ? 0.5 : 1) * (drum ? 1.5 : 1);
-      z.step++;
+      if (!danceHeld) {
+        const drum = z.kind !== "drummer" && zombies.some((d) => d.kind === "drummer" && d.alive && !(d.frozen > 0) && Math.abs(d.row - z.row) <= 1 && Math.abs(d.x - z.x) < CELL_W * 2.5);
+        z.x -= z.speed * (z.chill > 0 ? 0.5 : 1) * (drum ? 1.5 : 1);
+        z.step++;
+      }
     }
     const m = mowers[z.row];
     if (z.alive && z.x < LAWN_X - 6) {
@@ -1327,6 +1449,7 @@ function tick() {
     }
   }
   armorDrops = armorDrops.filter((a) => a.life > 0);
+  syncDanceGroups();
   zombies = zombies.filter((z) => !z.charmed && (z.alive || z.deadT < (z.eaten ? GULP : 28)));
   plants = plants.filter((p) => p.hp > 0 && !p.gone);
   if (mode === "play" && !lv.endless && pending.length === 0 && spawned >= total && zombies.length === 0 && t > 180) win();
@@ -1762,8 +1885,9 @@ function drawZombie(z) {
   const img = zombieSprite(kind, z.chill > 0 || z.frozen > 0);
   const frozen = z.frozen > 0;
   const eating = z.alive && !frozen && z.bite > 0;
-  const wave = frozen ? 0 : Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : 0.22));
-  const y = LAWN_Y + z.row * CELL_H + 6;
+  const dancing = z.alive && !frozen && !eating && z.danceT > 0;
+  const wave = frozen ? 0 : Math.sin((eating ? z.bite : z.step) * (eating ? 0.42 : dancing ? 0.5 : 0.22));
+  const y = LAWN_Y + z.row * CELL_H + 6 + (z.rise > 0 ? z.rise * 1.5 : 0);
   const scale = 0.255;
   const iw = img ? (img.naturalWidth || img.width) : 212;
   const ih = img ? (img.naturalHeight || img.height) : 287;
@@ -1796,8 +1920,8 @@ function drawZombie(z) {
     ctx.translate(wave * 1.5, 0);
     ctx.rotate(-0.07 + wave * 0.07);
   } else if (!frozen) {
-    ctx.translate(0, -Math.abs(wave) * 1.8);
-    ctx.rotate(wave * 0.045);
+    ctx.translate(0, -Math.abs(wave) * (dancing ? 3.2 : 1.8));
+    ctx.rotate(wave * (dancing ? 0.08 : 0.045));
   }
   if (img) ctx.drawImage(img, -w / 2, -h, w, h);
   if (z.kind === "umbrella" && z.armor > 0) {
@@ -2261,8 +2385,8 @@ const ZINFO = {
   news: "The paper soaks a few hits. After it breaks, this walker races ahead.",
   door: "The screen door blocks straight shots. Fumes still get through.",
   football: "Fast, and the helmet takes a long time to break.",
-  dancer: "Calls backup walkers onto nearby rows.",
-  backup: "Arrives when a Dance Walker calls.",
+  dancer: "Slides in, then calls backup walkers. Walks, dances, and replaces any missing backups.",
+  backup: "Arrives when a Dance Walker calls and keeps step with the dance.",
 };
 function drawBookZombie(kind, cx, cy) {
   const d = ZDEF[kind];
