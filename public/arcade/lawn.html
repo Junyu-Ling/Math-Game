@@ -2580,7 +2580,7 @@ function drawLawn() {
     for (let c = 0; c < COLS; c++) {
       const light = (c + r) % 2 === 0;
       const water = lv.pool && WATER_ROWS.includes(r);
-      ctx.fillStyle = water ? (light ? "#3AA0D8" : "#2E8EC4") : lv.roof ? (light ? "#C9845A" : "#B56E48") : night ? (light ? "#3E8C72" : "#337A66") : light ? "#63C43A" : "#4EAE2C";
+      ctx.fillStyle = water ? (night ? (light ? "#1E5A7C" : "#174A68") : light ? "#3AA0D8" : "#2E8EC4") : lv.roof ? (light ? "#C9845A" : "#B56E48") : night ? (light ? "#3E8C72" : "#337A66") : light ? "#63C43A" : "#4EAE2C";
       ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H);
       if (iceRows[r] > 0) { ctx.fillStyle = "rgba(210, 240, 255, 0.45)"; ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H); }
       const hsh = (c * 7 + r * 13 + c * r) % 6;
@@ -2807,7 +2807,7 @@ function drawReward(r, x, y, s) {
 }
 function drawMap() {
   buttons = [];
-  const dark = world === 1;
+  const dark = world === 1 || world === 3;
   ctx.fillStyle = dark ? "#2F3568" : "#FFFBF0"; ctx.fillRect(0, 0, W, H);
   if (dark) for (let i = 0; i < 40; i++) dot((i * i * 71 + i * 137) % W, (i * i * 43 + i * 211) % H, 1 + (i % 3) * 0.6, "rgba(255, 245, 190, 0.7)");
   ctx.fillStyle = dark ? "#FFF3C4" : "#1E4A18"; ctx.textAlign = "center";
@@ -3146,7 +3146,7 @@ function draw() {
     for (let r = 0; r < ROWS; r++) for (let c = 3; c < COLS; c++) {
       const x = LAWN_X + c * CELL_W + CELL_W / 2, y = LAWN_Y + r * CELL_H + CELL_H / 2;
       const lit = plants.some((p) => p.kind === "plantern" && !p.gone && Math.hypot(p.x + 26 - x, p.y + 28 - y) < 120);
-      if (!lit) { ctx.fillStyle = "rgba(214, 222, 230, 0.55)"; ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H); }
+      if (!lit) { ctx.fillStyle = LEVELS[levelIndex].night ? "rgba(28, 36, 68, 0.62)" : "rgba(214, 222, 230, 0.55)"; ctx.fillRect(LAWN_X + c * CELL_W, LAWN_Y + r * CELL_H, CELL_W, CELL_H); }
     }
   }
   for (const a of allies) drawZombie(a);
