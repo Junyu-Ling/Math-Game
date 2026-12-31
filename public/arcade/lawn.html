@@ -1757,6 +1757,11 @@ function drawPlant(p) {
   if (p.kind === "mossmunch") ctx.rotate(Math.sin(p.t / 5) * 0.09);
   const fuse = p.kind === "gloomcap" || p.kind === "blizzard" || p.kind === "frostcap";
   if (fuse) { const g = 1 + Math.min(0.16, p.t / 600) + Math.sin(p.t / 3) * 0.02; ctx.translate(0, 28); ctx.scale(g, g); ctx.translate(0, -28); }
+  if (p.kind === "cherry") {
+    const swell = Math.min(1, p.t / 90);
+    const g = 1 + swell * 0.62;
+    ctx.translate(0, 28); ctx.scale(g, g); ctx.translate(0, -28);
+  }
   const young = (p.kind === "glowcap" || p.kind === "moonduo") && p.t < GROWN;
   if (p.kind === "snowbloom") {
     // Shivers while the snow falls, then melts away.
