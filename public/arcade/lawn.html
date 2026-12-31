@@ -512,6 +512,7 @@ let pending = [], belt = [], beltWait = 0, beltN = 0;
 let sel = {}, shovel = false, sunShovel = false;
 let banner = "", bannerT = 0;
 let pool = [], chosen = [];
+let pickScroll = 0, pickPress = null;
 let buttons = [];
 let AC, sfxBus;
 
@@ -724,7 +725,7 @@ function openLevel(i) {
   levelIndex = i;
   const cards = cardsFor(i);
   if (!LEVELS[i].belt && !LEVELS[i].special && cards.length > 6) {
-    mode = "pick"; pool = cards; chosen = lessonLock(LEVELS[i]); sel = {}; shovel = false; return;
+    mode = "pick"; pool = cards; chosen = lessonLock(LEVELS[i]); pickScroll = 0; pickPress = null; sel = {}; shovel = false; return;
   }
   begin(cards);
 }
@@ -2999,36 +3000,83 @@ function describe(kind) {
     (recipes.length ? "  Fuse: " + recipes.map((f) => DEFS[f[0]].name + " + " + DEFS[f[1]].name).join(" or ") + "." : "") +
     (kind === "sunflower" ? "  Fuse with the shovel to make a Sun Shovel." : "");
 }
+function pickMetrics() {
+  const many = pool.length > 8;
+  const perRow = many ? 6 : 4;
+  const cw = many ? 136 : 140, ch = many ? 104 : 120;
+  const gapX = many ? 10 : 20, gapY = many ? 8 : 20;
+  const top = many ? 76 : 130;
+  const viewBot = 426;
+  const rows = Math.max(1, Math.ceil(pool.length / perRow));
+  const contentH = rows * ch + Math.max(0, rows - 1) * gapY;
+  const viewH = Math.max(1, viewBot - top);
+  const maxScroll = Math.max(0, contentH - viewH);
+  const gutter = maxScroll > 0 ? 30 : 0;
+  const gridW = perRow * cw + (perRow - 1) * gapX;
+  const left = (W - gutter - gridW) / 2;
+  return { many, perRow, cw, ch, gapX, gapY, top, viewBot, viewH, contentH, maxScroll, left };
+}
+function clampPickScroll() {
+  const maxScroll = pickMetrics().maxScroll;
+  pickScroll = Math.max(0, Math.min(maxScroll, pickScroll));
+}
+function pickBar() {
+  const m = pickMetrics();
+  if (m.maxScroll <= 0) return null;
+  const track = { x: 924, y: m.top, w: 18, h: m.viewH };
+  const thumbH = Math.max(36, track.h * m.viewH / m.contentH);
+  const thumbY = track.y + (track.h - thumbH) * (pickScroll / m.maxScroll);
+  return { track, thumb: { x: track.x + 2, y: thumbY, w: 14, h: thumbH }, maxScroll: m.maxScroll };
+}
+function scrollPickTo(y) {
+  const bar = pickBar();
+  if (!bar) return;
+  const span = bar.track.h - bar.thumb.h;
+  const rel = span <= 0 ? 0 : (y - bar.track.y - bar.thumb.h / 2) / span;
+  pickScroll = Math.max(0, Math.min(bar.maxScroll, rel * bar.maxScroll));
+}
 function drawPick() {
   buttons = [];
+  clampPickScroll();
+  const m = pickMetrics();
   ctx.fillStyle = "#FFFBF0"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#1E4A18"; ctx.textAlign = "center";
   ctx.font = "700 30px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText("CHOOSE YOUR SEEDS", W / 2, 38);
   ctx.font = "700 16px Trebuchet MS, Verdana, sans-serif";
   ctx.fillText(chosen.length + " / 6", W / 2, 62);
-  const many = pool.length > 8;
-  const perRow = many ? 6 : 4;
-  const cw = many ? 142 : 140, ch = many ? 108 : 120;
-  const gapX = many ? 10 : 20, gapY = many ? 8 : 20;
-  const left = (W - (perRow * cw + (perRow - 1) * gapX)) / 2;
-  const top = many ? 76 : 130;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, m.top, W, m.viewH);
+  ctx.clip();
   pool.forEach((kind, i) => {
-    const col = i % perRow, row = (i / perRow) | 0;
-    const x = left + col * (cw + gapX), y = top + row * (ch + gapY);
+    const col = i % m.perRow, row = (i / m.perRow) | 0;
+    const x = m.left + col * (m.cw + m.gapX);
+    const y = m.top + row * (m.ch + m.gapY) - pickScroll;
+    if (y + m.ch < m.top || y > m.viewBot) return;
     const on = chosen.indexOf(kind) >= 0;
     ctx.fillStyle = on ? "#FFE36A" : "#FBE9C7";
-    roundRect(x, y, cw, ch, 14); ctx.fill();
+    roundRect(x, y, m.cw, m.ch, 14); ctx.fill();
     if (on) { ctx.strokeStyle = "#D99A16"; ctx.lineWidth = 3; ctx.stroke(); }
-    drawIcon(kind, x + cw / 2, y + (many ? 36 : 44), many ? 1.45 : 1.6);
+    drawIcon(kind, x + m.cw / 2, y + (m.many ? 34 : 44), m.many ? 1.4 : 1.6);
     ctx.fillStyle = "#5A3A12"; ctx.font = font(14);
-    ctx.fillText(DEFS[kind].name, x + cw / 2, y + ch - (many ? 24 : 20));
-    if (many) {
+    ctx.fillText(DEFS[kind].name, x + m.cw / 2, y + m.ch - (m.many ? 24 : 20));
+    if (m.many) {
       ctx.font = font(12);
-      ctx.fillText(String(DEFS[kind].cost) + " sun", x + cw / 2, y + ch - 8);
+      ctx.fillText(String(DEFS[kind].cost) + " sun", x + m.cw / 2, y + m.ch - 8);
     }
-    buttons.push({ x, y, w: cw, h: ch, act: "card", kind });
+    const visTop = Math.max(y, m.top), visBot = Math.min(y + m.ch, m.viewBot);
+    if (visBot - visTop >= 10) buttons.push({ x, y: visTop, w: m.cw, h: visBot - visTop, act: "card", kind });
   });
+  ctx.restore();
+  const bar = pickBar();
+  if (bar) {
+    ctx.fillStyle = "#E7D3AE";
+    roundRect(bar.track.x, bar.track.y, bar.track.w, bar.track.h, 9); ctx.fill();
+    ctx.fillStyle = pickPress && pickPress.bar ? "#B87422" : "#D99A16";
+    roundRect(bar.thumb.x, bar.thumb.y, bar.thumb.w, bar.thumb.h, 7); ctx.fill();
+    buttons.push({ ...bar.track, act: "pickbar" });
+  }
   const hovered = hover && buttons.find((b) => b.act === "card" && hit(hover.x, hover.y, b));
   ctx.fillStyle = "#5A3A12"; ctx.font = font(14);
   say(hovered ? describe(hovered.kind) : LEVELS[levelIndex].lesson === "ice" ? DEFS.frostcap.name + " stays: this level shows its night freeze. Choose the rest." : LEVELS[levelIndex].lesson ? lessonLock(LEVELS[levelIndex]).map((k) => DEFS[k].name).join(" and ") + " stay: this level teaches you to fuse them. Choose the rest." : "Choose base plants. Fuse them on the lawn during the game.", W / 2, 440, W - 40);
@@ -3300,6 +3348,7 @@ function pointer(x, y) {
     else if (b.act === "bookpage") bookAt = b.i;
     else if (b.act === "home") window.parent.postMessage({ type: "arcade-home" }, location.origin);
     else if (b.act === "card") toggleCard(b.kind);
+    else if (b.act === "pickbar") scrollPickTo(y);
     else if (b.act === "start") begin(chosen.slice());
     else if (b.act === "menu") mode = "map";
     else if (b.act === "retry") begin(slots.length ? slots.map((s) => s.kind) : cardsFor(levelIndex), true);
@@ -3387,6 +3436,18 @@ window.addEventListener("pagehide", () => {
 canvas.addEventListener("pointermove", (e) => {
   if (!e.isPrimary) return;
   hover = eventPoint(e);
+  if (mode === "pick" && pickPress) {
+    const dy = hover.y - pickPress.y;
+    if (pickPress.bar) {
+      pickPress.moved = true;
+      scrollPickTo(hover.y - pickPress.grab);
+    } else if (Math.abs(dy) > 8 || Math.abs(hover.x - pickPress.x) > 8) {
+      pickPress.moved = true;
+      pickScroll = pickPress.scroll - dy;
+      clampPickScroll();
+    }
+    return;
+  }
   if (!drag || mode !== "play" || guideOpen) return;
   if (drag.from) { if (Math.hypot(hover.x - drag.from.x, hover.y - drag.from.y) > 20) drag.moved = true; }
   else if (!lesson && !holding()) takeSun(hover.x, hover.y);
@@ -3402,6 +3463,17 @@ canvas.addEventListener("pointerdown", (e) => {
   const p = eventPoint(e), playing = mode === "play" && !guideOpen;
   if (!e.isPrimary) { pointer(p.x, p.y); return; }
   hover = p; drag = null;
+  if (mode === "pick") {
+    const bar = pickBar();
+    pickPress = { x: p.x, y: p.y, scroll: pickScroll, moved: false, bar: false, grab: 0 };
+    if (bar && hit(p.x, p.y, bar.track)) {
+      pickPress.bar = true;
+      pickPress.grab = hit(p.x, p.y, bar.thumb) ? p.y - bar.thumb.y : bar.thumb.h / 2;
+      scrollPickTo(p.y - pickPress.grab);
+    }
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   if (playing) {
     const b = buttonAt(p.x, p.y);
     if (b && (b.act === "slot" || b.act === "belt" || b.act === "shovel")) drag = { from: p, moved: false };
@@ -3416,6 +3488,12 @@ canvas.addEventListener("pointerup", (e) => {
   if (AC && AC.state === "suspended") AC.resume();
   const p = eventPoint(e), from = drag && drag.moved ? drag.from : null;
   drag = null;
+  if (mode === "pick" && pickPress) {
+    const press = pickPress;
+    pickPress = null;
+    if (!press.moved && !press.bar) pointer(p.x, p.y);
+    return;
+  }
   if (from && mode === "play" && !guideOpen && cellAt(p.x, p.y)) {
     // The press may have put an already chosen seed back.
     if (!holding()) pointer(from.x, from.y);
@@ -3433,7 +3511,13 @@ canvas.addEventListener("pointerup", (e) => {
   const b = mode === "map" && buttonAt(p.x, p.y);
   if (b && b.act === "full") toggleFull();
 });
-canvas.addEventListener("pointercancel", () => { drag = null; hover = null; });
+canvas.addEventListener("pointercancel", () => { drag = null; hover = null; pickPress = null; });
+canvas.addEventListener("wheel", (e) => {
+  if (mode !== "pick" || pickMetrics().maxScroll <= 0) return;
+  e.preventDefault();
+  pickScroll += e.deltaY;
+  clampPickScroll();
+}, { passive: false });
 function toggleFull() {
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
   document.documentElement.requestFullscreen().then(() => {
