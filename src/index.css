@@ -1305,6 +1305,14 @@ h1 {
   line-height: 1.6;
 }
 
+.home-copyright {
+  margin: 18px 0 8px;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
 .auth-screen {
   min-height: 100%;
   display: grid;

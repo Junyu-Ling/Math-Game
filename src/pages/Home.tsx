@@ -505,6 +505,7 @@ export function Home() {
         </section>
       ))}
       <p className="section-note">Sign in to invite someone, or practice vs CPU.</p>
+      <p className="home-copyright">© Junyu Ling</p>
     </div>
   );
 }
