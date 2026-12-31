@@ -1006,9 +1006,8 @@ function tickNight() {
     if (a.flash > 0) a.flash--;
     const foe = zombies.find((z) => z.alive && !z.charmed && z.row === a.row && Math.abs(z.x - a.x) < 30);
     if (foe) {
-      foe.hold = 2;
       if (a.kind === "dancer" && a.dancePhase === "in") finishDanceSlide(a);
-      if (++a.bite >= 60) { a.bite = 0; hurt(foe, 100); hurt(a, 60); sfxBite(); }
+      if (++a.bite >= (a.chill > 0 ? 100 : 60)) { a.bite = 0; hurt(foe, 100); sfxBite(); }
     } else if (a.kind === "dancer") {
       a.bite = 0;
       stepDancer(a, 1);
@@ -1337,6 +1336,23 @@ function tick() {
     if (z.flash > 0) z.flash--;
     if (z.frozen > 0) { z.frozen--; continue; }
     if (z.hold > 0) { z.hold--; continue; }
+    const rival = allies.find((a) => a.alive && a.row === z.row && Math.abs(z.x - a.x) < 30);
+    const eatingPlant = plants.some((p) => !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
+    if (rival && !eatingPlant && !(z.rise > 0)) {
+      if (z.kind === "dancer" && z.dancePhase === "in") finishDanceSlide(z);
+      z.bite++;
+      if (z.bite >= (z.chill > 0 ? 100 : 60)) {
+        z.bite = 0;
+        hurt(rival, 100);
+        sfxBite();
+      }
+      const m = mowers[z.row];
+      if (z.alive && z.x < LAWN_X - 6) {
+        if (!m.used && !m.on) { m.on = true; sfxMower(); }
+        else if (m.used && !m.on) lose();
+      }
+      continue;
+    }
     const mine = plants.find((p) => (p.kind === "potato" || p.kind === "cherrytrap") && p.armed && !p.gone && p.hp > 0 && p.row === z.row && biting(z, p));
     if (mine) {
       mine.gone = true;
