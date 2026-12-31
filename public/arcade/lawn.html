@@ -28,7 +28,7 @@
 </head>
 <body>
 <div class="stage"><canvas id="c" width="960" height="540"></canvas></div>
-<p class="hint">Lawn Guard: day levels 1-1 to 1-10, night levels 2-1 to 2-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Pick a packet, then a square, or drag it there. Plant compatible plants on each other to fuse them. The shovel digs a plant up. Touch or click sun to collect it.</p>
+<p class="hint">Lawn Guard: day levels 1-1 to 1-10, night levels 2-1 to 2-10, Endless, and two Fun modes (infinite sun, or no seed cooldowns). Pick a packet, then a square, or drag it there. Plant compatible plants on each other to fuse them. Sunbloom and the shovel fuse into a Sun Shovel. The shovel digs a plant up. Touch or click sun to collect it.</p>
 <script>
 "use strict";
 const canvas = document.getElementById("c");
@@ -402,7 +402,7 @@ let levelIndex = 0;
 let sun = 50, t = 0, spawned = 0, total = 0;
 let slots = [], plants = [], zombies = [], peas = [], suns = [], fx = [], mowers = [], armorDrops = [];
 let pending = [], belt = [], beltWait = 0, beltN = 0;
-let sel = {}, shovel = false;
+let sel = {}, shovel = false, sunShovel = false;
 let banner = "", bannerT = 0;
 let pool = [], chosen = [];
 let buttons = [];
@@ -532,7 +532,7 @@ function captureRun() {
     slots, plants, zombies, peas, suns, fx, mowers, armorDrops,
     pending, belt, beltWait, beltN, stones, craters, allies, riseAt,
     snowT, snow, lesson, lessonT, iceIntro, banner, bannerT,
-    pool, chosen, world, guidePage,
+    pool, chosen, world, guidePage, sunShovel,
     picked: slots.map((s) => s.kind),
   };
 }
@@ -556,7 +556,7 @@ function restoreRun(run) {
   banner = run.banner || ""; bannerT = run.bannerT || 0;
   pool = run.pool || []; chosen = run.chosen || [];
   world = run.world || 0; guidePage = run.guidePage || 0;
-  sel = {}; shovel = false; guideOpen = false; drag = null;
+  sel = {}; shovel = false; sunShovel = !!run.sunShovel; guideOpen = false; drag = null;
   for (const z of zombies.concat(allies)) {
     if (!z.id) z.id = zombieSeq++;
     else zombieSeq = Math.max(zombieSeq, z.id + 1);
@@ -632,7 +632,7 @@ function begin(cards, again) {
     spawned = 0;
   }
   guidePage = lv.night ? 1 : 0;
-  sel = {}; shovel = false;
+  sel = {}; shovel = false; sunShovel = false;
   guideOpen = false;
   banner = "FUSE PLANTS BY PLANTING ONE ON ANOTHER"; bannerT = lesson ? 0 : 140;
   mowers = Array.from({ length: ROWS }, (_, row) => ({ row, x: 48, on: false, used: false }));
@@ -669,6 +669,30 @@ function selectedKind() {
   if (sel.belt != null) return belt[sel.belt] || null;
   const slot = slots[sel.slot];
   return slot ? slot.kind : null;
+}
+function sunflowerReady() {
+  if (sel.belt != null) return belt[sel.belt] === "sunflower";
+  const slot = slots[sel.slot];
+  return !!(slot && slot.kind === "sunflower" && slot.cd <= 0);
+}
+function makeSunShovel() {
+  if (!hasShovel() || sunShovel || !sunflowerReady()) return false;
+  const lv = LEVELS[levelIndex];
+  if (sel.belt != null) belt.splice(sel.belt, 1);
+  else {
+    const slot = slots[sel.slot];
+    if (!lv.fun) {
+      if (sun < DEFS.sunflower.cost) return false;
+      sun -= DEFS.sunflower.cost;
+    }
+    slot.cd = lv.nocd ? 0 : DEFS.sunflower.cd;
+  }
+  sunShovel = true;
+  shovel = true;
+  sel = {};
+  banner = "FUSION: SUN SHOVEL";
+  bannerT = 60;
+  return true;
 }
 function groundOk(kind, col, row) {
   if (craters.some((c) => c.col === col && c.row === row)) return false;
@@ -2181,12 +2205,12 @@ function drawHud() {
   const sx = 122 + Math.max(cards.length, 1) * 70;
   if (hasShovel()) {
   ctx.fillStyle = "#FFF4DC"; roundRect(sx, 14, 62, 80, 14); ctx.fill();
-  if (shovel) { ctx.strokeStyle = "#FFE36A"; ctx.lineWidth = 4; ctx.stroke(); }
+  if (shovel || sunShovel) { ctx.strokeStyle = sunShovel ? "#FFB000" : "#FFE36A"; ctx.lineWidth = 4; ctx.stroke(); }
   ctx.save(); ctx.translate(sx + 31, 47); ctx.scale(1.2, 1.2);
   if (shovel && hover) ctx.globalAlpha = 0.3;
-  drawShovel(); ctx.restore();
+  drawShovel(sunShovel); ctx.restore();
   ctx.fillStyle = "#5A3A12"; ctx.font = font(13); ctx.textAlign = "center";
-  ctx.fillText("DIG", sx + 31, 86);
+  ctx.fillText(sunShovel ? "SUN" : "DIG", sx + 31, 86);
   buttons.push({ x: sx, y: 14, w: 62, h: 80, act: "shovel" });
   }
   ctx.fillStyle = "#F4E7C4"; roundRect(W - 118, 18, 100, 36, 6); ctx.fill();
@@ -2226,7 +2250,7 @@ function drawGuide() {
   ctx.fillText("PLANT FUSIONS", W / 2, 44);
   ctx.font = font(14);
   ctx.fillText("Create these plants by fusing base plants. Game paused.", W / 2, 66);
-  const shown = FUSIONS.filter((f) => !NIGHT.has(f[2]));
+  const shown = FUSIONS.filter((f) => !NIGHT.has(f[2])).concat([["sunflower", "shovel", "sunshovel"]]);
   const perCol = Math.ceil(shown.length / 2);
   const step = Math.min(64, Math.floor(382 / Math.max(1, perCol)));
   const cardH = Math.min(58, step - 4);
@@ -2236,13 +2260,15 @@ function drawGuide() {
     const mid = y + cardH / 2;
     ctx.fillStyle = "#FBE9C7"; roundRect(x, y, 360, cardH, 12); ctx.fill();
     drawIcon(a, x + 45, mid, cardH < 56 ? 0.86 : 1.0);
-    drawIcon(b, x + 145, mid, cardH < 56 ? 0.86 : 1.0);
-    drawIcon(result, x + 245, mid, cardH < 56 ? 0.86 : 1.0);
+    if (b === "shovel") { ctx.save(); ctx.translate(x + 145, mid); ctx.scale(1.15, 1.15); drawShovel(); ctx.restore(); }
+    else drawIcon(b, x + 145, mid, cardH < 56 ? 0.86 : 1.0);
+    if (result === "sunshovel") { ctx.save(); ctx.translate(x + 245, mid); ctx.scale(1.15, 1.15); drawShovel(true); ctx.restore(); }
+    else drawIcon(result, x + 245, mid, cardH < 56 ? 0.86 : 1.0);
     ctx.fillStyle = "#5A3A12"; ctx.textAlign = "center"; ctx.font = "700 22px Trebuchet MS, Verdana, sans-serif";
     ctx.fillText("+", x + 95, mid + 7);
     ctx.fillText("=", x + 195, mid + 7);
     ctx.textAlign = "left"; ctx.font = font(12);
-    const words = DEFS[result].name.split(" ");
+    const words = (result === "sunshovel" ? "Sun Shovel" : DEFS[result].name).split(" ");
     words.forEach((word, n) => ctx.fillText(word, x + 278, mid - 4 + n * Math.max(15, fontPx(12)), 78));
   });
   ctx.fillStyle = "#3FAE3A"; roundRect(W / 2 - 80, 478, 160, 40, 12); ctx.fill();
@@ -2271,21 +2297,25 @@ function rewardOf(stage) {
 }
 // One shovel for the map, the win screen, the seed bar and the cursor. Its tip sits at SHOVEL_TIP.
 const SHOVEL_TIP = { x: -12.4, y: 18.2 };
-function drawShovel() {
+function drawShovel(sunny) {
   ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.rotate(0.6);
-  roundRect(-2.6, -18, 5.2, 23, 2); fillStroke("#C98A4B", "#5A3A12", 1.6);
+  roundRect(-2.6, -18, 5.2, 23, 2); fillStroke(sunny ? "#E0A13A" : "#C98A4B", "#5A3A12", 1.6);
   ctx.strokeStyle = "rgba(255, 226, 170, 0.85)"; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(-0.9, -13); ctx.lineTo(-0.9, -1); ctx.stroke();
-  roundRect(-7.5, -22, 15, 6, 3); fillStroke("#E8574F", "#7A2420", 1.6);
+  roundRect(-7.5, -22, 15, 6, 3); fillStroke(sunny ? "#FFB000" : "#E8574F", sunny ? "#8A5A12" : "#7A2420", 1.6);
   ctx.strokeStyle = "rgba(255, 255, 255, 0.6)"; ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.moveTo(-4.5, -20); ctx.lineTo(1.5, -20); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-8, 3); ctx.lineTo(8, 3); ctx.lineTo(8, 11); ctx.quadraticCurveTo(7, 18, 0, 22); ctx.quadraticCurveTo(-7, 18, -8, 11); ctx.closePath();
-  fillStroke(radial(-3, 6, 1, 0, 11, 13, "#F4F8FB", "#9FB0BD"), "#4A5A66", 1.6);
+  fillStroke(sunny ? radial(-3, 6, 1, 0, 11, 13, "#FFF4B0", "#F0B429") : radial(-3, 6, 1, 0, 11, 13, "#F4F8FB", "#9FB0BD"), sunny ? "#8A5A12" : "#4A5A66", 1.6);
   ctx.strokeStyle = "rgba(74, 90, 102, 0.45)"; ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, 16); ctx.stroke();
   ctx.strokeStyle = "rgba(255, 255, 255, 0.95)"; ctx.lineWidth = 1.7;
   ctx.beginPath(); ctx.moveTo(-5, 6.5); ctx.lineTo(-5, 11.5); ctx.stroke();
   roundRect(-3.8, 0.4, 7.6, 4.6, 1.6); fillStroke("#FFD25A", "#8A5A12", 1.4);
+  if (sunny) {
+    ctx.fillStyle = "#FFE36A"; ctx.beginPath(); ctx.arc(0, -8, 3.2, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#8A5A12"; ctx.lineWidth = 1.1; ctx.stroke();
+  }
   ctx.restore();
 }
 function drawHeld() {
@@ -2297,7 +2327,7 @@ function drawHeld() {
   if (!shovel) return;
   const s = 1.5;
   ctx.save(); ctx.translate(hover.x - SHOVEL_TIP.x * s, hover.y - SHOVEL_TIP.y * s); ctx.scale(s, s);
-  drawShovel(); ctx.restore();
+  drawShovel(sunShovel); ctx.restore();
 }
 function drawReward(r, x, y, s) {
   if (r.kind) { drawIcon(r.kind, x, y, s); return; }
@@ -2474,7 +2504,8 @@ function plantInfo(kind) {
 function describe(kind) {
   const recipes = FUSIONS.filter((f) => f[2] === kind && !NIGHT.has(f[2]));
   return DEFS[kind].name + " (" + DEFS[kind].cost + "): " + plantInfo(kind) +
-    (recipes.length ? "  Fuse: " + recipes.map((f) => DEFS[f[0]].name + " + " + DEFS[f[1]].name).join(" or ") + "." : "");
+    (recipes.length ? "  Fuse: " + recipes.map((f) => DEFS[f[0]].name + " + " + DEFS[f[1]].name).join(" or ") + "." : "") +
+    (kind === "sunflower" ? "  Fuse with the shovel to make a Sun Shovel." : "");
 }
 function drawPick() {
   buttons = [];
@@ -2589,8 +2620,8 @@ function drawPlacementHint() {
       if (target) {
         roundRect(LAWN_X + cell.c * CELL_W + 3, LAWN_Y + cell.r * CELL_H + 3, CELL_W - 6, CELL_H - 6, 12);
         fillStroke("rgba(255, 120, 90, 0.22)", "#FFF1C4", 3);
-        text = "Dig up " + DEFS[target.kind].name;
-      } else text = tapWord() + " a plant to dig it up.";
+        text = "Dig up " + DEFS[target.kind].name + (sunShovel ? " and get " + Math.floor(DEFS[target.kind].cost / 2) + " sun back." : "");
+      } else text = sunShovel ? tapWord() + " a plant to dig it up and get half its sun back." : tapWord() + " a plant to dig it up.";
     } else if (cell && kind) {
       const existing = plants.find((p) => p.col === cell.c && p.row === cell.r && !p.gone && p.hp > 0);
       const fused = existing && fusionOf(existing.kind, kind);
@@ -2607,7 +2638,7 @@ function drawPlacementHint() {
       if (existing) text = DEFS[existing.kind].name + ": " + plantInfo(existing.kind);
     }
   }
-  return text || (shovel ? tapWord() + " a plant to dig it up." : "");
+  return text || (shovel ? (sunShovel ? tapWord() + " a plant to dig it up and get half its sun back." : tapWord() + " a plant to dig it up.") : "");
 }
 function draw() {
   if (mode === "map") { drawMap(); return; }
@@ -2783,14 +2814,19 @@ function pointer(x, y) {
   if (b) {
     if (b.act === "guide") { if (mode === "play") { guideOpen = true; draw(); } return; }
     if (b.act === "menu") { pauseGame(); return; }
-    if (b.act === "shovel") { shovel = !shovel; sel = {}; return; }
+    if (b.act === "shovel") {
+      if (makeSunShovel()) return;
+      shovel = !shovel; sel = {}; return;
+    }
     if (b.act === "slot") {
+      if (shovel && slots[b.i] && slots[b.i].kind === "sunflower") { sel = { slot: b.i }; if (makeSunShovel()) return; }
       shovel = false;
       if (sel.slot === b.i) sel = {};
       else sel = { slot: b.i };
       return;
     }
     if (b.act === "belt") {
+      if (shovel && belt[b.i] === "sunflower") { sel = { belt: b.i }; if (makeSunShovel()) return; }
       shovel = false;
       sel = sel.belt === b.i ? {} : { belt: b.i };
       return;
@@ -2806,8 +2842,10 @@ function useOn(x, y) {
     const p = plants.find((q) => q.col === cell.c && q.row === cell.r);
     if (p) {
       p.gone = true; plants = plants.filter((q) => q !== p); sfxDig();
+      if (sunShovel && !LEVELS[levelIndex].fun) sun += Math.floor(DEFS[p.kind].cost / 2);
       fx.push({ dig: true, x: LAWN_X + cell.c * CELL_W + CELL_W / 2, y: LAWN_Y + cell.r * CELL_H + CELL_H - 18, life: 24 });
     }
+    if (p) sunShovel = false;
     shovel = false;
     return;
   }
@@ -2877,6 +2915,14 @@ canvas.addEventListener("pointerup", (e) => {
     if (!holding()) pointer(from.x, from.y);
     if (lesson) lessonPointer(p.x, p.y);
     else if (holding()) useOn(p.x, p.y);
+  } else if (from && mode === "play" && !guideOpen) {
+    const dest = buttonAt(p.x, p.y);
+    if (dest && dest.act === "shovel") makeSunShovel();
+    else if (dest && (dest.act === "slot" || dest.act === "belt") && shovel) {
+      if (dest.act === "slot") sel = { slot: dest.i };
+      else sel = { belt: dest.i };
+      makeSunShovel();
+    }
   }
   const b = mode === "map" && buttonAt(p.x, p.y);
   if (b && b.act === "full") toggleFull();
